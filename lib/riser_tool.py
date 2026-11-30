@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v41
+# riser_tool module - version v42
 # Change log (last change first):
+#   v42 - SLC Riser v65 / NAC Riser v35 / VESDANET Riser v7: halftone also covers an earlier-phase device's address
+#         text, Panel # text, box and callout leaders (plan "owners", draw shade_owned).
 #   v41 - SLC Riser v64 / NAC Riser v34 / VESDANET Riser v6: devices created in a phase before the view's (or, from a
 #         drafting view, the last) phase: the user may halftone their symbols, keynotes, callouts and stacked
 #         symbols (ask_halftone, draw halftone=).
@@ -9,8 +11,6 @@
 #         in plan); a kind with address_callouts False draws no Address Callouts.
 #   v38 - VESDANET Riser v3: a kind with stack_nearby draws listed devices that no conduit reaches, touching
 #         or below a drawn device in the model, above that device (its symbol and Panel #) - nearby_devices.
-#   v37 - VESDANET Riser v2: a kind may set shortest_branch_first (flat_rows) and report_unaddressed False; an
-#         empty address ('' - drawn, nothing to write) gets no text.
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -2108,6 +2108,7 @@ def shift_plan(plan, dx, dy):
            "boxes": [(x + dx, y + dy, l, r, u, d) for x, y, l, r, u, d in plan["boxes"]],
            "lines": [((p[0] + dx, p[1] + dy), (q[0] + dx, q[1] + dy)) for p, q in plan["lines"]],
            "texts": [(x + dx, y + dy, t, how) for x, y, t, how in plan["texts"]],
+           "owners": plan.get("owners", {}),
            "leader_texts": [(x + dx, y + dy, t, ex + dx, ey + dy)
                             for x, y, t, ex, ey in plan.get("leader_texts", [])],
            "callouts": [(x + dx, y + dy, n) for x, y, n in plan.get("callouts", [])],
@@ -2172,8 +2173,8 @@ def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=N
     node_callout / elements: {id: callout FamilySymbol} and {id: device}; each callout's parameters are filled from
     its device's same-named parameters. node_keynote: {id: Keynote / Function FamilySymbol} drawn above them.
     node_stack: {id: [(FamilySymbol, Panel # text, device)]} - devices stacked above it, filled from their device.
-    halftone: device ids (ints) from an earlier phase - their symbols, keynotes, callouts and stacked symbols are
-    drawn halftone in the view."""
+    halftone: device ids (ints) from an earlier phase - everything drawn for them (symbols, keynotes, callouts and
+    their leaders, address text, Panel # text, boxes, stacked symbols and their text) is halftone in the view."""
     failed = [0]
     grey = None
     if halftone:
@@ -2188,18 +2189,37 @@ def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=N
             except Exception:
                 pass
 
+    owners = plan.get("owners") or {}
+
+    def shade_owned(kind, index, inst):
+        """Halftone a text, box line or callout leader when the device it belongs to is from an earlier phase."""
+        owner = (owners.get(kind) or {}).get(index)
+        if owner is None or grey is None or inst is None:
+            return
+        if isinstance(owner, tuple):        # a device stacked over another
+            n, k = owner
+            try:
+                device_id = sr.eid_int(node_stack[n][k][2].Id)
+            except Exception:
+                return
+        else:
+            device_id = base_id(owner)
+        shade(inst, device_id)
+
     min_len = doc.Application.ShortCurveTolerance
 
     def line(p, q):
         if abs(p[0] - q[0]) + abs(p[1] - q[1]) <= min_len:
-            return
+            return None
         try:
             curve = doc.Create.NewDetailCurve(view, Line.CreateBound(XYZ(p[0], p[1], 0), XYZ(q[0], q[1], 0)))
             if created is not None:
                 created.append((p, q, curve))
             made_ids(made, curve)
+            return curve
         except Exception:
             failed[0] += 1
+        return None
 
     for x, y, n in plan["symbols"]:
         try:
@@ -2238,27 +2258,28 @@ def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=N
             shade(inst, base_id(n))
         except Exception:
             failed[0] += 1
-    for x, y, l, r, u, d in plan["boxes"]:
+    for b, (x, y, l, r, u, d) in enumerate(plan["boxes"]):
         corners = [(x - l, y - d), (x + r, y - d), (x + r, y + u), (x - l, y + u)]
         for i in range(4):
-            line(corners[i], corners[(i + 1) % 4])
-    for p, q in plan["lines"]:
-        line(p, q)
+            shade_owned("boxes", b, line(corners[i], corners[(i + 1) % 4]))
+    for i, (p, q) in enumerate(plan["lines"]):
+        shade_owned("lines", i, line(p, q))
     align = {"L": HorizontalTextAlignment.Left, "C": HorizontalTextAlignment.Center,
              "R": HorizontalTextAlignment.Right}
-    for x, y, text, how in plan["texts"]:
+    for i, (x, y, text, how) in enumerate(plan["texts"]):
         try:
             if how == "D":
-                made_ids(made, device_label(view, x, y, text, type_id))
-                continue
-            if how == "A":
+                note = device_label(view, x, y, text, type_id)
+            elif how == "A":
                 opts = TextNoteOptions(above_type_id or type_id)
                 opts.HorizontalAlignment = HorizontalTextAlignment.Center
-                made_ids(made, TextNote.Create(doc, view.Id, XYZ(x, y, 0), text, opts))
-                continue
-            opts = TextNoteOptions(type_id)
-            opts.HorizontalAlignment = align[how]
-            made_ids(made, TextNote.Create(doc, view.Id, XYZ(x, y, 0), text, opts))
+                note = TextNote.Create(doc, view.Id, XYZ(x, y, 0), text, opts)
+            else:
+                opts = TextNoteOptions(type_id)
+                opts.HorizontalAlignment = align[how]
+                note = TextNote.Create(doc, view.Id, XYZ(x, y, 0), text, opts)
+            made_ids(made, note)
+            shade_owned("texts", i, note)
         except Exception:
             failed[0] += 1
     # The loop letters, centred over the riser, each with a detail line from under it down to the riser line. All

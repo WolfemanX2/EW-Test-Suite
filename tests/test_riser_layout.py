@@ -116,3 +116,19 @@ class Stacked(unittest.TestCase):
         plan = rl.layout([{"nodes": [1], "label": "VN1"}], "P", info, set(), dict(CFG, stack_gap=0.0))
         sy = [y for x, y, n in plan["symbols"] if n == 1][0]
         self.assertAlmostEqual(plan["stacked"][0][1] - 0.2, sy + 0.5)     # bottom edge on top edge
+
+
+class Owners(unittest.TestCase):
+    def test_each_device_text_box_and_leader_names_its_device(self):
+        info = {"P": {"mapped": False, "ext": (0.0, 0.0, 0.0, 0.0), "lines": [], "panel": True, "exit_dy": 0.0},
+                1: {"mapped": True, "ext": (0.5, 0.5, 0.5, 0.5), "lines": ["N1L1M001"], "above": "VLC-1",
+                    "stack": [((0.4, 0.4, 0.3, 0.2), "PS-1")]},
+                2: {"mapped": False, "ext": (0.5, 0.5, 0.5, 0.5), "lines": [], "callout": (12.0, 12.0, 0.0, 1.0)}}
+        plan = rl.layout([{"nodes": [1, 2], "label": "A"}], "P", info, set(), dict(CFG, above_gap=0.25))
+        owners = plan["owners"]
+        texts = dict((plan["texts"][i][2], owner) for i, owner in owners["texts"].items())
+        self.assertEqual(texts, {"N1L1M001": 1, "VLC-1": 1, "PS-1": (1, 0)})
+        self.assertEqual(list(owners["boxes"].values()), [2])
+        self.assertEqual(set(owners["lines"].values()), {2})                  # the callout's leader
+        self.assertNotIn(plan["texts"].index([t for t in plan["texts"] if t[2] == "NAC RETURN"][0]),
+                         owners["texts"])                                     # the line's own text: no device

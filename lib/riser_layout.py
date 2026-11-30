@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_layout module - version v33
+# riser_layout module - version v34
 # Change log (last change first):
+#   v34 - SLC Riser v65 / NAC Riser v35 / VESDANET Riser v7: out["owners"] - the device each text, box and callout
+#         leader belongs to (so an earlier-phase device's can be drawn halftone).
 #   v33 - VESDANET Riser v4: stacked symbols sit straight over the device's symbol; the device's Panel # and then
 #         the stacked devices' Panel # go above all the symbols.
 #   v32 - VESDANET Riser v3: a device's info may carry "stack" - devices found next to / below it in the model, each
@@ -11,9 +13,6 @@
 #   v30 - SLC Riser v62: a device's info may carry "keynote" (the reach of its Keynote / Function symbol) - drawn
 #         above the symbol, cfg "keynote_gap" over it (out["keynotes"]); cfg "above_gap" - the gap under the text
 #         above a symbol (Panel #), which goes above the keynote.
-#   v29 - SLC Riser v61 / NAC Riser v31: a device's address callout is kept right of the panel (at least the callout
-#         gap past the start of the one-line); the device stays where it is and only its callout and leader move,
-#         with the callouts after it moved on as needed (callout_band).
 """The parts of the riser tools that don't touch Revit: following the conduit from the panel to find the
 order of connection, splitting the result into rows, and working out where everything is drawn.
 
@@ -294,7 +293,14 @@ def layout(rows, root, info, returns, cfg):
         return u + above_gap + (text.count("\n") + 1) * above_h if text else u
     diag = 0.7071067811865476       # sin 45 = cos 45
     out = {"symbols": [], "boxes": [], "lines": [], "texts": [], "panel": None, "leader_texts": [], "callouts": [],
-           "end_marks": [], "keynotes": [], "stacked": []}
+           "end_marks": [], "keynotes": [], "stacked": [],
+           "owners": {"texts": {}, "lines": {}, "boxes": {}}}
+
+    def owned(kind, owner, item):
+        """Add item to out[kind], noting the device it belongs to (owner: its id, or (id, k) for the k-th device
+        stacked over it) in out["owners"][kind] - so a device's text, box and leaders can be found when drawn."""
+        out["owners"][kind][len(out[kind])] = owner
+        out[kind].append(item)
     end_ext = cfg.get("end_symbol_ext")     # (left, right, up, down) of the end-of-line symbol, or None for text
     label_raise = cfg.get("loop_label_raise", 0.0)
     custom_panel = bool(info[root].get("panel"))
@@ -344,20 +350,20 @@ def layout(rows, root, info, returns, cfg):
         if info[n]["mapped"]:
             out["symbols"].append((x, y, n))
         else:
-            out["boxes"].append((x, y, l, r, u, d))
+            owned("boxes", n, (x, y, l, r, u, d))
         if info[n].get("keynote") and n != root:
             out["keynotes"].append((x, y + keynote_y(n), n))
         above = info[n].get("above")
         if info[n].get("stack") and n != root:
             items, own_top, _u = stacked(n)
             if above:
-                out["texts"].append((x, y + own_top, above, "A"))
+                owned("texts", n, (x, y + own_top, above, "A"))
             for k, ((y_ins, top), (_ext, text)) in enumerate(zip(items, info[n]["stack"])):
                 out["stacked"].append((x, y + y_ins, n, k))
                 if top is not None:
-                    out["texts"].append((x, y + top, text, "A"))
+                    owned("texts", (n, k), (x, y + top, text, "A"))
         elif above and n != root:
-            out["texts"].append((x, y + own_up(n), above, "A"))
+            owned("texts", n, (x, y + own_up(n), above, "A"))
         if n != root and info[n].get("callout"):
             return          # placed with its line's callout band
         if not info[n]["lines"]:
@@ -366,9 +372,9 @@ def layout(rows, root, info, returns, cfg):
         if n == root:
             out["texts"].append((x, y - d - text_gap, text, "C"))
         elif info[n].get("level"):
-            out["texts"].append((x, y - d - text_gap - offset, text, "C"))
+            owned("texts", n, (x, y - d - text_gap - offset, text, "C"))
         else:
-            out["texts"].append((x, y - offset, text, "D"))
+            owned("texts", n, (x, y - offset, text, "D"))
 
     cgap = max(pad, lh)     # between the text and the callouts, and between two callouts
 
@@ -399,12 +405,12 @@ def layout(rows, root, info, returns, cfg):
             out["callouts"].append((cx, top_y, n))
             start = (x, y - info[n]["ext"][3])
             if abs(cx - x) < 1e-9:
-                out["lines"].append((start, (x, top_y)))
+                owned("lines", n, (start, (x, top_y)))
                 continue
             band_y = top_y + cgap * 0.5
-            out["lines"].append((start, (x, band_y)))
-            out["lines"].append(((x, band_y), (cx, band_y)))
-            out["lines"].append(((cx, band_y), (cx, top_y)))
+            owned("lines", n, (start, (x, band_y)))
+            owned("lines", n, ((x, band_y), (cx, band_y)))
+            owned("lines", n, ((cx, band_y), (cx, top_y)))
 
     devices = [n for row in rows for n in row["nodes"]]
     reach = max(label_reach(n) for n in devices) if devices else 0.0

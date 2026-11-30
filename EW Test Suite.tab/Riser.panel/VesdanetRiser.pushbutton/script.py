@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDANET Riser script - version v6
-__title__ = "VESDANET\nRiser v6"
-__doc__ = ("Devices created in an earlier phase than the view's (from a drafting view: the project's last phase) - you are asked whether to draw their symbols, keynotes and callouts halftone.\n\n"
+# VESDANET Riser script - version v7
+__title__ = "VESDANET\nRiser v7"
+__doc__ = ("Devices created in an earlier phase than the view's (from a drafting view: the project's last phase) - you are asked whether to draw everything shown for them halftone (symbols, keynotes, callouts and leaders, address text, Panel # text, stacked symbols).\n\n"
            "Works like SLC Riser, with its own name, symbol table and drawing settings (VESDANET Riser tab of Riser - Config) and VESDANET RISER / VESDANET RETURN in place of SLC RISER / SLC RETURN - but no SLC address is read. Each type in the VESDANET Riser table has a Role (Set Role For Selected... / double-click the Role cell): Detector (no role counts as a Detector) or Power Supply. The detectors on the conduit are drawn on the line purely in order of connection (a split taken shortest branch first); every circuit is VN1 (loop 1, grouped <PANEL #> - Loop VN1). A power supply under or next to a drawn detector in the model (within 3' in plan, level with it or up to 10' below; no conduit needed) is stacked on it, its symbol's bottom edge on the detector symbol's top edge: from the line up, detector symbol, power supply symbol, detector Panel #, power supply Panel #. Where the rest of this text speaks of SLC addresses and loops, read it this way.\n\n"
            "Draws a one-line VESDANET riser diagram in a new drafting view named "
            "<LEVEL> - VESDANET RISER - <PANEL #> (the panel's level and its Panel # parameter, in capitals).\n\n"
