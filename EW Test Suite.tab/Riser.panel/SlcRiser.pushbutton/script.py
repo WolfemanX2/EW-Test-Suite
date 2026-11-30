@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# SLC Riser script - version v63
-__title__ = "SLC\nRiser v63"
-__doc__ = ("Draws a one-line SLC riser diagram in a new drafting view named "
+# SLC Riser script - version v64
+__title__ = "SLC\nRiser v64"
+__doc__ = ("Devices created in an earlier phase than the view's (from a drafting view: the project's last phase) - you are asked whether to draw their symbols, keynotes and callouts halftone.\n\n"
+           "Draws a one-line SLC riser diagram in a new drafting view named "
            "<LEVEL> - SLC RISER - <PANEL #> (the panel's level and its Panel # parameter, in capitals).\n\n"
            "If a new circuit (its text and callouts included) would overlap the circuit below or above it, the "
            "panel's Loop Spacing is raised to make room and the circuits above move up with it. Loop Spacing 1 is never left below 10'.\n\n"

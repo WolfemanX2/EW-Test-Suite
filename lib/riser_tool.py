@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v40
+# riser_tool module - version v41
 # Change log (last change first):
+#   v41 - SLC Riser v64 / NAC Riser v33 / VESDANET Riser v6: devices created in a phase before the view's (or, from a
+#         drafting view, the last) phase: the user may halftone their symbols, keynotes, callouts and stacked
+#         symbols (ask_halftone, draw halftone=).
 #   v40 - VESDANET Riser v5: a kind's stack_gap_in sets the gap under a stacked symbol (cfg "stack_gap").
 #   v39 - VESDANET Riser v4: KIND.stacks(entry) picks the types stacked (power supplies, conduit or not, within 3'
 #         in plan); a kind with address_callouts False draws no Address Callouts.
@@ -8,7 +11,6 @@
 #         or below a drawn device in the model, above that device (its symbol and Panel #) - nearby_devices.
 #   v37 - VESDANET Riser v2: a kind may set shortest_branch_first (flat_rows) and report_unaddressed False; an
 #         empty address ('' - drawn, nothing to write) gets no text.
-#   v36 - VESDANET Riser v1: also used by VESDANET Riser (vesdanet_riser.VesdanetKind) (docstring only).
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -36,7 +38,7 @@ from Autodesk.Revit.DB import (
     ViewFamily, TextNote, StorageType, TextNoteType, TextNoteOptions, HorizontalTextAlignment, ElementTypeGroup,
     ElementId, BuiltInParameter, ElementTransformUtils, GroupType, SketchPlane, Plane,
     ReferencePlane, Options, GeometryInstance, SubTransaction, FamilyInstanceReferenceType, Reference,
-    Outline, BoundingBoxIntersectsFilter, Group, TransactionGroup, ViewType
+    Outline, BoundingBoxIntersectsFilter, Group, TransactionGroup, ViewType, OverrideGraphicSettings
 )
 from System.Collections.Generic import List
 try:
@@ -1217,6 +1219,71 @@ def device_label(view, x, y, text, type_id):
     return TextNote.Create(doc, view.Id, XYZ(x, y, 0), text, opts)
 
 
+HALFTONE_YES = "Halftone them"
+HALFTONE_NO = "Draw them as normal"
+
+
+def phase_order():
+    """{phase id (int): its place in the project's phase sequence}."""
+    return dict((sr.eid_int(ph.Id), i) for i, ph in enumerate(doc.Phases))
+
+
+def reference_phase(order):
+    """The phase the devices are compared with: the phase of the view the riser is run from, or - from a drafting
+    view, which has none - the project's last phase."""
+    try:
+        p = uidoc.ActiveView.get_Parameter(BuiltInParameter.VIEW_PHASE)
+        pid = sr.eid_int(p.AsElementId()) if p is not None else -1
+        if pid in order:
+            return pid
+    except Exception:
+        pass
+    return max(order, key=lambda k: order[k]) if order else None
+
+
+def ask_halftone(r):
+    """Device ids (ints) to draw halftone: when devices on the riser (stacked ones included) were created in a
+    phase before the reference phase, the user chooses whether their symbols, keynotes and callouts are halftone.
+    set() for none, None if the user cancelled."""
+    order = phase_order()
+    ref = reference_phase(order)
+    if ref is None:
+        return set()
+    devices = {}
+    for n in r.drawn:
+        el = r.elements.get(base_id(n))
+        if el is not None:
+            devices[sr.eid_int(el.Id)] = el
+    for items in r.node_stack.values():
+        for _sym, _text, el in items:
+            devices[sr.eid_int(el.Id)] = el
+    old = set()
+    for i, el in devices.items():
+        try:
+            created = sr.eid_int(el.CreatedPhaseId)
+        except Exception:
+            continue
+        if created in order and order[created] < order[ref]:
+            old.add(i)
+    if not old:
+        return set()
+    if BATCH is not None and BATCH.halftone is not None:
+        answer = BATCH.halftone         # Update Panel: answered for an earlier one-line of the panel
+    else:
+        names = dict((sr.eid_int(ph.Id), ph.Name) for ph in doc.Phases)
+        answer = forms.CommandSwitchWindow.show(
+            [HALFTONE_YES, HALFTONE_NO],
+            message="%d device(s) on this riser were created in a phase before '%s'. Halftone them and their "
+                    "symbols, address callouts and keynotes?%s"
+                    % (len(old), names.get(ref, "the current phase"),
+                       (" (Used for every one-line of %s.)" % BATCH.panel) if BATCH is not None else ""))
+        if not answer:
+            return None
+        if BATCH is not None:
+            BATCH.halftone = answer
+    return old if answer == HALFTONE_YES else set()
+
+
 def nearby_devices(r, table, available):
     """Devices of the types the kind stacks (KIND.stacks - VESDANET Riser's power supplies), next to or below a
     drawn device in the model (plan within STACK_SIDE_FT, level with it or its top at most STACK_BELOW_FT under its
@@ -2097,15 +2164,30 @@ def made_ids(made, el):
 
 
 def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=None, node_callout=None,
-         elements=None, end_symbol=None, made=None, node_keynote=None, node_stack=None):
+         elements=None, end_symbol=None, made=None, node_keynote=None, node_stack=None, halftone=None):
     """Create everything in the layout. Returns the number of things that could not be created.
     created: a list that gets (start, end, detail curve) for every line drawn.
     made: a list that gets the ElementId of everything created (and of the shared families nested in it), so the
     caller can group the one-line without looking through the whole view.
     node_callout / elements: {id: callout FamilySymbol} and {id: device}; each callout's parameters are filled from
     its device's same-named parameters. node_keynote: {id: Keynote / Function FamilySymbol} drawn above them.
-    node_stack: {id: [(FamilySymbol, Panel # text, device)]} - devices stacked above it, filled from their device."""
+    node_stack: {id: [(FamilySymbol, Panel # text, device)]} - devices stacked above it, filled from their device.
+    halftone: device ids (ints) from an earlier phase - their symbols, keynotes, callouts and stacked symbols are
+    drawn halftone in the view."""
     failed = [0]
+    grey = None
+    if halftone:
+        grey = OverrideGraphicSettings()
+        grey.SetHalftone(True)
+
+    def shade(inst, device_id):
+        """Halftone a placed symbol when its device is from an earlier phase."""
+        if grey is not None and device_id in halftone:
+            try:
+                view.SetElementOverrides(inst.Id, grey)
+            except Exception:
+                pass
+
     min_len = doc.Application.ShortCurveTolerance
 
     def line(p, q):
@@ -2121,12 +2203,16 @@ def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=N
 
     for x, y, n in plan["symbols"]:
         try:
-            made_ids(made, doc.Create.NewFamilyInstance(XYZ(x, y, 0), node_symbol[n], view))
+            inst = doc.Create.NewFamilyInstance(XYZ(x, y, 0), node_symbol[n], view)
+            made_ids(made, inst)
+            shade(inst, base_id(n))
         except Exception:
             failed[0] += 1
     for x, y, n in plan.get("keynotes", []):
         try:
-            made_ids(made, doc.Create.NewFamilyInstance(XYZ(x, y, 0), node_keynote[n], view))
+            inst = doc.Create.NewFamilyInstance(XYZ(x, y, 0), node_keynote[n], view)
+            made_ids(made, inst)
+            shade(inst, base_id(n))
         except Exception:
             failed[0] += 1
     for x, y, n, k in plan.get("stacked", []):
@@ -2135,6 +2221,7 @@ def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=N
             inst = doc.Create.NewFamilyInstance(XYZ(x, y, 0), sym, view)
             made_ids(made, inst)
             ec.copy_matching_params(device, inst)
+            shade(inst, sr.eid_int(device.Id))
         except Exception:
             failed[0] += 1
     if end_symbol is not None:
@@ -2148,6 +2235,7 @@ def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=N
             inst = doc.Create.NewFamilyInstance(XYZ(x, y, 0), node_callout[n], view)
             made_ids(made, inst)
             ec.copy_matching_params(elements[n], inst)
+            shade(inst, base_id(n))
         except Exception:
             failed[0] += 1
     for x, y, l, r, u, d in plan["boxes"]:
@@ -2505,6 +2593,7 @@ class PanelBatch(object):
         self.done = []                  # [(group name, device count, [notes])]
         self.failed = []                # ["group name: why it wasn't updated"]
         self.unconnected = None         # the answer about devices with no conduit path (add_unconnected)
+        self.halftone = None            # the answer about devices from an earlier phase (ask_halftone)
         self.boxed = set()              # Family : Types drawn as a box (no symbol chosen)
         self.not_loaded = set()         # symbols set in Riser - Config but not loaded in the project
         self.unaddressed = set()        # devices without an address already listed
@@ -3221,6 +3310,9 @@ def _riser_symbols(r):
     r.node_stack, r.stack_report = {}, []
     if getattr(KIND, "stack_nearby", False):
         r.node_stack, r.stack_report = nearby_devices(r, table, available)
+    r.halftone = ask_halftone(r)
+    if r.halftone is None:
+        return
     r.callout_parts = set(sid for sid in [n for row in r.rows for n in row["nodes"]]
                         if sid not in r.firsts and base_id(sid) in r.node_callout)
     r.drawn = [n for row in r.rows for n in row["nodes"]]
@@ -3500,7 +3592,8 @@ def _riser_draw(r):
             plan = shift_plan(plan, origin[0] - px, origin[1] - py)
             curves, new_ids = [], []
             n_failed = draw(r.view, plan, r.node_symbol, type_id, line_h, above_type_id, curves, r.node_callout, r.elements,
-                            end_sym, made=new_ids, node_keynote=r.node_keynote, node_stack=r.node_stack)
+                            end_sym, made=new_ids, node_keynote=r.node_keynote, node_stack=r.node_stack,
+                            halftone=r.halftone)
             doc.Regenerate()
             group = None
             if new_ids:
