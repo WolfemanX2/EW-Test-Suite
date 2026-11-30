@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v6
+# auto_circuit module - version v7
 # Change log (last change first):
+#   v7 - Auto Circuit - SLC v7: close wall devices - two Wall devices next to each other in a route whose insertion
+#        points are within Family Defaults Config's Close wall devices (default 2'-0", 0 = never) are joined by the
+#        shortest route from any connector at any height (close_wall_links, device_point); they need no top connector
+#        for that link.
 #   v6 - Auto Circuit - SLC v6: Route Conduit - New Conduit Route (route_new): pick devices in order; conduit planned
 #        and created by conduit_routing with Family Defaults Config's mounting and conduit type per device type and
 #        each conduit type's elevation (asked for when it has none); conduit types without a Bend are named before
@@ -13,8 +17,6 @@
 #        Shift+Click, so a normal click starts faster.
 #   v3 - Auto Circuit - SLC v3 / NAC v4 / Voice v4: the next device picked sets the session's prefer, so at a
 #        split the run goes down its side first.
-#   v2 - Auto Circuit - SLC / NAC / Voice v2: Automatically asks for the next device on the circuit (or its tag)
-#        instead of the conduit, and finds the conduit leaving the first device towards it.
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
 main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Family Defaults Config.
 
@@ -107,7 +109,8 @@ def route_new(kind, cfg):
         return
     keys = dict((ec.eid(e), ec.family_key(doc, e)) for e in elems)
     walls = set(k for k, key in keys.items() if cc.setting(cfg, key, "mounting") == cc.WALL)
-    checked = cr.wall_connectors(elems, walls, title)
+    close_distance = ec.parse_length(doc, cfg.get("close_wall_distance") or cc.CLOSE_WALL_DEFAULT)
+    checked = cr.wall_connectors(elems, walls, title, close_wall_links(elems, walls, close_distance))
     if checked is None:
         return
     seq, fallback = checked
@@ -125,14 +128,46 @@ def route_new(kind, cfg):
     if offsets is None or not bends_ok(link_types, title):
         return
     z_links = [level.Elevation + offsets[mounting_rules.conduit_type_label(t)] for t in link_types]
+    close = close_wall_links(seq, walls, close_distance)     # again: skipped devices change the pairs
     group = TransactionGroup(doc, title)
     group.Start()
     try:
-        made, total, problem = cr.route_chain(seq, walls, fallback, z_links, link_types, level, title)
+        made, total, problem = cr.route_chain(seq, walls, fallback, z_links, link_types, level, title, close)
     finally:
         keep_run(group)
     if problem:
         ec.alert(problem, title=title)
+
+
+def device_point(el):
+    """Where a device is: its insertion point, else the middle of its bounding box (None if neither)."""
+    try:
+        p = el.Location.Point
+        return (p.X, p.Y, p.Z)
+    except Exception:
+        pass
+    try:
+        bb = el.get_BoundingBox(None)
+        return tuple((getattr(bb.Min, a) + getattr(bb.Max, a)) / 2.0 for a in ("X", "Y", "Z"))
+    except Exception:
+        return None
+
+
+def close_wall_links(seq, walls, distance):
+    """The links (by index) between two Wall devices next to each other in the route whose insertion points are at
+    most distance apart (Family Defaults Config's Close wall devices; 0 or None = never). Those are joined by the
+    shortest route from any connector at any height, whatever the other settings say."""
+    if not distance or distance <= 0:
+        return set()
+    out = set()
+    for i in range(len(seq) - 1):
+        a, b = seq[i], seq[i + 1]
+        if ec.eid(a) not in walls or ec.eid(b) not in walls:
+            continue
+        pa, pb = device_point(a), device_point(b)
+        if pa is not None and pb is not None and cr.dist(pa, pb) <= distance + 1e-6:
+            out.add(i)
+    return out
 
 
 def conduit_types(doc, cfg, seq, keys, title):

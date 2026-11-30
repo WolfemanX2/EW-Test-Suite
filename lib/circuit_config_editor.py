@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_config_editor module - version v12
+# circuit_config_editor module - version v13
 # Change log (last change first):
+#   v13 - Family Defaults Config v13: Close wall devices box under Conduit Elevations (blank = 2'-0", 0 = never),
+#         checked as a length when saved.
 #   v12 - Code audit (Family Defaults Config v12): message boxes without the warning icon and its sound (ec.alert);
 #         Conduit Elevations are read with ew_common.parse_length, so the routing engine (conduit_routing) is no
 #         longer loaded with this window.
@@ -12,10 +14,6 @@
 #         before the review list (_resolve_device_conflicts).
 #   v9 - Family Defaults Config v9: the Detect Types in Project button moved to the bottom bar, next to Load Default
 #        Config.
-#   v8 - Family Defaults Config v8: Detect Types in Project (Family Defaults tab) fills Mounting, Device Type and
-#        Conduit Type from each type's family / type name and parameters, after asking blanks only or replace and
-#        showing a review list; the rules are on a new Detection Rules tab (lib/family_detection.py). The parameters
-#        of families that aren't placed are read once and shared with the Circuit column (family_params).
 """The Family Defaults Config window (lib/circuit_config.py holds the settings). show_editor(doc).
 
 Family Defaults tab: every Fire Alarm Device and Electrical Equipment family in the project (and any in the settings
@@ -250,6 +248,7 @@ EDITOR_XAML = """
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,6"
                                        Text="Height above the level that runs of each conduit type are drawn at, e.g. 15'-0&quot; or 180&quot;. Blank = asked when the conduit is created."/>
@@ -261,6 +260,16 @@ EDITOR_XAML = """
                                     <DataGridTextColumn Header="Elevation" Binding="{Binding Elevation}" Width="110"/>
                                 </DataGrid.Columns>
                             </DataGrid>
+                            <Grid Grid.Row="2" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="110"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           Text="Close wall devices: two Wall devices next to each other in a route and at most this far apart are joined by the shortest route, from any connector at any height (their mounting, connectors and the elevation above are ignored). 0 = never; blank = 2'-0&quot;."/>
+                                <TextBox x:Name="close_wall_box" Grid.Column="1" VerticalAlignment="Center"
+                                         TextChanged="close_wall_changed"/>
+                            </Grid>
                         </Grid>
                     </GroupBox>
                     <GroupBox Grid.Column="2" Header="Address Groups">
@@ -464,6 +473,7 @@ class ConfigEditor(forms.WPFWindow):
                 row["ConduitType"], row["Elevation"] = label, cfg["elevations"].get(label, u"")
                 self.dt_elev.Rows.Add(row)
             self._show_detection(cfg.get("detection") or fd.default_detection())
+            self.close_wall_box.Text = cfg.get("close_wall_distance") or cc.CLOSE_WALL_DEFAULT
             self.notes = list(cfg["notes"])
             for table in (self.dt, self.dt_elev, self.dt_groups, self.dt_rules, self.dt_conduit_rules):
                 table.AcceptChanges()
@@ -776,6 +786,10 @@ class ConfigEditor(forms.WPFWindow):
         if not self._busy:
             self._dirty = True
 
+    def close_wall_changed(self, sender, args):
+        if self._ready:
+            self._mark_dirty(sender, args)
+
     # ---------- Showing types ----------
     def _expand(self, family, expanded):
         frow = self.family_rows[family]
@@ -872,6 +886,11 @@ class ConfigEditor(forms.WPFWindow):
                 errors.append("Conduit Elevations (%s): '%s' can't be read as a length, e.g. 15'-0\"." % (label, text))
                 continue
             cfg["elevations"][label] = text
+        close = (self.close_wall_box.Text or u"").strip() or cc.CLOSE_WALL_DEFAULT
+        if ec.parse_length(self.doc, close) is None:
+            errors.append("Close wall devices: '%s' can't be read as a length, e.g. 2'-0\" (0 = never)." % close)
+        else:
+            cfg["close_wall_distance"] = close
         cfg["detection"] = self._detection(errors)
 
         for family in sorted(self.family_rows, key=lambda f: f.lower()):

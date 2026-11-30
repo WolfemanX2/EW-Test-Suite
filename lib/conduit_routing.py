@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_routing module - version v5
+# conduit_routing module - version v6
 # Change log (last change first):
+#   v6 - Auto Circuit - SLC v7: close_link_options - two close wall devices joined straight across or by the fewest
+#        bends between stubs out of any free connectors, at the connectors' own heights; solve_chain, route_chain and
+#        wall_connectors take the close links (no change when there are none, as in Auto Conduit / Auto-Circuit).
 #   v5 - Auto Circuit - SLC v6 (no change for Auto Conduit / Auto-Circuit): solve_chain takes one elevation per link
 #        (link_z; the approach cache is kept per elevation); pick_chain, wall_connectors, chain_level and route_chain
 #        - Auto Conduit's picking, wall check, level and plan-then-create steps as library functions, with messages
@@ -11,8 +14,6 @@
 #        the pick highlight come from ew_common. A tag can only be picked when it is hosted to a
 #        family instance in this model (other tags used to be pickable and then refused).
 #   v2 - Code consolidation step 3 (no tool change): eid comes from ew_common.
-#   v1 - Code consolidation step 1 (Auto Conduit v5, Auto-Circuit v5): the routing both tools use, moved
-#        here unchanged from Auto Conduit v4.
 """Conduit routing shared by Auto Conduit and Auto-Circuit (moved here from Auto Conduit v4, unchanged).
 
 Plans orthogonal conduit for a chain of picked devices and creates it with elbows: connector choice, wall and
@@ -631,9 +632,63 @@ def link_z(z_target, i):
     return z_target[i] if isinstance(z_target, (list, tuple)) else z_target
 
 
-def solve_chain(seq, walls, fallback, z_target, static_boxes):
+def _tup(v):
+    return (v.X, v.Y, v.Z)
+
+
+def close_link_options(ea, eb, used):
+    """Two wall devices close together (Auto Circuit): every pair of free connectors, any side, joined by the
+    shortest orthogonal route - straight across when the connectors face each other on one line, otherwise a stub
+    straight out of each connector and the fewest bends between them, at whatever heights the connectors are. No
+    mounting rule, wall leg or elevation applies. Returns (options best first, reason) like link_options."""
+    pa = [(c, port_key(ea, c)) for c in conduit_connectors(ea) if not c.IsConnected and port_key(ea, c) not in used]
+    if not pa:
+        return [], "{} has no free conduit connector".format(element_label(ea))
+    pb = [(c, port_key(eb, c)) for c in conduit_connectors(eb) if not c.IsConnected and port_key(eb, c) not in used]
+    if not pb:
+        return [], "{} has no free conduit connector".format(element_label(eb))
+    results, seen = [], set()
+    for a, ka in pa:
+        oa, da = _tup(a.Origin), _tup(a.CoordinateSystem.BasisZ)
+        for b, kb in pb:
+            ob, db = _tup(b.Origin), _tup(b.CoordinateSystem.BasisZ)
+            candidates = []
+            gap = dist(oa, ob)
+            if gap > MIN_RUN:
+                u = tuple((ob[k] - oa[k]) / gap for k in range(3))
+                if sum(u[k] * da[k] for k in range(3)) > 0.999 and sum(u[k] * db[k] for k in range(3)) < -0.999:
+                    candidates.append([oa, ob])         # facing each other on one line: straight across
+            for stub in (STUB_LEN, MIN_RUN):
+                sa = tuple(oa[k] + da[k] * stub for k in range(3))
+                sb = tuple(ob[k] + db[k] * stub for k in range(3))
+                for order in itertools.permutations((0, 1, 2)):
+                    pts, cur = [oa, sa], list(sa)
+                    for axis in order:
+                        cur[axis] = sb[axis]
+                        pts.append(tuple(cur))
+                    candidates.append(pts + [ob])
+            for pts in candidates:
+                pts = simplify(pts)
+                key = tuple((round(p[0], 4), round(p[1], 4), round(p[2], 4)) for p in pts)
+                if len(pts) < 2 or key in seen or has_reversal(pts):
+                    continue
+                seen.add(key)
+                segs = [dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
+                if min(segs) < MIN_RUN:
+                    continue                            # no room for an elbow
+                length = sum(segs)
+                results.append({"len": length, "backs": 0, "cost": length + TURN_PENALTY * (len(pts) - 2),
+                                "pts": pts, "a": a, "b": b, "ka": ka, "kb": kb})
+    if not results:
+        return [], "the two close wall devices have no route between their connectors with room for the bends"
+    results.sort(key=lambda r: r["cost"])
+    return results, None
+
+
+def solve_chain(seq, walls, fallback, z_target, static_boxes, close=()):
     """Search connector choices for the whole chain and keep the lowest cost plan.
     z_target: one elevation for every link, or a list with one per link (Auto Circuit: each conduit type's own).
+    close: the links (by index) between two close wall devices, joined by close_link_options instead.
     Cost = total length + BACK_PENALTY per back approach.
     Returns (plan, reason, fail_index, partial):
       success: (plan, None, None, None)
@@ -645,6 +700,8 @@ def solve_chain(seq, walls, fallback, z_target, static_boxes):
 
     def options(i, used, pboxes):
         ea, eb = seq[i], seq[i + 1]
+        if i in close:
+            return close_link_options(ea, eb, used)
         ia, ib = eid(ea), eid(eb)
         return link_options(ea, eb, ia in walls, ib in walls, ia in fallback, ib in fallback,
                             link_z(z_target, i), used, static_boxes, pboxes, i + 1, cache)
@@ -972,14 +1029,16 @@ def _pick_chain_loop(ogs, title):
             state["ogs"] = None   # this view doesn't allow overrides; carry on without highlighting
 
 
-def wall_connectors(elems, walls, title):
+def wall_connectors(elems, walls, title, close=()):
     """Wall devices are entered from the top only: check each has enough free top connectors for its runs, and
-    ask what to do when it hasn't. Returns (devices to route in order, devices using their closest connectors),
-    or None if cancelled."""
-    n = len(elems)
+    ask what to do when it hasn't. Links in close (by index; two close wall devices) may use any connector, so
+    they need no top one. Returns (devices to route in order, devices using their closest connectors), or None if
+    cancelled."""
     need = {}
-    for i, e in enumerate(elems):
-        need[eid(e)] = need.get(eid(e), 0) + (1 if i in (0, n - 1) else 2)
+    for i in range(len(elems) - 1):
+        if i not in close:
+            for e in (elems[i], elems[i + 1]):
+                need[eid(e)] = need.get(eid(e), 0) + 1
     skip, fallback, checked = set(), set(), set()
     for e in elems:
         k = eid(e)
@@ -987,7 +1046,7 @@ def wall_connectors(elems, walls, title):
             continue
         checked.add(k)
         tops = free_top_count(e)
-        if tops >= need[k]:
+        if tops >= need.get(k, 0):
             continue
         choice = ec.alert("Wall device {} has {} unconnected top conduit connector(s) but needs {}.\n\nSkip this "
                           "device, or use its closest available connector(s)?".format(element_label(e), tops, need[k]),
@@ -1014,8 +1073,9 @@ def chain_level(seq):
     return level
 
 
-def route_chain(seq, walls, fallback, z_links, link_types, level, title):
-    """Plan conduit for the whole chain (one elevation per link in z_links), then create it, link by link.
+def route_chain(seq, walls, fallback, z_links, link_types, level, title, close=()):
+    """Plan conduit for the whole chain (one elevation per link in z_links), then create it, link by link. Links
+    in close (by index) join two close wall devices by the shortest route (close_link_options).
     A link that can't be routed is explained, with the choice to adjust the device, connect only the links
     before it, or cancel. Returns (links made, links planned, message or None). Run it inside the caller's
     transaction group: device adjustments and every link are then one Undo."""
@@ -1035,13 +1095,13 @@ def route_chain(seq, walls, fallback, z_links, link_types, level, title):
         static_boxes = collect_obstacles(lo, hi, set(eid(e) for e in seq))
     culprit, no_adjust = None, set()
     while True:
-        plan, reason, fail_i, partial = solve_chain(seq, walls, fallback, z_links, static_boxes)
+        plan, reason, fail_i, partial = solve_chain(seq, walls, fallback, z_links, static_boxes, close)
         if plan is not None:
             culprit = None
             break
         prev, culprit = seq[fail_i], seq[fail_i + 1]
         z = z_links[fail_i]
-        moves = [] if eid(culprit) in no_adjust else alignment_moves(prev, culprit, walls, z)
+        moves = [] if eid(culprit) in no_adjust or fail_i in close else alignment_moves(prev, culprit, walls, z)
         text = "{}\n\nFrom: {}\nTo:     {}".format(reason, element_label(prev), element_label(culprit))
         options = []
         if partial:

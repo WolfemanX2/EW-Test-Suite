@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_config module - version v5
+# circuit_config module - version v6
 # Change log (last change first):
+#   v6 - Family Defaults Config v13 / Auto Circuit - SLC v7: close_wall_distance (CLOSE_WALL_DEFAULT 2'-0"), the
+#        distance within which two wall devices in a route are joined by the shortest route.
 #   v5 - Family Defaults Config v11 (cleanup): the unused FIELDS list removed.
 #   v4 - Family Defaults Config v8: "detection" - the Detect Types in Project rules and the default conduit type per
 #        Device Type (lib/family_detection.py); a file without them gets the starting rules.
@@ -8,9 +10,6 @@
 #   v2 - Auto Circuit - Config v2: Address Groups have subgroups, each with its own number of addresses (a device of
 #        a group with several subgroups chooses one when it is addressed); Round To is any number typed per family /
 #        type (no list of rounding values); 'Choose a group' removed. A v1 file is converted when it is read.
-#   v1 - Auto Circuit - Config v1: one settings file for routing and addressing (mounting, Device Type, conduit
-#        type, Address Group and rounding per family / type; Address Groups and conduit elevations), filled the
-#        first time from the Auto Conduit, Address SLC and Address NAC / Voice configs.
 """The Auto Circuit settings: one file, %APPDATA%\\pyRevit\\EWTestSuite\\circuit_config.json, edited with
 Family Defaults Config.
 
@@ -26,6 +25,8 @@ Address and Routing Defaults:
                    gets that many addresses; with several (MMS Cabinet: Single Zone 6, Dual Zone 12 ...) the
                    subgroup is chosen when the device is addressed. A group's only subgroup may have no name.
     elevations     {conduit type label: elevation text, e.g. 15'-0"}; a type without one is asked for
+    close_wall_distance  text, e.g. 2'-0": two wall devices next to each other in a route and at most this far apart
+                   are joined by the shortest route, from any connector at any height (0 = never)
 Detection Rules (Detect Types in Project, lib/family_detection.py):
     detection      {"rules": [{"setting", "value", "keywords", "parameters"}], "conduits": {device type: name text}}
 
@@ -43,6 +44,7 @@ CONFIG_PATH = None      # set to a shared path to make everyone use one file
 DEFAULT_CONFIG = cs.default_file("circuit_config.default.json")
 
 WALL, CEILING = "Wall", "Ceiling"
+CLOSE_WALL_DEFAULT = u"2'-0\""     # wall devices this close are joined by the shortest route (0 = never)
 MOUNTINGS = [WALL, CEILING]
 NAC_ONLY, VOICE_ONLY, NAC_AND_VOICE = "NAC Only", "Voice Only", "NAC and Voice"
 MODULE, DETECTOR, HEAD_END = "Module", "Detector", "Head End"
@@ -66,7 +68,7 @@ def config_path():
 
 def empty():
     return {"families": {}, "types": {}, "address_groups": [], "elevations": {}, "notes": [],
-            "detection": fd.default_detection()}
+            "detection": fd.default_detection(), "close_wall_distance": CLOSE_WALL_DEFAULT}
 
 
 def family_of(key):
@@ -160,6 +162,7 @@ def normalize(data):
         text = _text(text)
         if text:
             cfg["elevations"][label] = text
+    cfg["close_wall_distance"] = _text(data.get("close_wall_distance")) or CLOSE_WALL_DEFAULT
     cfg["notes"] = [u"%s" % n for n in data.get("notes") or [] if isinstance(n, _TEXT)]
     cfg["detection"] = fd.normalize(data.get("detection"), DETECTION_VALUES)
     return cfg
@@ -170,6 +173,7 @@ def to_data(cfg):
             "address_groups": [{"name": name, "subgroups": [{"name": sub, "count": count} for sub, count in subs]}
                                for name, subs in cfg["address_groups"]],
             "elevations": cfg["elevations"], "notes": list(cfg["notes"]),
+            "close_wall_distance": cfg.get("close_wall_distance") or CLOSE_WALL_DEFAULT,
             "detection": cfg.get("detection") or fd.default_detection()}
 
 

@@ -19,7 +19,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Lists the loaded families of one category (picked like Family Placer) with their number of types, the shared parameters inside each family and the shared parameter file each one is in (matched by GUID against the current file and any other files you add, which are remembered). Also lists the shared families nested in each family and shared parameters with the same name but different GUIDs, and can save the results as a CSV file (offered after the remap step, so it shows the remapped parameters). Shared parameters not found in any file but with a parameter of the same name in one can then be remapped to that file's parameter, as can plain family parameters with a matching name (each is an option). Similar names (fuzzy match) are offered too, but each one must be confirmed; the changed families are saved to a folder you pick and can be reloaded into the project.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - SLC - Configurable
-- Readdresses SLC devices manually or automatically along the conduit, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), using each device type's mounting and conduit type and each conduit type's elevation; Add to Existing Circuit and Reroute and Readdress are coming next.
+- Readdresses SLC devices manually or automatically along the conduit, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), using each device type's mounting and conduit type and each conduit type's elevation (close wall devices are joined by the shortest route); Add to Existing Circuit and Reroute and Readdress are coming next.
 - **Family Defaults Config:** Device Type, Address Group and rounding for each family and type
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - NAC - Configurable
@@ -214,24 +214,24 @@ share are in `lib/addressing_ui.py`.
 
 | File | Version |
 |---|---|
-| Auto Circuit - SLC | v6 |
+| Auto Circuit - SLC | v7 |
 | Auto Circuit - NAC | v6 |
 | Auto Circuit - Voice | v6 |
-| lib/auto_circuit.py | v6 |
+| lib/auto_circuit.py | v7 |
 | lib/circuit_rules.py | v1 |
 | lib/ew_common.py | v8 |
 | lib/addressing_ui.py | v4 |
 | lib/config_store.py | v2 |
-| Family Defaults Config | v12 |
-| lib/circuit_config.py | v5 |
-| lib/circuit_config_editor.py | v12 |
+| Family Defaults Config | v13 |
+| lib/circuit_config.py | v6 |
+| lib/circuit_config_editor.py | v13 |
 | lib/family_detection.py | v3 |
 | Auto Conduit | v6 |
 | Auto-Circuit | v12 |
 | Link Clash | v14 |
 | Link Clash - Config | v6 |
 | lib/mounting_rules.py | v2 |
-| lib/conduit_routing.py | v5 |
+| lib/conduit_routing.py | v6 |
 | lib/clash_rules.py | v6 |
 | Address SLC | v12 |
 | lib/slc_session.py | v6 |
