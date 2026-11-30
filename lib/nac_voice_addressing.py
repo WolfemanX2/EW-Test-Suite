@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# nac_voice_addressing module - version v12
+# nac_voice_addressing module - version v13
 # Change log (last change first):
+#   v13 - Auto Circuit - NAC v8 / Voice v8: picking a device marks it - the devices addressed this run are selected
+#         with all of their tags (mark) - and the device just addressed picked again (directly or by its tag) is not
+#         addressed twice (same_as_last, ew_common.pick_key).
 #   v12 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5): its message boxes are ec.alert, pyRevit's box
 #         without the warning icon and its sound; Address NAC / Voice - Config's window (nac_voice_config_editor) is
 #         loaded only for Shift+Click, so a normal click starts faster.
@@ -10,10 +13,6 @@
 #        circuit numbered before the next address (up to the starting device), not ones after it.
 #   v9 - Auto Circuit - NAC v1 / Auto Circuit - Voice v1: hooks for the Auto Circuit tools: Session.load_table(),
 #        CONFIG_HINT (the config named when a type is asked about) and settings_line() (named in the report).
-#   v8 - Address NAC v6 / Address Voice v6: one kind per run (the leftovers of the combined NAC + Voice tool
-#        removed); Shift+Click opens the Address NAC / Voice - Config window (the old menu-based table manager
-#        removed); the EOL and the circuit totals come from nac_voice_eol (shared with Auto-Circuit), on every
-#        device instead of the EOL device's Comments; messages titled with the tool's name.
 """Address NAC and Address Voice: the shared addressing session (split from Address NAC / Voice v7).
 
 NAC Address = N#-#.#  (power supply - circuit . device order), NAC Circuit = N#-#
@@ -720,12 +719,35 @@ class Session(object):
             self.finished = True
 
     # ---- Picking ----
+    def mark(self):
+        """Select every device addressed this run with all of its tags (and the device continued from), so the
+        picks show in the view while the next one is chosen."""
+        try:
+            els = [doc.GetElement(ec.element_id(i)) for i in self.addressed]
+            if self.anchor is not None:
+                els.append(self.anchor)
+            ids = ec.with_tags(doc, [e for e in els if e is not None], doc.ActiveView)
+            if ids:
+                uidoc.Selection.SetElementIds(List[ElementId](ids))
+                uidoc.RefreshActiveView()
+        except Exception:
+            pass
+
+    def same_as_last(self, device):
+        """True (and says so) when the pick is the device just addressed, or the one continued from - picked again
+        directly or by one of its tags."""
+        if self.anchor is None or ec.pick_key(device) != ec.pick_key(self.anchor):
+            return False
+        forms.toast("That is the device just addressed (or its tag). Select the next device.", title=TITLE)
+        return True
+
     def pick_devices(self):
         flt = DeviceOrTagFilter(conduit=True)
         self.ask_mode()     # first device chosen with 'Continue from selected'
         while not self.finished:
             prompt = ("Select device or its tag, or a conduit to address downstream (next: %s) - Esc to finish"
                       % next_text(self.state))
+            self.mark()
             try:
                 ref = uidoc.Selection.PickObject(ObjectType.Element, flt, prompt)
             except OperationCanceledException:
@@ -739,6 +761,8 @@ class Session(object):
             el = resolve_device(picked)
             if el is None:
                 forms.toast("Selection is not a Fire Alarm Device or a tag hosted to one.", title=TITLE)
+                continue
+            if self.same_as_last(el):
                 continue
             if self.address_device(el):
                 self.ask_mode()

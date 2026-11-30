@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v8
+# auto_circuit module - version v9
 # Change log (last change first):
+#   v9 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: Automatic's next-device pick skips the device just addressed
+#        picked again by its tag (ew_common.pick_key); picks are marked with their tags (conduit_routing,
+#        slc_session, nac_voice_addressing).
 #   v8 - Auto Circuit - SLC v8 / NAC v7 / Voice v7: Route Conduit - New Conduit Route for NAC and Voice too
 #        (ROUTE_KINDS removed); Family Defaults Config is renamed Auto Circuit Config (button folder
 #        AutoCircuitConfig.pushbutton).
@@ -15,9 +18,6 @@
 #   v5 - Auto Circuit - SLC v5 / NAC v6 / Voice v6: a Readdress run is one Undo - readdress() holds the run in one
 #        transaction group, always merged when it ends (each save is still its own checked transaction inside it, and
 #        a run that stops early keeps what it saved).
-#   v4 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5): its message boxes are ec.alert, pyRevit's box without
-#        the warning icon and its sound; Family Defaults Config's window (circuit_config_editor) is loaded only for
-#        Shift+Click, so a normal click starts faster.
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
 main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Auto Circuit Config.
 
@@ -289,6 +289,10 @@ class _Preset(object):
                 self.prefer = ()
                 return picked
             device = ec.resolve_device(picked)
+            if device is not None and ec.pick_key(device) == ec.pick_key(self.anchor):
+                forms.toast("That is the device just addressed (or its tag). Select the next device on the "
+                            "circuit.", title=module.TITLE)
+                continue
             conduit = None if device is None else _conduit_towards(module.doc, self.anchor, device)
             if conduit is not None:
                 # At a split the run goes down the next device's side first (not the tee rule's order).

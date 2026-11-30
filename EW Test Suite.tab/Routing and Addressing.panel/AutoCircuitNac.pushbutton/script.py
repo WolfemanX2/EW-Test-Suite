@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - NAC script - version v7
-__title__ = "Auto Circuit\nNAC v7"
+# Auto Circuit - NAC script - version v8
+__title__ = "Auto Circuit\nNAC v8"
 __doc__ = ("NAC addresses and circuits (N#-#.# / N#-#), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"

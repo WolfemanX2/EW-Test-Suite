@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - Voice script - version v7
-__title__ = "Auto Circuit\nVoice v7"
+# Auto Circuit - Voice script - version v8
+__title__ = "Auto Circuit\nVoice v8"
 __doc__ = ("Voice addresses and circuits (V#-#.# / V#-#), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"

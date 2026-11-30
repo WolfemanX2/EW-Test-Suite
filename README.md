@@ -214,12 +214,12 @@ share are in `lib/addressing_ui.py`.
 
 | File | Version |
 |---|---|
-| Auto Circuit - SLC | v8 |
-| Auto Circuit - NAC | v7 |
-| Auto Circuit - Voice | v7 |
-| lib/auto_circuit.py | v8 |
+| Auto Circuit - SLC | v9 |
+| Auto Circuit - NAC | v8 |
+| Auto Circuit - Voice | v8 |
+| lib/auto_circuit.py | v9 |
 | lib/circuit_rules.py | v2 |
-| lib/ew_common.py | v8 |
+| lib/ew_common.py | v9 |
 | lib/addressing_ui.py | v4 |
 | lib/config_store.py | v2 |
 | Auto Circuit Config | v14 |
@@ -231,15 +231,15 @@ share are in `lib/addressing_ui.py`.
 | Link Clash | v14 |
 | Link Clash - Config | v6 |
 | lib/mounting_rules.py | v2 |
-| lib/conduit_routing.py | v6 |
+| lib/conduit_routing.py | v7 |
 | lib/clash_rules.py | v6 |
 | Address SLC | v12 |
-| lib/slc_session.py | v6 |
+| lib/slc_session.py | v7 |
 | lib/slc_addressing.py | v8 |
 | lib/slc_config_editor.py | v4 |
 | Address NAC | v6 |
 | Address Voice | v6 |
-| lib/nac_voice_addressing.py | v12 |
+| lib/nac_voice_addressing.py | v13 |
 | lib/nac_voice_eol.py | v1 |
 | lib/nac_voice_config_editor.py | v1 |
 | lib/nac_voice_types.py | v11 |

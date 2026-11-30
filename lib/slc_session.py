@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# slc_session module - version v6
+# slc_session module - version v7
 # Change log (last change first):
+#   v7 - Auto Circuit - SLC v9: picking a device marks it - the devices addressed this run are selected with all of
+#        their tags (mark) - and the device just addressed picked again (directly or by its tag) is not addressed
+#        twice (same_as_last, ew_common.pick_key).
 #   v6 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5): its message boxes are ec.alert, pyRevit's box without
 #        the warning icon and its sound; Address SLC - Config's window (slc_config_editor) is loaded only for
 #        Shift+Click, so a normal click starts faster.
@@ -12,8 +15,6 @@
 #        count / kind questions come from addressing_ui.SlcCountRules and the device's addresses from
 #        slc_addressing (shared with Auto-Circuit); saving through ew_common.commit; its messages are titled
 #        'Address SLC'.
-#   v2 - Address SLC v10: an Automatic (downstream) run is one Undo, 'Address SLC downstream', like Address
-#        NAC / Voice; each device picked by hand is one Undo, 'Address SLC device'.
 """Address SLC: the addressing session (moved from the button script, like Address NAC / Voice's
 nac_voice_addressing). The Address SLC button runs main()."""
 from System.Collections.Generic import List
@@ -231,6 +232,28 @@ class Session(aui.SlcCountRules):
         return True
 
     # ---- Picking ----
+    def mark(self):
+        """Select every device addressed this run with all of its tags (and the device continued from), so the
+        picks show in the view while the next one is chosen."""
+        try:
+            els = [doc.GetElement(ec.element_id(i)) for i in self.addressed]
+            if self.anchor is not None:
+                els.append(self.anchor)
+            ids = ec.with_tags(doc, [e for e in els if e is not None], doc.ActiveView)
+            if ids:
+                uidoc.Selection.SetElementIds(List[ElementId](ids))
+                uidoc.RefreshActiveView()
+        except Exception:
+            pass
+
+    def same_as_last(self, device):
+        """True (and says so) when the pick is the device just addressed, or the one continued from - picked again
+        directly or by one of its tags."""
+        if self.anchor is None or ec.pick_key(device) != ec.pick_key(self.anchor):
+            return False
+        forms.toast("That is the device just addressed (or its tag). Select the next device.", title=TITLE)
+        return True
+
     def pick_devices(self):
         flt = DeviceOrTagFilter(conduit=True)
         # First device chosen with 'Continue From Selected'
@@ -241,6 +264,7 @@ class Session(aui.SlcCountRules):
                       "(next: %s | %s) - Esc to finish"
                       % (self.address(slc.MODULE, self.next[slc.MODULE]),
                          self.address(slc.DETECTOR, self.next[slc.DETECTOR])))
+            self.mark()
             try:
                 ref = uidoc.Selection.PickObject(ObjectType.Element, flt, prompt)
             except OperationCanceledException:
@@ -253,6 +277,8 @@ class Session(aui.SlcCountRules):
             device = resolve_device(picked)
             if device is None:
                 forms.toast("Selection is not a Fire Alarm Device or a tag hosted to one.", title=TITLE)
+                continue
+            if self.same_as_last(device):
                 continue
             before = len(self.log)
             if not self.address_device(device):

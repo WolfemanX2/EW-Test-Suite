@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_routing module - version v6
+# conduit_routing module - version v7
 # Change log (last change first):
+#   v7 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: pick_chain highlights a picked device together with all of its
+#        tags (and a picked tag with its device and the device's other tags), and a device and its tags are one
+#        pick (ew_common.pick_key) - picking a device and then its tag no longer counts it twice.
 #   v6 - Auto Circuit - SLC v7: close_link_options - two close wall devices joined straight across or by the fewest
 #        bends between stubs out of any free connectors, at the connectors' own heights; solve_chain, route_chain and
 #        wall_connectors take the close links (no change when there are none, as in Auto Conduit / Auto-Circuit).
@@ -13,7 +16,6 @@
 #   v3 - Code consolidation step 4 (Auto Conduit v6, Auto-Circuit v7): picking a device or its tag, Shift+click and
 #        the pick highlight come from ew_common. A tag can only be picked when it is hosted to a
 #        family instance in this model (other tags used to be pickable and then refused).
-#   v2 - Code consolidation step 3 (no tool change): eid comes from ew_common.
 """Conduit routing shared by Auto Conduit and Auto-Circuit (moved here from Auto Conduit v4, unchanged).
 
 Plans orthogonal conduit for a chain of picked devices and creates it with elbows: connector choice, wall and
@@ -963,7 +965,7 @@ def _pick_chain_loop(ogs, title):
     state = {"ogs": ogs}
 
     def keys():
-        return [eid(p["el"]) for p in picks]
+        return [p["key"] for p in picks]
 
     def remove(index):
         gone = picks.pop(index)
@@ -1005,13 +1007,15 @@ def _pick_chain_loop(ogs, title):
             ec.alert("That tag isn't hosted to a device in this model (it may tag a linked element). "
                      "Pick the device or a different tag.", title=title)
             continue
-        k = eid(el)
+        k = ec.pick_key(el)      # a device, the families nested in it and its tags: one pick
         if shift:
             if k in keys():
                 remove(len(picks) - 1 - keys()[::-1].index(k))
             continue
-        if picks and k == eid(picks[-1]["el"]):
-            continue   # the same device twice in a row
+        if picks and k == picks[-1]["key"]:
+            forms.toast("{} is already selected (it, or one of its tags, was the last pick). Select the next "
+                        "device.".format(element_label(el)), title=title)
+            continue   # the same device twice in a row (it, then its tag)
         if k in keys():
             choice = ec.alert("{} is already in this route (pick #{}).\n\nAdding it again routes conduit back to "
                               "it and makes a loop.".format(element_label(el), keys().index(k) + 1),
@@ -1021,10 +1025,12 @@ def _pick_chain_loop(ogs, title):
                 continue
             if choice != OPT_ADD_AGAIN:
                 continue
-        ids = [el.Id]
-        if eid(picked) != k:
-            ids.append(picked.Id)   # a tag was picked: mark the tag too
-        picks.append({"el": el, "ids": ids})
+        # Marked: the device, the families nested in it and every tag of them in the view (a tag picked: its
+        # device and the device's other tags too).
+        ids = ec.with_tags(doc, el, doc.ActiveView)
+        if eid(picked) not in set(eid(i) for i in ids):
+            ids.append(picked.Id)
+        picks.append({"el": el, "key": k, "ids": ids})
         if state["ogs"] is not None and not highlight(state["ogs"], ids):
             state["ogs"] = None   # this view doesn't allow overrides; carry on without highlighting
 

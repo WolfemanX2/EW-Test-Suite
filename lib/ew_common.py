@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v8
+# ew_common module - version v9
 # Change log (last change first):
+#   v9 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: picking marks the element together with its tags - root_element,
+#        pick_key (the same key for an element, its nested families and its tags, so picking a device and then its
+#        tag is one pick) and with_tags (an element, its nested families and every tag hosted to any of them).
 #   v8 - Code audit (Link Clash v14 / Family Defaults Config v12): element_id (an ElementId from a number in any
 #        Revit version, replacing Link Clash's make_id), parse_length (a length typed in project units, moved
 #        here from conduit_routing so Family Defaults Config no longer loads the routing engine to read one) and
@@ -11,8 +14,6 @@
 #        element's own is blank - the same rules as the riser's Panel # text, so a callout's Panel # always matches it.
 #   v5 - SLC Riser v44 / NAC Riser v9 / Riser - Config v10: alert - pyRevit's message box without the warning icon
 #        and its sound, for the tools' messages and yes / no questions.
-#   v4 - SLC Riser v43: copy_matching_params - fill an element's own parameters from the same-named parameters of
-#        another element (and its type); used for the riser's address callouts.
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -26,6 +27,9 @@ family_key           the 'Family : Type' key of a placed element: the key used i
 Picking (every tool that asks for an element also accepts a tag hosted to it):
 tagged_hosts         the elements a tag is hosted to
 resolve_pick         what a pick stands for: the element itself, or the element its tag is hosted to
+root_element         the top-level family instance a nested (shared) family belongs to
+pick_key             one key for an element, its nested families and its tags (a device then its tag = one pick)
+with_tags            an element with its nested families and every tag hosted to them - to highlight a pick
 PickFilter           selection filter for elements that pass a rule, or tags hosted to one (optionally conduit)
 resolve_device / DeviceOrTagFilter / ConduitFilter   the same for Fire Alarm Devices, and conduit only
 shift_down           True while Shift is held (Shift+click to take a pick back)
@@ -202,6 +206,74 @@ class PickFilter(ISelectionFilter):
 
     def AllowReference(self, ref, pt):
         return False
+
+
+def root_element(elem):
+    """The top-level family instance a nested (shared) family instance belongs to, or elem itself."""
+    for _ in range(20):
+        try:
+            parent = elem.SuperComponent
+        except Exception:
+            parent = None
+        if parent is None:
+            break
+        elem = parent
+    return elem
+
+
+def pick_key(elem):
+    """The number that stands for a picked element: the same for an element, the families nested in it and the
+    tags hosted to any of them - so picking a device and then its tag counts as one element."""
+    if isinstance(elem, IndependentTag):
+        hosts = tagged_hosts(elem)
+        if hosts:
+            elem = hosts[0]
+    return eid_int(root_element(elem).Id)
+
+
+def _family_of(elem):
+    """The element, the top-level instance it is nested in and every family nested in that one."""
+    root = root_element(elem)
+    out, todo, seen = [], [root, elem], set()
+    while todo:
+        el = todo.pop()
+        if el is None or eid_int(el.Id) in seen:
+            continue
+        seen.add(eid_int(el.Id))
+        out.append(el)
+        try:
+            todo.extend(el.Document.GetElement(i) for i in el.GetSubComponentIds())
+        except Exception:
+            pass
+    return out
+
+
+def with_tags(doc, elements, view=None):
+    """[ElementId] of the elements (one, or a list), the families they are nested in or hold, and every tag hosted
+    to any of them - in view (all tags when None). Each id once; used to highlight a pick with its tags."""
+    if not isinstance(elements, (list, tuple, set)):
+        elements = [elements]
+    ids, seen = [], set()
+
+    def add(i):
+        if eid_int(i) not in seen:
+            seen.add(eid_int(i))
+            ids.append(i)
+
+    family = []
+    for el in elements:
+        if el is not None:
+            family.extend(_family_of(el))
+    for el in family:
+        add(el.Id)
+    try:
+        collector = FilteredElementCollector(doc, view.Id) if view is not None else FilteredElementCollector(doc)
+        for tag in collector.OfClass(IndependentTag):
+            if any(eid_int(h.Id) in seen for h in tagged_hosts(tag)):
+                add(tag.Id)
+    except Exception:
+        pass
+    return ids
 
 
 def resolve_device(elem):
