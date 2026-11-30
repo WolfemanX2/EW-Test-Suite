@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# Riser - Config script - version v19 (was SLC Riser - Config v7)
-__title__ = "Riser - Config v19"
-__doc__ = ("Settings for the riser tools, one tab per riser, laid out like Auto Circuit Config: SLC Riser and "
+# Riser - Config script - version v20 (was SLC Riser - Config v7)
+__title__ = "Riser - Config v20"
+__doc__ = ("Settings for the riser tools, one tab per riser, laid out like Auto Circuit Config: SLC Riser, VESDANET Riser and "
            "NAC Riser. Each tab has its riser's own drawing settings (drafting view scale, spacing between devices, "
            "devices per line before wrapping, wrap rounding, address text offset, the panel detail family drawn for the "
            "head end - a loaded Detail Item family, or typed - the circuit label's offset from the start of the "

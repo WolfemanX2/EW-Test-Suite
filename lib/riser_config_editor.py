@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_config_editor module - version v13
+# riser_config_editor module - version v14
 # Change log (last change first):
+#   v14 - Riser - Config v20 / VESDANET Riser v1: a VESDANET Riser tab (lib/vesdanet_riser.py, with Address Callouts
+#         like SLC Riser's).
 #   v13 - Riser - Config v19: Family Defaults Config is renamed Auto Circuit Config (button folder
 #         AutoCircuitConfig.pushbutton); the Address Group column and messages say Auto Circuit Config.
 #   v12 - Riser - Config v18: the symbol table's Keynote/Function Symbol column (a symbol drawn above the device;
@@ -12,7 +14,6 @@
 #   v10 - Riser - Config v16: the Line end choices are made before the saved settings are shown (the window failed
 #         to open with "'RiserTab' object has no attribute 'end_choices'" once a Generic Annotation was saved as
 #         the line end).
-#   v9 - Riser - Config v15: Gap between circuits (in) box.
 """The Riser - Config window: one tab per riser (SLC Riser, NAC Riser), laid out like Auto Circuit Config.
 
 Each tab has the riser's drawing settings (view scale, spacing, devices per line, wrap rounding, address text
@@ -26,6 +27,7 @@ A tab reads and writes its riser's own files through a store module with load_ta
 load_settings, save_settings, settings_path, DEFAULT_SETTINGS, SETTING_LIMITS, SCALES and ADDRESS_CALLOUTS:
     SLC Riser  lib/slc_riser.py   riser_symbols.json / riser_settings.json (callouts in the settings file)
     NAC Riser  lib/nac_riser.py   nac_riser_symbols.json / nac_riser_settings.json
+    VESDANET Riser  lib/vesdanet_riser.py   vesdanet_riser_symbols.json / vesdanet_riser_settings.json
 To add a riser (e.g. Voice), add a (header, prefix, store) line to TABS.
 
 show_editor() opens the window."""
@@ -44,12 +46,13 @@ from System.Windows.Controls.Primitives import TextBoxBase
 
 import slc_riser as sr     # SLC Riser's files, and the table entries / symbols / callouts shared by the risers
 import nac_riser           # NAC Riser's files
+import vesdanet_riser      # VESDANET Riser's files
 import circuit_config as cc    # Auto Circuit Config: each type's Address Group and the groups' subgroups
 import ew_common as ec        # shared helpers: alert without the warning sound (lib/ew_common.py)
 
 doc = revit.doc
 TITLE = "Riser - Config"
-TABS = [("SLC Riser", "slc_", sr), ("NAC Riser", "nac_", nac_riser)]     # (tab header, name prefix, store)
+TABS = [("SLC Riser", "slc_", sr), ("NAC Riser", "nac_", nac_riser), ("VESDANET Riser", "vesda_", vesdanet_riser)]     # (tab header, name prefix, store)
 SCOPES = [("Fire Alarm Device types", BuiltInCategory.OST_FireAlarmDevices),
           ("Electrical Equipment types (panels)", BuiltInCategory.OST_ElectricalEquipment)]
 TEXT_LABEL = "(45 degree address text)"     # the Address Callouts table when a subgroup has no callout

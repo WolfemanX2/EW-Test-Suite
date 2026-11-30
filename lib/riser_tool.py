@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v35
+# riser_tool module - version v36
 # Change log (last change first):
+#   v36 - VESDANET Riser v1: also used by VESDANET Riser (vesdanet_riser.VesdanetKind) (docstring only).
 #   v35 - SLC Riser v63 / NAC Riser v33: Family Defaults Config is renamed Auto Circuit Config (button folder
 #         AutoCircuitConfig.pushbutton); its messages say Auto Circuit Config.
 #   v34 - SLC Riser v62 / NAC Riser v32: a type's Keynote / Function symbol (Riser - Config table) is drawn above its
@@ -17,9 +18,6 @@
 #         power supplies nested in the panel detail): one-lines of circuits no longer in the model are deleted,
 #         circuits new in the model are drawn on the output of their power supply, and an output with no circuit
 #         in the model gets a SPARE one-line (circuit label, no devices, SPARE at the end - draw_spares).
-#   v31 - SLC Riser v59 / NAC Riser v28: the drafting view options are offered when the active view is a drafting
-#         view by its view type too, or holds one-lines this riser drew (in_drafting_view), and the model / active
-#         view are read again on every run (run) - a drafting view could get the plan view prompts instead.
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -40,7 +38,8 @@ Run from a drafting view, it offers Update Selected One-Line instead: the picked
 again from what the group remembers (or, for older groups, from its name and address text) and redrawn in place -
 and Update Panel, which does that for every one-line of one panel in the view.
 
-Used by SLC Riser (slc_riser.LoopKind) and NAC Riser (nac_riser.CircuitKind)."""
+Used by SLC Riser (slc_riser.LoopKind), VESDANET Riser (vesdanet_riser.VesdanetKind - SLC Riser's kind under
+another name) and NAC Riser (nac_riser.CircuitKind)."""
 from Autodesk.Revit.DB import (
     XYZ, Line, Transaction, FilteredElementCollector, FamilyInstance, ViewDrafting, ViewFamilyType,
     ViewFamily, TextNote, StorageType, TextNoteType, TextNoteOptions, HorizontalTextAlignment, ElementTypeGroup,
