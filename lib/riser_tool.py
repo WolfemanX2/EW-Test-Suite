@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # riser_tool module - version v41
 # Change log (last change first):
-#   v41 - SLC Riser v64 / NAC Riser v33 / VESDANET Riser v6: devices created in a phase before the view's (or, from a
+#   v41 - SLC Riser v64 / NAC Riser v34 / VESDANET Riser v6: devices created in a phase before the view's (or, from a
 #         drafting view, the last) phase: the user may halftone their symbols, keynotes, callouts and stacked
 #         symbols (ask_halftone, draw halftone=).
 #   v40 - VESDANET Riser v5: a kind's stack_gap_in sets the gap under a stacked symbol (cfg "stack_gap").

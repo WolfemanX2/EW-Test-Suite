@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# NAC Riser script - version v33
-__title__ = "NAC\nRiser v33"
-__doc__ = ("Draws a one-line NAC riser diagram in a new drafting view named "
+# NAC Riser script - version v34
+__title__ = "NAC\nRiser v34"
+__doc__ = ("Devices created in an earlier phase than the view's (from a drafting view: the project's last phase) - you are asked whether to draw their symbols, keynotes and callouts halftone.\n\n"
+           "Draws a one-line NAC riser diagram in a new drafting view named "
            "<LEVEL> - NAC RISER - <PANEL #> (the power supply's level and its Panel # parameter, in capitals). "
            "The circuits go on the power supplies nested in the panel detail: circuit N#-C on reference line C of the "
            "nested power supply whose Power Supply # is N# (locked to it); a circuit whose power supply isn't in the "
