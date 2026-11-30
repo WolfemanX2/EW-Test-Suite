@@ -78,5 +78,63 @@ class OneUndoPerRun(unittest.TestCase):
         self.assertEqual(Group.made[-1].state, "merged")
 
 
+import conduit_routing as cr  # noqa: E402
+
+
+class Type(object):
+    """A ConduitType: its label is 'Family : Name'."""
+    def __init__(self, name, bend=True):
+        self.FamilyName, self.Name = "Conduit", name
+        self.Elbow = object() if bend else None
+        self.RoutingPreferenceManager = None
+
+
+class Units(object):
+    def GetUnits(self):
+        raise Exception("no unit parser outside Revit: plain numbers are feet")
+
+
+class Level(object):
+    Name = "Level 1"
+    Elevation = 100.0
+
+
+class LinkElevation(unittest.TestCase):
+    def test_one_for_the_chain_or_one_per_link(self):
+        self.assertEqual(cr.link_z(12.0, 3), 12.0)
+        self.assertEqual(cr.link_z([10.0, 12.0], 1), 12.0)
+
+
+class RouteSettings(unittest.TestCase):
+    def setUp(self):
+        self.asked = []
+        self.saved = (auto_circuit.forms.ask_for_string, auto_circuit.ec.alert)
+        answers = ["abc", "9"]
+
+        def ask(default=None, prompt=None, title=None):
+            self.asked.append(default)
+            return answers.pop(0)
+        auto_circuit.forms.ask_for_string = ask
+        auto_circuit.ec.alert = lambda *a, **k: self.asked.append("alert")
+
+    def tearDown(self):
+        auto_circuit.forms.ask_for_string, auto_circuit.ec.alert = self.saved
+
+    def test_each_conduit_type_at_its_own_elevation_asking_once_for_one_without(self):
+        cfg = {"elevations": {"Conduit : EMT": "15"}}
+        emt, pvc = Type("EMT"), Type("PVC")
+        got = auto_circuit.elevations(Units(), cfg, [emt, pvc, emt, pvc], Level(), "t")
+        self.assertEqual(got, {"Conduit : EMT": 15.0, "Conduit : PVC": 9.0})
+        self.assertEqual(self.asked, [cr.DEFAULT_ELEVATION_TEXT, "alert", "abc"])   # unreadable: asked again
+
+    def test_conduit_types_without_a_bend_are_asked_about(self):
+        auto_circuit.ec.alert = lambda *a, **k: auto_circuit.ROUTE_ANYWAY
+        self.assertTrue(auto_circuit.bends_ok([Type("EMT"), Type("PVC", bend=False)], "t"))
+        auto_circuit.ec.alert = lambda *a, **k: auto_circuit.CANCEL_ROUTE
+        self.assertFalse(auto_circuit.bends_ok([Type("PVC", bend=False)], "t"))
+        auto_circuit.ec.alert = lambda *a, **k: self.fail("no question when every type has a bend")
+        self.assertTrue(auto_circuit.bends_ok([Type("EMT")], "t"))
+
+
 if __name__ == "__main__":
     unittest.main()

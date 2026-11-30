@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-# conduit_routing module - version v4
+# conduit_routing module - version v5
 # Change log (last change first):
+#   v5 - Auto Circuit - SLC v6 (no change for Auto Conduit / Auto-Circuit): solve_chain takes one elevation per link
+#        (link_z; the approach cache is kept per elevation); pick_chain, wall_connectors, chain_level and route_chain
+#        - Auto Conduit's picking, wall check, level and plan-then-create steps as library functions, with messages
+#        without the warning sound.
 #   v4 - Code audit (Family Defaults Config v12, no change for the routing): parse_length is ew_common's (it reads
 #        a length in the project's units), so Family Defaults Config reads its elevations without this module.
 #   v3 - Code consolidation step 4 (Auto Conduit v6, Auto-Circuit v7): picking a device or its tag, Shift+click and
@@ -517,10 +521,10 @@ def link_options(ea, eb, wall_a, wall_b, fb_a, fb_b, z_target, used, static_boxe
     def side_approaches(el, ports, is_wall):
         out = []
         for c, k in ports:
-            apps = apps_cache.get(k)
+            apps = apps_cache.get((k, z_target))     # per elevation: links of one chain may differ
             if apps is None:
                 apps = build_approaches(el, c, is_wall, z_target)
-                apps_cache[k] = apps
+                apps_cache[(k, z_target)] = apps
             for ap in apps:
                 out.append((c, k, ap))
         return out
@@ -622,8 +626,14 @@ def link_options(ea, eb, wall_a, wall_b, fb_a, fb_b, z_target, used, static_boxe
     return out
 
 
+def link_z(z_target, i):
+    """The elevation of link i: z_target is one elevation for the whole chain, or a list with one per link."""
+    return z_target[i] if isinstance(z_target, (list, tuple)) else z_target
+
+
 def solve_chain(seq, walls, fallback, z_target, static_boxes):
     """Search connector choices for the whole chain and keep the lowest cost plan.
+    z_target: one elevation for every link, or a list with one per link (Auto Circuit: each conduit type's own).
     Cost = total length + BACK_PENALTY per back approach.
     Returns (plan, reason, fail_index, partial):
       success: (plan, None, None, None)
@@ -637,7 +647,7 @@ def solve_chain(seq, walls, fallback, z_target, static_boxes):
         ea, eb = seq[i], seq[i + 1]
         ia, ib = eid(ea), eid(eb)
         return link_options(ea, eb, ia in walls, ib in walls, ia in fallback, ib in fallback,
-                            z_target, used, static_boxes, pboxes, i + 1, cache)
+                            link_z(z_target, i), used, static_boxes, pboxes, i + 1, cache)
 
     # remaining[i] = the cost of links i onward if each had every connector free and no earlier runs
     # in its way. A plan can practically never beat that, so branches that can't win are dropped early.
@@ -859,3 +869,214 @@ def choose_default_type():
     names = dict((mounting_rules.conduit_type_label(t), t) for t in types)
     pick = forms.SelectFromList.show(sorted(names.keys()), title="Default Conduit Type", multiselect=False)
     return names[pick] if pick else None
+
+
+# ---------------- a whole chain: picking, planning and creating (Auto Circuit's Route Conduit) ----------------
+
+def pick_chain(title):
+    """Pick devices (or tags hosted to devices) one at a time, in order; Esc asks whether you're finished.
+    Picked devices are highlighted in the active view while picking (a temporary override in a transaction group
+    that is always rolled back, so nothing is left in the model). Shift+click a picked device to take it out.
+    Returns the devices in order (at least two), or None if cancelled."""
+    from Autodesk.Revit.DB import TransactionGroup
+    ogs = make_highlight() if HIGHLIGHT_PICKED else None
+    tg = None
+    if ogs is not None:
+        try:
+            tg = TransactionGroup(doc, "{} selection".format(title))
+            tg.Start()
+        except Exception:
+            tg, ogs = None, None
+    try:
+        return _pick_chain_loop(ogs, title)
+    finally:
+        if tg is not None:
+            try:
+                tg.RollBack()   # removes every highlight
+            except Exception:
+                pass
+
+
+def _pick_chain_loop(ogs, title):
+    from Autodesk.Revit.DB import OverrideGraphicSettings
+    from Autodesk.Revit.UI.Selection import ObjectType
+    from Autodesk.Revit.Exceptions import OperationCanceledException
+    picks = []   # one entry per pick, in order: {"el": device, "ids": [ElementIds highlighted for it]}
+    flt = DeviceOrTagFilter()
+    state = {"ogs": ogs}
+
+    def keys():
+        return [eid(p["el"]) for p in picks]
+
+    def remove(index):
+        gone = picks.pop(index)
+        if state["ogs"] is None:
+            return
+        still = set(eid(i) for p in picks for i in p["ids"])
+        clear = [i for i in gone["ids"] if eid(i) not in still]
+        if clear:
+            highlight(OverrideGraphicSettings(), clear)   # a blank override removes the colour
+
+    while True:
+        try:
+            r = uidoc.Selection.PickObject(
+                ObjectType.Element, flt,
+                "Select device or tag #{} in order (Shift+click a picked device to remove it; "
+                "Esc when finished)".format(len(picks) + 1))
+        except OperationCanceledException:
+            if not picks:
+                return None
+            choice = ec.alert("{} device(s) selected so far.\n\nAre you finished selecting?".format(len(picks)),
+                              title=title, options=[OPT_FINISH, OPT_CONTINUE, OPT_UNDO, OPT_CANCEL])
+            if choice == OPT_FINISH:
+                if len(picks) >= 2:
+                    return [p["el"] for p in picks]
+                ec.alert("Select at least two devices.", title=title)
+                continue
+            if choice == OPT_UNDO:
+                remove(len(picks) - 1)
+                continue
+            if choice == OPT_CANCEL:
+                return None
+            continue   # Continue selecting, or the box was closed
+        except Exception:
+            return [p["el"] for p in picks] if len(picks) >= 2 else None
+        shift = shift_down()   # read straight after the click, while the key is still held
+        picked = doc.GetElement(r.ElementId)
+        el = resolve_element(picked)
+        if el is None:
+            ec.alert("That tag isn't hosted to a device in this model (it may tag a linked element). "
+                     "Pick the device or a different tag.", title=title)
+            continue
+        k = eid(el)
+        if shift:
+            if k in keys():
+                remove(len(picks) - 1 - keys()[::-1].index(k))
+            continue
+        if picks and k == eid(picks[-1]["el"]):
+            continue   # the same device twice in a row
+        if k in keys():
+            choice = ec.alert("{} is already in this route (pick #{}).\n\nAdding it again routes conduit back to "
+                              "it and makes a loop.".format(element_label(el), keys().index(k) + 1),
+                              title=title, options=[OPT_IGNORE, OPT_REMOVE, OPT_ADD_AGAIN])
+            if choice == OPT_REMOVE:
+                remove(len(picks) - 1 - keys()[::-1].index(k))
+                continue
+            if choice != OPT_ADD_AGAIN:
+                continue
+        ids = [el.Id]
+        if eid(picked) != k:
+            ids.append(picked.Id)   # a tag was picked: mark the tag too
+        picks.append({"el": el, "ids": ids})
+        if state["ogs"] is not None and not highlight(state["ogs"], ids):
+            state["ogs"] = None   # this view doesn't allow overrides; carry on without highlighting
+
+
+def wall_connectors(elems, walls, title):
+    """Wall devices are entered from the top only: check each has enough free top connectors for its runs, and
+    ask what to do when it hasn't. Returns (devices to route in order, devices using their closest connectors),
+    or None if cancelled."""
+    n = len(elems)
+    need = {}
+    for i, e in enumerate(elems):
+        need[eid(e)] = need.get(eid(e), 0) + (1 if i in (0, n - 1) else 2)
+    skip, fallback, checked = set(), set(), set()
+    for e in elems:
+        k = eid(e)
+        if k not in walls or k in checked:
+            continue
+        checked.add(k)
+        tops = free_top_count(e)
+        if tops >= need[k]:
+            continue
+        choice = ec.alert("Wall device {} has {} unconnected top conduit connector(s) but needs {}.\n\nSkip this "
+                          "device, or use its closest available connector(s)?".format(element_label(e), tops, need[k]),
+                          title=title, options=[OPT_CLOSEST, OPT_SKIP])
+        if not choice:
+            return None
+        (skip if choice == OPT_SKIP else fallback).add(k)
+    seq = []
+    for e in elems:
+        if eid(e) in skip or (seq and eid(seq[-1]) == eid(e)):
+            continue
+        seq.append(e)
+    return seq, fallback
+
+
+def chain_level(seq):
+    """The level the conduit is drawn from: the active view's, else the first device's. None if neither has one."""
+    from Autodesk.Revit.DB import ElementId
+    level = doc.ActiveView.GenLevel
+    if level is None:
+        for el in seq:
+            if el.LevelId != ElementId.InvalidElementId:
+                return doc.GetElement(el.LevelId)
+    return level
+
+
+def route_chain(seq, walls, fallback, z_links, link_types, level, title):
+    """Plan conduit for the whole chain (one elevation per link in z_links), then create it, link by link.
+    A link that can't be routed is explained, with the choice to adjust the device, connect only the links
+    before it, or cancel. Returns (links made, links planned, message or None). Run it inside the caller's
+    transaction group: device adjustments and every link are then one Undo."""
+    from Autodesk.Revit.DB import ElementId
+    total = len(seq) - 1
+    static_boxes = []
+    if AVOID_MODEL_OBSTACLES or AVOID_EXISTING_CONDUIT:
+        xs, ys, zs = [], [], list(z_links)
+        for e in seq:
+            bb = e.get_BoundingBox(None)
+            if bb is not None:
+                xs += [bb.Min.X, bb.Max.X]
+                ys += [bb.Min.Y, bb.Max.Y]
+                zs += [bb.Min.Z, bb.Max.Z]
+        lo = (min(xs) - MARGIN, min(ys) - MARGIN, min(zs) - MARGIN)
+        hi = (max(xs) + MARGIN, max(ys) + MARGIN, max(zs) + MARGIN)
+        static_boxes = collect_obstacles(lo, hi, set(eid(e) for e in seq))
+    culprit, no_adjust = None, set()
+    while True:
+        plan, reason, fail_i, partial = solve_chain(seq, walls, fallback, z_links, static_boxes)
+        if plan is not None:
+            culprit = None
+            break
+        prev, culprit = seq[fail_i], seq[fail_i + 1]
+        z = z_links[fail_i]
+        moves = [] if eid(culprit) in no_adjust else alignment_moves(prev, culprit, walls, z)
+        text = "{}\n\nFrom: {}\nTo:     {}".format(reason, element_label(prev), element_label(culprit))
+        options = []
+        if partial:
+            options.append(OPT_SKIP_DEV)
+            text += "\n\n'{}' creates the {} link(s) before it.".format(OPT_SKIP_DEV, len(partial))
+        if moves:
+            options.append(OPT_ADJUST)
+            text += ("\n\n'{}' moves the second device {} so it lines up with the first, then plans the route "
+                     "again.".format(OPT_ADJUST, moves[0][1]))
+        options.append(OPT_CANCEL_CHAIN)
+        text += "\n\nEither way, the second device is left selected so you can find it."
+        choice = ec.alert(text, title="{} - link could not be routed".format(title), options=options)
+        if choice == OPT_ADJUST:
+            if adjust_device(prev, culprit, moves, walls, fallback, z, static_boxes) is None:
+                no_adjust.add(eid(culprit))
+                ec.alert("The device could not be moved into line (it may be hosted or pinned), so nothing "
+                         "was changed.", title=title)
+            continue
+        if choice == OPT_SKIP_DEV:
+            plan = partial
+            break
+        uidoc.Selection.SetElementIds(List[ElementId]([culprit.Id]))
+        return 0, total, None
+    made, failure = 0, None
+    for i, o in enumerate(plan):
+        try:
+            create_link(o["a"], o["b"], o["pts"], link_types[i], level.Id)
+        except Exception as ex:
+            failure = "Link {} of {} failed while creating conduit: {}\n\n{} link(s) before it were created.".format(
+                i + 1, total, ex, made)
+            break
+        made += 1
+    if culprit is not None:
+        uidoc.Selection.SetElementIds(List[ElementId]([culprit.Id]))
+        if failure is None:
+            failure = ("Created {} of {} link(s). {} could not be routed and is now selected; the devices after it "
+                       "were not connected.".format(made, total, element_label(culprit)))
+    return made, total, failure

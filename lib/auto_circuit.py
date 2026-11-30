@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v5
+# auto_circuit module - version v6
 # Change log (last change first):
+#   v6 - Auto Circuit - SLC v6: Route Conduit - New Conduit Route (route_new): pick devices in order; conduit planned
+#        and created by conduit_routing with Family Defaults Config's mounting and conduit type per device type and
+#        each conduit type's elevation (asked for when it has none); conduit types without a Bend are named before
+#        routing; one run is one Undo. NAC / Voice keep the 'next update' message (ROUTE_KINDS).
 #   v5 - Auto Circuit - SLC v5 / NAC v6 / Voice v6: a Readdress run is one Undo - readdress() holds the run in one
 #        transaction group, always merged when it ends (each save is still its own checked transaction inside it, and
 #        a run that stops early keeps what it saved).
@@ -11,19 +15,21 @@
 #        split the run goes down its side first.
 #   v2 - Auto Circuit - SLC / NAC / Voice v2: Automatically asks for the next device on the circuit (or its tag)
 #        instead of the conduit, and finds the conduit leaving the first device towards it.
-#   v1 - Auto Circuit - SLC / NAC / Voice v1: the three tools' start (Readdress, Route Conduit, Reroute and
-#        Readdress) and Readdress, Manually or Automatically, with Family Defaults Config.
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
 main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Family Defaults Config.
 
 What to do:
   Readdress              Manually (in order of selection) or Automatically (in order of conduit connection)
-  Route Conduit          New Conduit Route / Add to Existing Circuit             (next update)
+  Route Conduit          New Conduit Route (SLC) / Add to Existing Circuit       (Add: next update)
   Reroute and Readdress  New Conduit Route / Add to Existing Circuit             (next update)
 
 Readdress runs the Address SLC session (slc_session) or the Address NAC / Voice session (nac_voice_addressing)
 with Family Defaults Config (lib/circuit_rules.py) instead of their old tables, and with Manual or Automatic chosen
-at the start instead of after the first device."""
+at the start instead of after the first device.
+
+Route Conduit - New Conduit Route (route_new) picks devices in order and routes conduit through them with the
+routing engine (lib/conduit_routing.py): mounting and conduit type per device type, and each conduit type's
+elevation, from Family Defaults Config."""
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from Autodesk.Revit.DB import TransactionGroup
@@ -37,6 +43,8 @@ import slc_addressing as slc
 import nac_voice_addressing as nva
 import ew_common as ec        # shared helpers (lib/ew_common.py)
 import conduit_trace as ct    # following conduit from a device (lib/conduit_trace.py)
+import conduit_routing as cr  # planning and creating conduit (lib/conduit_routing.py)
+import mounting_rules         # conduit type labels, as Family Defaults Config shows them
 
 TITLES = {"SLC": "Auto Circuit - SLC", "N": "Auto Circuit - NAC", "V": "Auto Circuit - Voice"}
 CONFIG_NAME = "Family Defaults Config"
@@ -47,6 +55,7 @@ REROUTE = "Reroute and Readdress"
 MANUAL = "Readdress Manually (in order of selection)"
 AUTOMATIC = "Readdress Automatically (in order of conduit connection)"
 NEW_ROUTE = "New Conduit Route"
+ROUTE_KINDS = ("SLC",)          # the tools that have Route Conduit - New Conduit Route so far
 ADD_TO_CIRCUIT = "Add to Existing Circuit"
 
 NEXT_DEVICE_EXPLAINED = "Please select Next device to be added to Circuit"
@@ -76,8 +85,118 @@ def main(kind, shift_clicked=False):
             readdress(kind, cfg, how == AUTOMATIC)
         return
     how = forms.CommandSwitchWindow.show([NEW_ROUTE, ADD_TO_CIRCUIT], message="%s - %s:" % (title, what))
-    if how:
-        ec.alert("%s - %s is coming in the next update of the dev branch." % (what, how), title=title)
+    if not how:
+        return
+    if what == ROUTE and how == NEW_ROUTE and kind in ROUTE_KINDS:
+        route_new(kind, cfg)
+        return
+    ec.alert("%s - %s is coming in the next update of the dev branch." % (what, how), title=title)
+
+
+# ---------- Route Conduit ----------
+def route_new(kind, cfg):
+    """Route Conduit - New Conduit Route: pick the devices (or their tags) in order, and conduit is planned for the
+    whole route, then created. Wall devices (Family Defaults Config mounting) are entered from the top and
+    approached from the front or back. Each run uses the conduit type set for the device it leaves, at that conduit
+    type's elevation above the view's level (asked for when Family Defaults Config has none). One run is one Undo."""
+    title = TITLES[kind]
+    doc, uidoc = revit.doc, revit.uidoc
+    cr.bind(doc, uidoc, title)
+    elems = cr.pick_chain(title)
+    if not elems:
+        return
+    keys = dict((ec.eid(e), ec.family_key(doc, e)) for e in elems)
+    walls = set(k for k, key in keys.items() if cc.setting(cfg, key, "mounting") == cc.WALL)
+    checked = cr.wall_connectors(elems, walls, title)
+    if checked is None:
+        return
+    seq, fallback = checked
+    if len(seq) < 2:
+        ec.alert("Fewer than two devices are left after skipping devices.", title=title)
+        return
+    level = cr.chain_level(seq)
+    if level is None:
+        ec.alert("Could not find a level. Run this from a plan or section view that has one.", title=title)
+        return
+    link_types = conduit_types(doc, cfg, seq, keys, title)
+    if link_types is None:
+        return
+    offsets = elevations(doc, cfg, link_types, level, title)
+    if offsets is None or not bends_ok(link_types, title):
+        return
+    z_links = [level.Elevation + offsets[mounting_rules.conduit_type_label(t)] for t in link_types]
+    group = TransactionGroup(doc, title)
+    group.Start()
+    try:
+        made, total, problem = cr.route_chain(seq, walls, fallback, z_links, link_types, level, title)
+    finally:
+        keep_run(group)
+    if problem:
+        ec.alert(problem, title=title)
+
+
+def conduit_types(doc, cfg, seq, keys, title):
+    """The ConduitType of each run: the one Family Defaults Config sets for the device the run leaves, else one
+    chosen for the runs without (asked once). None if cancelled."""
+    found, missing, out = {}, [], []
+    for el in seq[:-1]:
+        label = cc.setting(cfg, keys[ec.eid(el)], "conduit_type")
+        t = None
+        if label:
+            if label not in found:
+                found[label] = mounting_rules.find_conduit_type(doc, label)
+                if found[label] is None:
+                    missing.append(label)
+            t = found[label]
+        out.append(t)
+    if missing:
+        ec.alert("These conduit types from %s are not in this project:\n\n%s\n\nRuns that use them will use the "
+                 "conduit type you choose next." % (CONFIG_NAME, "\n".join(missing)), title=title)
+    if any(t is None for t in out):
+        default = cr.choose_default_type()
+        if default is None:
+            return None
+        out = [t if t is not None else default for t in out]
+    return out
+
+
+def elevations(doc, cfg, link_types, level, title):
+    """{conduit type label: elevation above the level, in feet} for the conduit types used: from Family Defaults
+    Config's Conduit Elevations, asked for (once per type) where it has none or can't be read. None if cancelled."""
+    out = {}
+    for t in link_types:
+        label = mounting_rules.conduit_type_label(t)
+        if label in out:
+            continue
+        value = ec.parse_length(doc, cfg["elevations"].get(label))
+        default = cfg["elevations"].get(label) or cr.DEFAULT_ELEVATION_TEXT
+        while value is None:
+            text = forms.ask_for_string(default=default, title=title,
+                                        prompt="%s has no Conduit Elevation in %s.\n\nElevation above '%s' for "
+                                               "this route:" % (label, CONFIG_NAME, level.Name))
+            if text is None:
+                return None
+            value = ec.parse_length(doc, text)
+            if value is None:
+                ec.alert("'%s' can't be read as a length. Try something like 15'-0\" or 180." % text, title=title)
+                default = text
+        out[label] = value
+    return out
+
+
+ROUTE_ANYWAY = "Route anyway (the runs are joined without bends)"
+CANCEL_ROUTE = "Cancel"
+
+
+def bends_ok(link_types, title):
+    """Revit can only make a bend with a conduit type that has one. Asks before routing when a type has none."""
+    labels = sorted(set(mounting_rules.conduit_type_label(t) for t in link_types if ec.bend_fitting(t) is None))
+    if not labels:
+        return True
+    choice = ec.alert("These conduit types have no Bend fitting (Edit Type > Fittings > Bend), so Revit can't make "
+                      "the bends of their runs:\n\n%s" % "\n".join(labels), title=title,
+                      options=[ROUTE_ANYWAY, CANCEL_ROUTE])
+    return choice == ROUTE_ANYWAY
 
 
 # ---------- Readdress ----------
