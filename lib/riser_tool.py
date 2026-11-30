@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v36
+# riser_tool module - version v37
 # Change log (last change first):
+#   v37 - VESDANET Riser v2: a kind may set shortest_branch_first (flat_rows) and report_unaddressed False; an
+#         empty address ('' - drawn, nothing to write) gets no text.
 #   v36 - VESDANET Riser v1: also used by VESDANET Riser (vesdanet_riser.VesdanetKind) (docstring only).
 #   v35 - SLC Riser v63 / NAC Riser v33: Family Defaults Config is renamed Auto Circuit Config (button folder
 #         AutoCircuitConfig.pushbutton); its messages say Auto Circuit Config.
@@ -14,10 +16,6 @@
 #         draw_riser runs in six named steps (_riser_trace, _riser_symbols, _riser_target_view, _riser_view_and_panel,
 #         _riser_draw, _riser_report) sharing a _RiserRun - the same statements, checked against the old function; the
 #         ElementId(int) fallback uses ew_common.element_id.
-#   v32 - NAC Riser v29: Update Panel keeps the panel's outputs in step with the model (a kind with sync_outputs and
-#         power supplies nested in the panel detail): one-lines of circuits no longer in the model are deleted,
-#         circuits new in the model are drawn on the output of their power supply, and an output with no circuit
-#         in the model gets a SPARE one-line (circuit label, no devices, SPARE at the end - draw_spares).
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -717,13 +715,16 @@ def trace_from(root, firsts, allowed=None, circuits=None):
                 pass
     children, returns, passed = rl.trace(root_id, net.ports, net.is_node, starts or None)
     # One line per run (no T-tap rows): a tee'd branch is drawn at the split, out and back, then the main run.
-    rows = rl.flat_rows(root_id, children, lambda n: KIND.sort_key(net.addresses.get(n)))
+    rows = rl.flat_rows(root_id, children, lambda n: KIND.sort_key(net.addresses.get(n)),
+                        shortest_first=getattr(KIND, "shortest_branch_first", False))
     unconnected = add_unconnected(rows, net)
     if unconnected is None:
         return None
     for row in rows:
         row["label"] = KIND.row_label([net.addresses[n] for n in row["nodes"]])
     unaddressed = [net.elements[i] for i in passed if i in net.addresses and not net.addresses[i]]
+    if not getattr(KIND, "report_unaddressed", True):
+        unaddressed = []    # devices not drawn on this riser are simply passed (VESDANET Riser)
     return rows, returns, net.elements, net.addresses, unaddressed, unconnected, type_uids
 
 
@@ -3371,7 +3372,7 @@ def _riser_draw(r):
         info = {r.root_id: {"mapped": False, "ext": (0.0, 0.0, 0.0, 0.0), "lines": [], "panel": True,
                           "exit_dy": 0.0}}
         for n in r.drawn:
-            lines = list(r.addresses.get(n, []))
+            lines = [a for a in r.addresses.get(n, []) if a]     # '' : on the riser, no address to write
             if len(lines) > 1:
                 lines = [lines[0] + "-", lines[-1]]     # several addresses: first- / last, on two lines
             if n in r.node_symbol:

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_layout module - version v30
+# riser_layout module - version v31
 # Change log (last change first):
+#   v31 - VESDANET Riser v2: flat_rows(shortest_first=True) takes the sides of a split shortest first (fewest
+#         devices beyond it) instead of by address.
 #   v30 - SLC Riser v62: a device's info may carry "keynote" (the reach of its Keynote / Function symbol) - drawn
 #         above the symbol, cfg "keynote_gap" over it (out["keynotes"]); cfg "above_gap" - the gap under the text
 #         above a symbol (Panel #), which goes above the keynote.
@@ -13,8 +15,6 @@
 #   v27 - Riser - Config v13 / SLC Riser v54 / NAC Riser v22: cfg "label_offset_x" - how far right of the start of
 #         the one-line its circuit label sits; cfg "end_symbol_ext" - a Generic Annotation at the end of the line
 #         (out["end_marks"]) instead of the end text.
-#   v26 - NAC Riser v19: a device's info may carry "level" - its address text is level and centred under the
-#         symbol instead of at 45 degrees (label_drop / label_reach / place).
 """The parts of the riser tools that don't touch Revit: following the conduit from the panel to find the
 order of connection, splitting the result into rows, and working out where everything is drawn.
 
@@ -151,13 +151,15 @@ def tee_order(sides, size, sort_key):
     return sorted((s for s in sides if s != main), key=sort_key) + [main]
 
 
-def flat_rows(root, children, sort_key):
+def flat_rows(root, children, sort_key, shortest_first=False):
     """[{"nodes": [device ids in order]}] - one row per run leaving root, with no T-tap rows.
 
     A conduit teeing off the main run is treated as a feed and a return pulled through the same conduit:
     at the split the tee'd branch is drawn first, out to its end and back, and then the main run carries on.
     The main run is the side with the most devices beyond the split; the other sides are branches, taken in
-    order of their first device (sort_key, e.g. the lowest SLC address). Branches off branches work the same."""
+    order of their first device (sort_key, e.g. the lowest SLC address). Branches off branches work the same.
+    shortest_first: the sides are taken by how many devices are beyond the split, fewest first (no addresses -
+    VESDANET Riser); sort_key only breaks a tie."""
     size = subtree_sizes(root, children)
     rows = []
     for start in children.get(root, []):
@@ -174,7 +176,11 @@ def flat_rows(root, children, sort_key):
                 continue
             # The tee rule (tee_order): branches first in sort order, the main run (most devices beyond the
             # split; a tie goes to the one that sorts last) last. Stack: last pushed is drawn first.
-            for k in reversed(tee_order(kids, lambda k: size.get(k, 1), sort_key)):
+            if shortest_first:
+                ordered = sorted(kids, key=lambda k: (size.get(k, 1), sort_key(k)))
+            else:
+                ordered = tee_order(kids, lambda k: size.get(k, 1), sort_key)
+            for k in reversed(ordered):
                 stack.append(k)
         rows.append({"nodes": order})
     return rows

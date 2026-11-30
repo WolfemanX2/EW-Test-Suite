@@ -60,8 +60,9 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - **Update Selected One-Line:** run SLC Riser or NAC Riser from a drafting view, pick a one-line group, and its
   circuit is traced again and redrawn in place with the current symbols, callouts and settings. Each one-line ends
   with SLC RETURN / NAC RETURN; the panel detail's Panel Model comes from the panel's Model.
-- **VESDANET Riser:** SLC Riser under its own name - VESDANET RISER in the view name, VESDANET RETURN at the
-  end of each one-line - with its own tab in Riser - Config (first copied from SLC Riser's table and settings).
+- **VESDANET Riser:** like SLC Riser under its own name (VESDANET RISER / VESDANET RETURN, own Riser - Config tab),
+  but by connection only: the devices drawn are the types listed in its table, a split is taken shortest branch
+  first, every circuit is VN1 (loop 1); SLC addresses are only written as text.
 - **Keynote / Function symbols:** a type's optional Keynote/Function Symbol (Riser - Config table) is drawn
   above its device; Keynote/Function Symbol Offset and Panel # text offset set the gaps above the symbol.
 - **Update Panel:** from the same drafting view options, every one-line of one panel in the view is traced again and
@@ -248,15 +249,15 @@ share are in `lib/addressing_ui.py`.
 | lib/conduit_trace.py | v8 |
 | SLC Riser | v63 |
 | NAC Riser | v33 |
-| VESDANET Riser | v1 |
+| VESDANET Riser | v2 |
 | Riser - Config (was SLC Riser - Config) | v20 |
 | NAC Coverage Checker | v3 |
 | lib/slc_riser.py | v25 |
-| lib/riser_tool.py | v36 |
+| lib/riser_tool.py | v37 |
 | lib/nac_riser.py | v13 |
-| lib/vesdanet_riser.py | v1 |
+| lib/vesdanet_riser.py | v2 |
 | lib/riser_config_editor.py | v14 |
-| lib/riser_layout.py | v30 |
+| lib/riser_layout.py | v31 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |
 | Device Shared Params | v1 |

@@ -77,3 +77,17 @@ class KeynoteAndPanelText(unittest.TestCase):
         top = [(x, y) for x, y, t, how in plan["texts"] if t == "FACU-01"][0][1]
         self.assertEqual(plan["keynotes"], [])
         self.assertAlmostEqual(top - (sy + 0.5), 0.25 + CFG["line_h"])
+
+
+class ShortestBranchFirst(unittest.TestCase):
+    def test_a_split_is_taken_fewest_devices_first(self):
+        # P - 1 splits: 2 (then 3, 4) and 5 (alone). By address (sort_key = id) 2 goes first;
+        # shortest first takes 5 first, then the longer side.
+        children = {"P": [1], 1: [2, 5], 2: [3], 3: [4]}
+        by_address = rl.flat_rows("P", children, lambda n: n)[0]["nodes"]
+        shortest = rl.flat_rows("P", children, lambda n: 0, shortest_first=True)[0]["nodes"]
+        self.assertEqual(by_address, [1, 5, 2, 3, 4])      # main run (most devices) last either way
+        self.assertEqual(shortest, [1, 5, 2, 3, 4])
+        children = {"P": [1], 1: [2, 5, 7], 2: [3], 5: [6]}
+        self.assertEqual(rl.flat_rows("P", children, lambda n: -n, shortest_first=True)[0]["nodes"],
+                         [1, 7, 5, 6, 2, 3])
