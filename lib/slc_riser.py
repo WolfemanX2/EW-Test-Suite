@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# slc_riser module - version v25
+# slc_riser module - version v26
 # Change log (last change first):
+#   v26 - VESDANET Riser v4: table entries may have a "role" (new_entry / load_table / save_table).
 #   v25 - SLC Riser v63: Family Defaults Config is renamed Auto Circuit Config (button folder
 #         AutoCircuitConfig.pushbutton) (comments only).
 #   v24 - SLC Riser v62 / Riser - Config v18: a table entry may have a "keynote" - a Keynote / Function symbol drawn
@@ -8,8 +9,6 @@
 #         symbol to the keynote symbol) and "panel_text_offset_in" (gap below the Panel # text above a device).
 #   v23 - Riser - Config v15: drawing setting "circuit_gap_in" - the least gap kept between two circuits.
 #   v22 - SLC Riser v56 / NAC Riser v24: Address text below line (label_offset_in) may be negative, down to -120".
-#   v21 - Riser - Config v13: drawing settings "label_offset_x_ft" (circuit label offset from the start of the
-#         one-line) and "end_symbol" (a Generic Annotation at the end of the line; '' = the end text).
 """Shared pieces of the riser tools: SLC Riser's loop kind for the riser engine (LoopKind), the SLC address parameter names, the conduit connections between
 elements (from conduit_trace, shared with the addressing tools), and the lookup table that says which
 symbol is drawn for each Family : Type.
@@ -263,10 +262,12 @@ def available_symbols(doc):
 
 
 # ---------- Lookup table ----------
-def new_entry(symbols=None, keynote=""):
-    """A table entry: the riser symbols for one Family : Type, in order, and its Keynote / Function symbol ('' for
-    none) - drawn above the device."""
-    return {"symbols": [s for s in (symbols or []) if s], "keynote": (keynote or "").strip()}
+def new_entry(symbols=None, keynote="", role=""):
+    """A table entry: the riser symbols for one Family : Type, in order, its Keynote / Function symbol ('' for
+    none) - drawn above the device - and its role on a riser that has roles ('' for none; VESDANET Riser:
+    'detector' or 'power_supply')."""
+    return {"symbols": [s for s in (symbols or []) if s], "keynote": (keynote or "").strip(),
+            "role": (role or "").strip()}
 
 
 def load_table(path=None, start_from=None):
@@ -287,7 +288,8 @@ def load_table(path=None, start_from=None):
             symbols = value.get("symbols")
             if not isinstance(symbols, list):
                 symbols = [value.get("symbol") or ""]
-            table[key] = new_entry([(s or "").strip() for s in symbols], value.get("keynote") or "")
+            table[key] = new_entry([(s or "").strip() for s in symbols], value.get("keynote") or "",
+                                   value.get("role") or "")
         else:
             table[key] = new_entry([(value or "").strip()])
     return table
@@ -302,6 +304,8 @@ def save_table(table, path=None):
         data[key] = {"symbols": symbols, "symbol": symbols[0] if symbols else ""}     # "symbol": read by older versions
         if entry.get("keynote"):
             data[key]["keynote"] = entry["keynote"]
+        if entry.get("role"):
+            data[key]["role"] = entry["role"]
     cs.write_json(path or table_path(), data)
 
 

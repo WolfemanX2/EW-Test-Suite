@@ -45,26 +45,32 @@ class Vesdanet(unittest.TestCase):
         self.assertNotIn("VESDA : VLC", sr.load_table())                 # SLC's table is untouched
         self.assertEqual(list(vr.load_table()), ["VESDA : VLC"])
 
-    def test_devices_are_the_table_types_and_all_are_vn1(self):
-        vr.save_table({"VESDA : VLC": sr.new_entry(["SYM : B"])})
+    def test_detectors_are_drawn_power_supplies_are_stacked_no_addresses(self):
+        vr.save_table({"VESDA : VLC": sr.new_entry(["SYM : B"], role=vr.DETECTOR),
+                       "VESDA : PSU": sr.new_entry(["SYM : P"], role=vr.POWER_SUPPLY),
+                       "VESDA : Old": sr.new_entry(["SYM : O"])})
+        table = vr.load_table()
+        self.assertEqual(table["VESDA : PSU"]["role"], vr.POWER_SUPPLY)            # the role is saved
         reader = vr.Reader()
-        old_key, old_addr = vr.ec.family_key, vr.sr.slc_addresses
+        old_key = vr.ec.family_key
         vr.ec.family_key = lambda doc, el: el.key
-        vr.sr.slc_addresses = lambda el, r: el.slc
         try:
-            dev = type("E", (), {"Document": None, "key": "VESDA : VLC", "slc": []})()
-            addressed = type("E", (), {"Document": None, "key": "VESDA : VLC", "slc": ["N1L3M001"]})()
-            smoke = type("E", (), {"Document": None, "key": "Smoke : Std", "slc": ["N1L1D001"]})()
-            self.assertEqual(vr.addresses(dev, reader), [""])                  # drawn, nothing written
-            self.assertEqual(vr.addresses(addressed, reader), ["N1L3M001"])    # its address is only text
-            self.assertEqual(vr.addresses(smoke, reader), [])                  # not on this riser
+            def dev(key):
+                return type("E", (), {"Document": None, "key": key})()
+            self.assertEqual(vr.addresses(dev("VESDA : VLC"), reader), [""])       # drawn, no address read
+            self.assertEqual(vr.addresses(dev("VESDA : Old"), reader), [""])       # no role: a detector
+            self.assertEqual(vr.addresses(dev("VESDA : PSU"), reader), [])         # stacked, not on the line
+            self.assertEqual(vr.addresses(dev("Smoke : Std"), reader), [])         # not on this riser
         finally:
-            vr.ec.family_key, vr.sr.slc_addresses = old_key, old_addr
+            vr.ec.family_key = old_key
         kind = vr.VesdanetKind()
-        self.assertEqual(kind.groups(["N1L3M001"]), {(1, 1)})                  # loop 1 whatever the address says
+        self.assertTrue(kind.stacks(table["VESDA : PSU"]))
+        self.assertFalse(kind.stacks(table["VESDA : VLC"]))
+        self.assertEqual(kind.groups([""]), {(1, 1)})
         self.assertEqual(kind.groups([]), set())
-        self.assertEqual((kind.row_label([["N1L3M001"]]), kind.row_number([[""]])), ("VN1", 1))
+        self.assertEqual((kind.row_label([[""]]), kind.row_number([[""]])), ("VN1", 1))
         self.assertTrue(kind.shortest_branch_first)
+        self.assertFalse(kind.address_callouts)
 
 if __name__ == "__main__":
     unittest.main()

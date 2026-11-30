@@ -61,9 +61,9 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
   circuit is traced again and redrawn in place with the current symbols, callouts and settings. Each one-line ends
   with SLC RETURN / NAC RETURN; the panel detail's Panel Model comes from the panel's Model.
 - **VESDANET Riser:** like SLC Riser under its own name (VESDANET RISER / VESDANET RETURN, own Riser - Config tab),
-  but by connection only: the devices drawn are the types listed in its table, a split is taken shortest branch
-  first, every circuit is VN1 (loop 1); SLC addresses are only written as text. A listed device with no conduit
-  that touches or sits below a drawn device is drawn above it, with its Panel #.
+  with no SLC addresses: each table type has a Role - Detectors on the conduit are drawn in order of connection (a
+  split shortest branch first), every circuit VN1; a Power Supply under or next to a detector is stacked on it
+  (detector symbol, power supply symbol, detector Panel #, power supply Panel #).
 - **Keynote / Function symbols:** a type's optional Keynote/Function Symbol (Riser - Config table) is drawn
   above its device; Keynote/Function Symbol Offset and Panel # text offset set the gaps above the symbol.
 - **Update Panel:** from the same drafting view options, every one-line of one panel in the view is traced again and
@@ -250,15 +250,15 @@ share are in `lib/addressing_ui.py`.
 | lib/conduit_trace.py | v8 |
 | SLC Riser | v63 |
 | NAC Riser | v33 |
-| VESDANET Riser | v3 |
-| Riser - Config (was SLC Riser - Config) | v20 |
+| VESDANET Riser | v4 |
+| Riser - Config (was SLC Riser - Config) | v21 |
 | NAC Coverage Checker | v3 |
-| lib/slc_riser.py | v25 |
-| lib/riser_tool.py | v38 |
+| lib/slc_riser.py | v26 |
+| lib/riser_tool.py | v39 |
 | lib/nac_riser.py | v13 |
-| lib/vesdanet_riser.py | v3 |
-| lib/riser_config_editor.py | v14 |
-| lib/riser_layout.py | v32 |
+| lib/vesdanet_riser.py | v4 |
+| lib/riser_config_editor.py | v15 |
+| lib/riser_layout.py | v33 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |
 | Device Shared Params | v1 |

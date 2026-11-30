@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_layout module - version v32
+# riser_layout module - version v33
 # Change log (last change first):
+#   v33 - VESDANET Riser v4: stacked symbols sit straight over the device's symbol; the device's Panel # and then
+#         the stacked devices' Panel # go above all the symbols.
 #   v32 - VESDANET Riser v3: a device's info may carry "stack" - devices found next to / below it in the model, each
 #         drawn as its symbol with its Panel # over it, stacked above the device's own symbol, keynote and Panel #
 #         (out["stacked"], cfg "stack_gap").
@@ -12,9 +14,6 @@
 #   v29 - SLC Riser v61 / NAC Riser v31: a device's address callout is kept right of the panel (at least the callout
 #         gap past the start of the one-line); the device stays where it is and only its callout and leader move,
 #         with the callouts after it moved on as needed (callout_band).
-#   v28 - SLC Riser v56 / NAC Riser v24: the first device is one device spacing right of the circuit label (with
-#         label_offset_x); label_offset may be negative (text closer to / above the line) and level text uses it too;
-#         text above the line gets room above the row (label_up).
 """The parts of the riser tools that don't touch Revit: following the conduit from the panel to find the
 order of connection, splitting the result into rows, and working out where everything is drawn.
 
@@ -254,24 +253,37 @@ def layout(rows, root, info, returns, cfg):
 
     stack_gap = cfg.get("stack_gap", above_gap)
 
+    def text_top(u, text):
+        return u + above_gap + (text.count("\n") + 1) * above_h
+
     def stacked(n):
-        """([(insertion height, top of its text or None)] for the devices stacked over n, bottom up, and how far
-        it all reaches above the riser line)."""
-        u, items = own_up(n), []
-        for ext, text in info[n].get("stack") or []:
+        """The devices stacked over n: their symbols first, straight over n's symbol (and keynote), then the texts -
+        n's own Panel # and then each stacked device's, bottom up. ([(symbol insertion height, top of its text or
+        None)], top of n's own text or None, how far it all reaches above the riser line)."""
+        u = info[n]["ext"][2]
+        if info[n].get("keynote"):
+            u = keynote_y(n) + info[n]["keynote"][2]
+        heights = []
+        for ext, _text in info[n]["stack"]:
             y_ins = u + stack_gap + ext[3]
             u = y_ins + ext[2]
+            heights.append(y_ins)
+        own = info[n].get("above")
+        own_top = None
+        if own:
+            own_top = u = text_top(u, own)
+        items = []
+        for y_ins, (_ext, text) in zip(heights, info[n]["stack"]):
             top = None
             if text:
-                top = u + above_gap + (text.count("\n") + 1) * above_h
-                u = top
+                top = u = text_top(u, text)
             items.append((y_ins, top))
-        return items, u
+        return items, own_top, u
 
     def above_up(n):
         """How far a symbol and everything drawn above it (keynote, Panel #, stacked devices) reach above the
         riser line."""
-        return stacked(n)[1] if info[n].get("stack") else own_up(n)
+        return stacked(n)[2] if info[n].get("stack") else own_up(n)
 
     def own_up(n):
         """How far a symbol, its keynote symbol and the text above them reach above the riser line."""
@@ -336,13 +348,16 @@ def layout(rows, root, info, returns, cfg):
         if info[n].get("keynote") and n != root:
             out["keynotes"].append((x, y + keynote_y(n), n))
         above = info[n].get("above")
-        if above and n != root:
-            out["texts"].append((x, y + own_up(n), above, "A"))
         if info[n].get("stack") and n != root:
-            for k, ((y_ins, top), (_ext, text)) in enumerate(zip(stacked(n)[0], info[n]["stack"])):
+            items, own_top, _u = stacked(n)
+            if above:
+                out["texts"].append((x, y + own_top, above, "A"))
+            for k, ((y_ins, top), (_ext, text)) in enumerate(zip(items, info[n]["stack"])):
                 out["stacked"].append((x, y + y_ins, n, k))
                 if top is not None:
                     out["texts"].append((x, y + top, text, "A"))
+        elif above and n != root:
+            out["texts"].append((x, y + own_up(n), above, "A"))
         if n != root and info[n].get("callout"):
             return          # placed with its line's callout band
         if not info[n]["lines"]:

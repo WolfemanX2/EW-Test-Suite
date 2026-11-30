@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesdanet_riser module - version v3
+# vesdanet_riser module - version v4
 # Change log (last change first):
+#   v4 - VESDANET Riser v4: the table's Role decides - Detectors are drawn on the line, Power Supplies under or
+#        next to a detector are stacked above it; no SLC address is read (no address text, no callouts).
 #   v3 - VESDANET Riser v3: stack_nearby - a listed device with no conduit, touching or below a drawn device in the
 #        model, is drawn above that device (its symbol and Panel #).
 #   v2 - VESDANET Riser v2: devices are the types listed in VESDANET Riser's table (not those with an SLC address);
@@ -8,18 +10,18 @@
 #        an SLC address is only written under its device. The table starts empty (no copy of SLC Riser's).
 #   v1 - VESDANET Riser v1: new - SLC Riser under its own name (VESDANET RISER in the view name, VESDANET RETURN at
 #        the end of each one-line) with its own symbol table and drawing settings.
-"""VESDANET Riser: works like SLC Riser (the NEX2-DETAIL-RISER panel detail, symbols, address callouts, Update
-Panel), with its own name, view name (LEVEL 1 - VESDANET RISER - FACU-01), line end (VESDANET RETURN) and files -
-and SLC addresses play no part in what is drawn:
-    - the devices drawn are the Family : Types listed in VESDANET Riser's symbol table (Riser - Config, VESDANET
-      Riser tab, Add Types From Project...); every other device on the conduit is passed through;
-    - they are drawn purely in order of connection; where the conduit splits, the side with the fewest devices
-      beyond the split is drawn first (out and back), the longest last;
-    - every circuit is VN1: loop 1 (reference line 1 / Loop Spacing 1), labelled VN1, grouped as <PANEL #> - Loop
-      VN1;
-    - a device's SLC address, if it has one, is still written under it (text only);
-    - a listed device with no conduit connected that touches or sits below a drawn device in the model (within 6" in
-      plan, up to 10' below) is drawn above that device - its first symbol, with its Panel # over it.
+"""VESDANET Riser: works like SLC Riser (the NEX2-DETAIL-RISER panel detail, symbols, keynotes, Update Panel),
+with its own name, view name (LEVEL 1 - VESDANET RISER - FACU-01), line end (VESDANET RETURN) and files - and no
+SLC address is read at all:
+    - each Family : Type in VESDANET Riser's table (Riser - Config, VESDANET Riser tab) has a Role: Detector or
+      Power Supply (a type with no role counts as a Detector);
+    - the detectors on the conduit are drawn on the line, purely in order of connection; where the conduit splits,
+      the side with the fewest detectors beyond the split is drawn first (out and back), the longest last; every
+      other device on the conduit is passed through;
+    - every circuit is VN1: loop 1 (reference line 1 / Loop Spacing 1), labelled VN1, grouped <PANEL #> - Loop VN1;
+    - a power supply (no conduit needed) under or next to a drawn detector in the model (riser_tool.STACK_SIDE_FT in
+      plan, up to STACK_BELOW_FT below) is stacked on the detector's symbol; from the line up: detector symbol,
+      power supply symbol, detector Panel #, power supply Panel #.
 Its files:
 
     %APPDATA%\\pyRevit\\EWTestSuite\\vesdanet_riser_symbols.json
@@ -45,7 +47,7 @@ DEFAULT_SETTINGS_FILE = cs.default_file("vesdanet_riser_settings.default.json")
 SCALES = sr.SCALES
 DEFAULT_SETTINGS = sr.DEFAULT_SETTINGS
 SETTING_LIMITS = sr.SETTING_LIMITS
-ADDRESS_CALLOUTS = True     # Riser - Config shows the Address Callouts table on the VESDANET tab, as on SLC's
+ADDRESS_CALLOUTS = False    # no addresses on this riser, so no Address Callouts
 
 
 def table_path():
@@ -84,29 +86,34 @@ def save_settings(settings):
 
 LOOP = (1, 1)           # every VESDANET circuit: loop 1
 LABEL = "VN1"
+DETECTOR, POWER_SUPPLY = "detector", "power_supply"
+ROLES = [("Detector", DETECTOR), ("Power Supply", POWER_SUPPLY)]    # the Role column in Riser - Config
+
+
+def role_of(entry):
+    """A table entry's role: Power Supply, else Detector (a listed type with no role is drawn as a detector)."""
+    return POWER_SUPPLY if (entry or {}).get("role") == POWER_SUPPLY else DETECTOR
 
 
 class Reader(object):
-    """Read once per run: the types listed in the table (the devices drawn) and SLC Riser's address reader."""
+    """Read once per run: the types listed in the table as detectors (the devices drawn on the line)."""
     def __init__(self):
         try:
-            self.keys = set(load_table().keys())
+            table = load_table()
         except Exception:
-            self.keys = set()
-        self.slc = sr.AddressParamReader()
+            table = {}
+        self.keys = set(key for key, entry in table.items() if role_of(entry) == DETECTOR)
 
 
 def addresses(el, reader=None):
-    """[] for a device that isn't drawn on this riser (its type isn't in the table); otherwise the SLC addresses
-    to write under it, or [''] (drawn, nothing written)."""
+    """[''] for a detector (drawn on the line, nothing written under it), [] for anything else - no SLC address
+    is read."""
     reader = reader or Reader()
-    if ec.family_key(el.Document, el) not in reader.keys:
-        return []
-    return list(sr.slc_addresses(el, reader.slc)) or [""]
+    return [""] if ec.family_key(el.Document, el) in reader.keys else []
 
 
 def groups(addresses):
-    """{loop 1} for a device on the riser (any addresses list, '' included), else nothing."""
+    """{loop 1} for a detector, else nothing."""
     return set([LOOP]) if addresses else set()
 
 
@@ -118,12 +125,19 @@ class VesdanetKind(sr.LoopKind):
     view_tag = "VESDANET RISER"         # LEVEL 1 - VESDANET RISER - FACU-01
     config_name = "Riser - Config (VESDANET Riser tab)"
     return_text = "VESDANET RETURN"     # written after the last device of every one-line
-    address_label = "VESDANET Riser table type"
-    address_phrase = "a type listed in the VESDANET Riser table"
-    no_address_hint = "are not types listed in the VESDANET Riser table (Riser - Config)"
+    address_label = "VESDANET Riser detector type"
+    address_phrase = "a type listed as a Detector in the VESDANET Riser table"
+    no_address_hint = "are not types listed as Detectors in the VESDANET Riser table (Riser - Config)"
+    stack_role = POWER_SUPPLY           # power supplies under / next to a detector: drawn above it (riser_tool)
     shortest_branch_first = True        # a split: fewest devices beyond it first (riser_layout.flat_rows)
     report_unaddressed = False          # other devices on the conduit are simply passed
-    stack_nearby = True                 # listed devices next to / below a drawn one: drawn above it (riser_tool)
+    stack_nearby = True
+    address_callouts = False            # no addresses: no Address Callouts, whatever the settings hold
+
+    @staticmethod
+    def stacks(entry):
+        """True for a table type drawn above the detector it is under / next to (a power supply)."""
+        return role_of(entry) == POWER_SUPPLY
 
     new_reader = staticmethod(Reader)
     addresses = staticmethod(addresses)

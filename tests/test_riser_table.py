@@ -23,7 +23,7 @@ class Table(unittest.TestCase):
         sr.save_table({"Smoke : Std": sr.new_entry(["SYM : A"], "KEY : F"),
                        "Heat : Std": sr.new_entry(["SYM : B"])}, self.path)
         table = sr.load_table(self.path)
-        self.assertEqual(table["Smoke : Std"], {"symbols": ["SYM : A"], "keynote": "KEY : F"})
+        self.assertEqual(table["Smoke : Std"], {"symbols": ["SYM : A"], "keynote": "KEY : F", "role": ""})
         self.assertEqual(table["Heat : Std"]["keynote"], "")
 
     def test_an_older_table_has_no_keynotes(self):

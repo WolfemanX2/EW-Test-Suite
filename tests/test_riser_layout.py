@@ -94,18 +94,17 @@ class ShortestBranchFirst(unittest.TestCase):
 
 
 class Stacked(unittest.TestCase):
-    def test_nearby_devices_stack_above_the_device_and_its_panel_text(self):
+    def test_power_supply_symbol_on_the_detector_then_the_panel_numbers(self):
+        # From the line up: detector symbol, power supply symbol, detector Panel #, power supply Panel #.
         info = {"P": {"mapped": False, "ext": (0.0, 0.0, 0.0, 0.0), "lines": [], "panel": True, "exit_dy": 0.0},
                 1: {"mapped": True, "ext": (0.5, 0.5, 0.5, 0.5), "lines": [], "above": "VLC-1",
-                    "stack": [((0.4, 0.4, 0.3, 0.2), "RLY-1"), ((0.4, 0.4, 0.3, 0.2), "")]}}
+                    "stack": [((0.4, 0.4, 0.3, 0.2), "PS-1")]}}
         cfg = dict(CFG, above_gap=0.25, stack_gap=0.5)
         plan = rl.layout([{"nodes": [1], "label": "VN1"}], "P", info, set(), cfg)
         sy = [y for x, y, n in plan["symbols"] if n == 1][0]
         tops = dict((t, y) for x, y, t, how in plan["texts"] if how == "A")
-        own_top = sy + 0.5 + 0.25 + CFG["line_h"]
-        self.assertAlmostEqual(tops["VLC-1"], own_top)
-        (x1, y1, n1, k1), (x2, y2, n2, k2) = plan["stacked"]
-        self.assertEqual((n1, k1, n2, k2), (1, 0, 1, 1))
-        self.assertAlmostEqual(y1 - 0.2, own_top + 0.5)                     # above the device's own Panel #
-        self.assertAlmostEqual(tops["RLY-1"], y1 + 0.3 + 0.25 + CFG["line_h"])
-        self.assertAlmostEqual(y2 - 0.2, tops["RLY-1"] + 0.5)               # the next one over its text
+        (x1, y1, n1, k1), = plan["stacked"]
+        self.assertEqual((n1, k1), (1, 0))
+        self.assertAlmostEqual(y1 - 0.2, sy + 0.5 + 0.5)                          # power supply on the detector
+        self.assertAlmostEqual(tops["VLC-1"], y1 + 0.3 + 0.25 + CFG["line_h"])     # detector Panel # over both
+        self.assertAlmostEqual(tops["PS-1"], tops["VLC-1"] + 0.25 + CFG["line_h"])  # power supply Panel # on top

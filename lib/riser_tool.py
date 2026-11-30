@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v38
+# riser_tool module - version v39
 # Change log (last change first):
+#   v39 - VESDANET Riser v4: KIND.stacks(entry) picks the types stacked (power supplies, conduit or not, within 3'
+#         in plan); a kind with address_callouts False draws no Address Callouts.
 #   v38 - VESDANET Riser v3: a kind with stack_nearby draws listed devices that no conduit reaches, touching
 #         or below a drawn device in the model, above that device (its symbol and Panel #) - nearby_devices.
 #   v37 - VESDANET Riser v2: a kind may set shortest_branch_first (flat_rows) and report_unaddressed False; an
@@ -8,9 +10,6 @@
 #   v36 - VESDANET Riser v1: also used by VESDANET Riser (vesdanet_riser.VesdanetKind) (docstring only).
 #   v35 - SLC Riser v63 / NAC Riser v33: Family Defaults Config is renamed Auto Circuit Config (button folder
 #         AutoCircuitConfig.pushbutton); its messages say Auto Circuit Config.
-#   v34 - SLC Riser v62 / NAC Riser v32: a type's Keynote / Function symbol (Riser - Config table) is drawn above its
-#         device's first symbol, Keynote/Function Symbol Offset above it; the Panel # text above a device keeps
-#         Panel # text offset above its symbols (KEYNOTE_OFFSET_IN, PANEL_TEXT_OFFSET_IN, node_keynote).
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -107,10 +106,10 @@ NO_ROOM_TEXT = "(Room ##)"          # Location when the panel is not in a room
 HEAD_SEARCH_RADIUS_FT = 5.0    # a head end with no conduit: look this far around it for an element with conduit
 GUTTER_NAME = "GUTTERBOX"      # family names like GUTTER-BOX / Gutter Box come first (letters and digits compared)
 GUTTER_ABOVE_FT = (0.0, 3.0)   # ... and, among those, one this far above the top of the panel (typically 1-2 ft)
-# A kind with stack_nearby (VESDANET Riser): a listed device not on the conduit that touches or sits below a drawn
-# device (plan within STACK_SIDE_FT of it, top no more than STACK_BELOW_FT below its bottom) is drawn above it.
-STACK_SIDE_FT = 0.5
-STACK_BELOW_FT = 10.0
+# A kind with stack_nearby (VESDANET Riser): a table type it stacks (a power supply) next to or below a drawn device
+# (plan within STACK_SIDE_FT of it, top no more than STACK_BELOW_FT below its bottom) is drawn above it.
+STACK_SIDE_FT = 3.0     # a power supply within this distance of the detector in plan (next to it) ...
+STACK_BELOW_FT = 10.0   # ... level with it or below it, its top at most this far under the detector's bottom
 FIRST_PICK = "Select First Device"
 FIRST_ALL_RUNS = "Trace Every Run From Panel"
 FIRST_SELECTED = "Trace Selected Circuits"      # instead of FIRST_ALL_RUNS for a kind with select_runs (NAC)
@@ -1220,9 +1219,10 @@ def device_label(view, x, y, text, type_id):
 
 
 def nearby_devices(r, table, available):
-    """Devices of the types listed in the table with no conduit connected, touching or below a drawn device in the
-    model (plan within STACK_SIDE_FT, top at most STACK_BELOW_FT under its bottom): each goes to the nearest such
-    device and is drawn above its first symbol - its first loaded symbol, with its Panel # over it. Returns
+    """Devices of the types the kind stacks (KIND.stacks - VESDANET Riser's power supplies), next to or below a
+    drawn device in the model (plan within STACK_SIDE_FT, level with it or its top at most STACK_BELOW_FT under its
+    bottom; conduit doesn't matter): each goes to the nearest such device and is stacked on its first symbol - its
+    first loaded symbol, with its Panel # in the text above. Returns
     ({first symbol id: [(FamilySymbol, Panel # text, device)], nearest the device first}, [report lines; '!' for
     a device left out])."""
     hosts = []
@@ -1239,10 +1239,9 @@ def nearby_devices(r, table, available):
     side = STACK_SIDE_FT
     for cat in sr.DEVICE_CATEGORIES:
         for el in FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType().ToElements():
-            if sr.eid_int(el.Id) in drawn or sr.family_key(doc, el) not in table:
+            key = sr.family_key(doc, el)
+            if sr.eid_int(el.Id) in drawn or key not in table or not KIND.stacks(table[key]):
                 continue
-            if has_conduit_connected(el):
-                continue        # on a conduit run of its own: drawn there, not stacked
             bb = el.get_BoundingBox(None)
             if bb is None:
                 continue
@@ -3017,7 +3016,7 @@ def apply_settings():
     WRAP_ROUNDING = settings["wrap_rounding"]
     DEVICE_SPACING_FT = settings["device_spacing_ft"]
     LABEL_OFFSET_IN = settings["label_offset_in"]
-    ADDRESS_CALLOUTS = settings.get(sr.CALLOUTS) or {}
+    ADDRESS_CALLOUTS = (settings.get(sr.CALLOUTS) or {}) if getattr(KIND, "address_callouts", True) else {}
     PANEL_FAMILY = settings.get(sr.PANEL_FAMILY_KEY) or sr.DEFAULT_PANEL_FAMILY
     LABEL_OFFSET_X_FT = settings.get("label_offset_x_ft", sr.DEFAULT_SETTINGS["label_offset_x_ft"])
     CIRCUIT_GAP_FT = settings.get("circuit_gap_in", sr.DEFAULT_SETTINGS["circuit_gap_in"]) / 12.0

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_config_editor module - version v14
+# riser_config_editor module - version v15
 # Change log (last change first):
+#   v15 - Riser - Config v21 / VESDANET Riser v4: a Role column (and Set Role For Selected...) on a tab whose store
+#         has ROLES - VESDANET Riser: Detector / Power Supply.
 #   v14 - Riser - Config v20 / VESDANET Riser v1: a VESDANET Riser tab (lib/vesdanet_riser.py, with Address Callouts
 #         like SLC Riser's).
 #   v13 - Riser - Config v19: Family Defaults Config is renamed Auto Circuit Config (button folder
@@ -11,9 +13,6 @@
 #   v11 - Riser - Config v17 (code audit): show_editor reads the model that is open now. The module kept the model it
 #         was first loaded in, so after switching projects the window could list the other project's types, or fail to
 #         open once that project was closed.
-#   v10 - Riser - Config v16: the Line end choices are made before the saved settings are shown (the window failed
-#         to open with "'RiserTab' object has no attribute 'end_choices'" once a Generic Annotation was saved as
-#         the line end).
 """The Riser - Config window: one tab per riser (SLC Riser, NAC Riser), laid out like Auto Circuit Config.
 
 Each tab has the riser's drawing settings (view scale, spacing, devices per line, wrap rounding, address text
@@ -57,6 +56,7 @@ SCOPES = [("Fire Alarm Device types", BuiltInCategory.OST_FireAlarmDevices),
           ("Electrical Equipment types (panels)", BuiltInCategory.OST_ElectricalEquipment)]
 TEXT_LABEL = "(45 degree address text)"     # the Address Callouts table when a subgroup has no callout
 NO_KEYNOTE = "(no keynote / function symbol)"
+NO_ROLE = "(none)"
 CLOSE_ANYWAY = "Close Without Saving"
 KEEP_EDITING = "Keep Editing"
 
@@ -299,6 +299,7 @@ TAB_XAML = """
                                 <Button x:Name="PFX_add_btn" Content="Add Types From Project..." Width="170" Margin="0,0,8,0" DockPanel.Dock="Left"/>
                                 <Button x:Name="PFX_set_btn" Content="Set Symbols For Selected..." Width="180" Margin="0,0,8,0" DockPanel.Dock="Left"/>
                                 <Button x:Name="PFX_keynote_btn" Content="Set Keynote For Selected..." Width="180" Margin="0,0,8,0" DockPanel.Dock="Left"/>
+                                <Button x:Name="PFX_role_btn" Content="Set Role For Selected..." Width="160" Margin="0,0,8,0" DockPanel.Dock="Left"/>
                                 <Button x:Name="PFX_delete_btn" Content="Delete Selected Rows" Width="140" DockPanel.Dock="Left"/>
                             </DockPanel>
                             <DataGrid x:Name="PFX_grid"
@@ -315,6 +316,8 @@ TAB_XAML = """
                                                         Binding="{Binding Keynote}" IsReadOnly="True" Width="0.8*"/>
                                     <DataGridTextColumn Header="Address Group (Auto Circuit Config)"
                                                         Binding="{Binding AddressGroup}" IsReadOnly="True" Width="0.8*"/>
+                                    <DataGridTextColumn Header="Role"
+                                                        Binding="{Binding Role}" IsReadOnly="True" Width="0.6*"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </DockPanel>
@@ -402,6 +405,7 @@ class RiserTab(object):
         self.settings_dirty = False
         self.failed = False     # its table couldn't be read: the tab is shown empty and never saved
         self.callouts_on = bool(getattr(store, "ADDRESS_CALLOUTS", False))
+        self.roles = getattr(store, "ROLES", None)    # [(label, value)] - VESDANET Riser: Detector / Power Supply
         self.cfg = None         # Auto Circuit Config (Address Groups), read for the callouts
         self.extra_callouts = {}    # saved callouts for groups / subgroups no longer in Family Defaults (kept)
 
@@ -442,9 +446,9 @@ class RiserTab(object):
             saved.update(subs.values())
         self.symbols = sorted(set(sr.available_symbols(doc).keys()) | saved)
 
-        self.dt = _text_table("RiserSymbols", ("FamilyType", "Symbol", "Keynote", "AddressGroup"))
+        self.dt = _text_table("RiserSymbols", ("FamilyType", "Symbol", "Keynote", "AddressGroup", "Role"))
         for key in sorted(table.keys()):
-            self._add_row(key, table[key]["symbols"], table[key].get("keynote"))
+            self._add_row(key, table[key]["symbols"], table[key].get("keynote"), table[key].get("role"))
         self.dt.AcceptChanges()
         self.c("grid").ItemsSource = self.dt.DefaultView
         self.count = len(table)
@@ -455,6 +459,9 @@ class RiserTab(object):
         if not self.callouts_on:
             self.c("callout_box").Visibility = Visibility.Collapsed
             self.c("grid").Columns[3].Visibility = Visibility.Collapsed     # Address Group
+        if not self.roles:
+            self.c("grid").Columns[4].Visibility = Visibility.Collapsed     # Role
+            self.c("role_btn").Visibility = Visibility.Collapsed
 
         # Events (wired here, so each tab's controls call their own tab).
         self.c("panel_family_box").ItemsSource = detail_families()
@@ -474,6 +481,7 @@ class RiserTab(object):
         self.c("add_btn").Click += self.add_click
         self.c("set_btn").Click += self.set_click
         self.c("keynote_btn").Click += self.keynote_click
+        self.c("role_btn").Click += self.role_click
         self.c("delete_btn").Click += self.delete_click
         self.c("callout_grid").MouseDoubleClick += self.callout_set_click
         self.c("callout_set_btn").Click += self.callout_set_click
@@ -481,7 +489,7 @@ class RiserTab(object):
         if self.failed:
             for name in ("grid", "defaults_btn", "add_btn", "set_btn", "delete_btn", "scale_box", "spacing_box",
                          "per_line_box", "offset_box", "rounding_box", "panel_family_box", "label_x_box", "gap_box",
-                         "keynote_box", "panel_text_box", "keynote_btn",
+                         "keynote_box", "panel_text_box", "keynote_btn", "role_btn",
                          "end_box", "callout_grid",
                          "callout_set_btn",
                          "callout_text_btn"):
@@ -579,11 +587,24 @@ class RiserTab(object):
             return ""
         return cc.setting(self.cfg, key, "address_group") or ""
 
-    def _add_row(self, key, symbols, keynote=""):
+    def _role_label(self, value):
+        for label, v in self.roles or []:
+            if v == value:
+                return label
+        return value or ""
+
+    def _role_value(self, label):
+        for lab, v in self.roles or []:
+            if lab == label:
+                return v
+        return ""
+
+    def _add_row(self, key, symbols, keynote="", role=""):
         row = self.dt.NewRow()
         row["FamilyType"] = key
         row["Symbol"] = SEP.join(symbols)
         row["Keynote"] = keynote or ""
+        row["Role"] = self._role_label(role)
         row["AddressGroup"] = self._group_of(key)
         self.dt.Rows.Add(row)
 
@@ -631,6 +652,27 @@ class RiserTab(object):
         elif str(col.Header).startswith("Keynote"):
             self.commit()
             self._edit_keynotes([item.Row])
+        elif str(col.Header) == "Role" and self.roles:
+            self.commit()
+            self._edit_roles([item.Row])
+
+    def role_click(self, sender, args):
+        self.commit()
+        self._edit_roles(self._selected_rows())
+
+    def _edit_roles(self, rows):
+        """What the rows' types are on this riser (VESDANET Riser: Detector - on the conduit, drawn on the line - or
+        Power Supply - drawn above the detector it is under or next to)."""
+        if not rows:
+            self.status("select one or more rows first")
+            return
+        picked = forms.CommandSwitchWindow.show([label for label, _v in self.roles] + [NO_ROLE],
+                                                message="Role on %s for %d selected type(s)?" % (self.name, len(rows)))
+        if not picked:
+            return
+        for row in rows:
+            row["Role"] = "" if picked == NO_ROLE else picked
+        self.status("role set on %d row(s) (unsaved)" % len(rows))
 
     def keynote_click(self, sender, args):
         self.commit()
@@ -764,7 +806,8 @@ class RiserTab(object):
             seen.add(key)
             if not symbol:
                 blank += 1
-            table[key] = sr.new_entry([x for x in symbol.split(SEP) if x], keynote)
+            table[key] = sr.new_entry([x for x in symbol.split(SEP) if x], keynote,
+                                      self._role_value(cell_text(row["Role"])) if self.roles else "")
         return table, settings, blank
 
     def save(self, table, settings):
