@@ -1,6 +1,6 @@
 title: Tool Configs
 layout:
-  - FamilyDefaultsConfig
+  - AutoCircuitConfig
   - LinkClashConfig
   - RiserConfig
   - VesdaPipeSwapConfig

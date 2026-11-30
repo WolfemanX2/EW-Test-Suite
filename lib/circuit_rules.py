@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-# circuit_rules module - version v1
+# circuit_rules module - version v2
 # Change log (last change first):
+#   v2 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
+#        AutoCircuitConfig.pushbutton) (comments only).
 #   v1 - Auto Circuit - SLC / NAC / Voice v1: Family Defaults Config read the way the addressing sessions read
 #        their tables (SlcRules, NacLabels), and the Device Type of a type.
-"""Family Defaults Config (lib/circuit_config.py) as the tables the addressing sessions use, so the Auto Circuit
+"""Auto Circuit Config (lib/circuit_config.py) as the tables the addressing sessions use, so the Auto Circuit
 tools can run them with these settings:
 
 SlcRules    {"Family : Type": Address SLC rule}: Module / Detector with the count or subgroups of its Address Group
@@ -39,7 +41,7 @@ class _View(object):
 
 
 class SlcRules(_View):
-    """Address SLC rules from Family Defaults Config. An Address Group with one subgroup is a fixed count; with
+    """Address SLC rules from Auto Circuit Config. An Address Group with one subgroup is a fixed count; with
     several, its subgroups are the choices offered when the device is addressed. No group (or a group that isn't
     there any more): asked how many."""
     def _value(self, key):
@@ -59,7 +61,7 @@ class SlcRules(_View):
 
 
 class NacLabels(_View):
-    """NAC / Voice device types from Family Defaults Config (the same names Address NAC / Voice uses)."""
+    """NAC / Voice device types from Auto Circuit Config (the same names Address NAC / Voice uses)."""
     def _value(self, key):
         label = device_type(self.cfg, key)
         return label if label in cc.NAC_TYPES or label == cc.HEAD_END else None

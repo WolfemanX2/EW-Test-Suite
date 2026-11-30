@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# slc_riser module - version v24
+# slc_riser module - version v25
 # Change log (last change first):
+#   v25 - SLC Riser v63: Family Defaults Config is renamed Auto Circuit Config (button folder
+#         AutoCircuitConfig.pushbutton) (comments only).
 #   v24 - SLC Riser v62 / Riser - Config v18: a table entry may have a "keynote" - a Keynote / Function symbol drawn
 #         above the device's (first) symbol; drawing settings "keynote_offset_in" (gap from the top of the device
 #         symbol to the keynote symbol) and "panel_text_offset_in" (gap below the Panel # text above a device).
@@ -8,8 +10,6 @@
 #   v22 - SLC Riser v56 / NAC Riser v24: Address text below line (label_offset_in) may be negative, down to -120".
 #   v21 - Riser - Config v13: drawing settings "label_offset_x_ft" (circuit label offset from the start of the
 #         one-line) and "end_symbol" (a Generic Annotation at the end of the line; '' = the end text).
-#   v20 - Riser - Config v12 / SLC Riser v52 / NAC Riser v16: the drawing settings keep "panel_family", the detail
-#         family drawn for the head end (PANEL_FAMILY_KEY, DEFAULT_PANEL_FAMILY), set per riser in Riser - Config.
 """Shared pieces of the riser tools: SLC Riser's loop kind for the riser engine (LoopKind), the SLC address parameter names, the conduit connections between
 elements (from conduit_trace, shared with the addressing tools), and the lookup table that says which
 symbol is drawn for each Family : Type.
@@ -19,7 +19,7 @@ SLC Riser tab of Riser - Config. Updates never overwrite it.
 
 The drawing settings (view scale, device spacing, devices per line, label offset) are the user's own file,
 %APPDATA%\\pyRevit\\EWTestSuite\\riser_settings.json, also changed on the SLC Riser tab of Riser - Config. They also
-hold the address callouts: a device whose Address Group subgroup (Family Defaults Config) has a callout symbol is
+hold the address callouts: a device whose Address Group subgroup (Auto Circuit Config) has a callout symbol is
 labeled with that symbol, its parameters filled from the device's same-named ones, instead of the 45 degree text."""
 from Autodesk.Revit.DB import BuiltInCategory, FilteredElementCollector, FamilySymbol
 
@@ -27,7 +27,7 @@ import conduit_trace as ct      # the shared conduit tracing (lib/conduit_trace.
 import ew_common as ec        # shared helpers (lib/ew_common.py)
 import slc_addressing as slc   # the SLC address reader and format, shared with the addressing tools
 import config_store as cs     # where settings files live, office defaults, safe write (lib/config_store.py)
-import circuit_config as cc    # Family Defaults Config: each type's Address Group and the groups' subgroups
+import circuit_config as cc    # Auto Circuit Config: each type's Address Group and the groups' subgroups
 
 # Set this to a shared path (e.g. r"\\server\share\riser_symbols.json") so everyone uses one table.
 # Leave as None for a per-user file in %APPDATA%.
@@ -111,7 +111,7 @@ def clean_callouts(raw):
 def callout_for(callouts, cfg, key, count):
     """(Address Group, subgroup, callout symbol) for a device type with this many addresses. The subgroup is the
     group's first with that number of addresses (or its only one); the symbol is None for the 45 degree text.
-    (None, None, None) when the type has no Address Group in Family Defaults Config (cfg)."""
+    (None, None, None) when the type has no Address Group in Auto Circuit Config (cfg)."""
     group = cc.setting(cfg, key, "address_group") if cfg else None
     subs = cc.subgroups(cfg, group) if group else None
     if not subs:
@@ -326,7 +326,7 @@ class LoopKind(object):
     head_prompt = "Select Head End Panel"
     head_example = "EX: FACU, NCP, APS, etc."
     # Select from List: a panel is listed when its family name contains one of these words (case ignored) and it is
-    # also Head End in Family Defaults Config or has a Panel # parameter (2 of the 3, the name always one of them).
+    # also Head End in Auto Circuit Config or has a Panel # parameter (2 of the 3, the name always one of them).
     head_list_keywords = ["FACU", "FACP", "FAP", "FAC"]
     head_list_keywords_required = True
     head_list_min_matches = 2

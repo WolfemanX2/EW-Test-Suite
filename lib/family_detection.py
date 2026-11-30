@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# family_detection module - version v3
+# family_detection module - version v4
 # Change log (last change first):
+#   v4 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
+#        AutoCircuitConfig.pushbutton) (comments only).
 #   v3 - Family Defaults Config v11 (cleanup): first_values - the first match of each setting, used by detect and by
 #        the window (which had its own copy of it).
 #   v2 - Family Defaults Config v10: device_choices - when a type matches Device Type rules of more than one group
@@ -9,7 +11,7 @@
 #        parameters but none of its keywords (Panel # + SLC Address) is asked about too (parameter_only_matches).
 #   v1 - Family Defaults Config v8: Detect Types in Project - the detection rules (Mounting and Device Type from the
 #        family / type name and the family's parameters) and the default conduit type for each Device Type.
-"""Detect Types in Project (Family Defaults Config): work out a type's Mounting, Device Type and Conduit Type from
+"""Detect Types in Project (Auto Circuit Config): work out a type's Mounting, Device Type and Conduit Type from
 its family name, type name and parameters. Nothing here touches Revit; the window supplies the names.
 
 Rules (the Detection Rules tab, saved in circuit_config.json) are checked top to bottom. For each setting (Mounting,

@@ -1,17 +1,16 @@
 # -*- coding: utf-8 -*-
-# circuit_config module - version v6
+# circuit_config module - version v7
 # Change log (last change first):
+#   v7 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
+#        AutoCircuitConfig.pushbutton); no change to the settings file.
 #   v6 - Family Defaults Config v13 / Auto Circuit - SLC v7: close_wall_distance (CLOSE_WALL_DEFAULT 2'-0"), the
 #        distance within which two wall devices in a route are joined by the shortest route.
 #   v5 - Family Defaults Config v11 (cleanup): the unused FIELDS list removed.
 #   v4 - Family Defaults Config v8: "detection" - the Detect Types in Project rules and the default conduit type per
 #        Device Type (lib/family_detection.py); a file without them gets the starting rules.
 #   v3 - Family Defaults Config v3: the window was renamed from Auto Circuit - Config (no change to the file).
-#   v2 - Auto Circuit - Config v2: Address Groups have subgroups, each with its own number of addresses (a device of
-#        a group with several subgroups chooses one when it is addressed); Round To is any number typed per family /
-#        type (no list of rounding values); 'Choose a group' removed. A v1 file is converted when it is read.
 """The Auto Circuit settings: one file, %APPDATA%\\pyRevit\\EWTestSuite\\circuit_config.json, edited with
-Family Defaults Config.
+Auto Circuit Config.
 
 Family Defaults (per family and per Family : Type; a type's own value wins, otherwise its family's):
     mounting       Wall / Ceiling

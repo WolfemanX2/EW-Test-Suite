@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""lib/circuit_config.py: the Family Defaults Config settings the Auto Circuit tools read."""
+"""lib/circuit_config.py: the Auto Circuit Config settings the Auto Circuit tools read."""
 import os
 import sys
 import unittest

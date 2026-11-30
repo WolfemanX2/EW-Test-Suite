@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v34
+# riser_tool module - version v35
 # Change log (last change first):
+#   v35 - SLC Riser v63 / NAC Riser v33: Family Defaults Config is renamed Auto Circuit Config (button folder
+#         AutoCircuitConfig.pushbutton); its messages say Auto Circuit Config.
 #   v34 - SLC Riser v62 / NAC Riser v32: a type's Keynote / Function symbol (Riser - Config table) is drawn above its
 #         device's first symbol, Keynote/Function Symbol Offset above it; the Panel # text above a device keeps
 #         Panel # text offset above its symbols (KEYNOTE_OFFSET_IN, PANEL_TEXT_OFFSET_IN, node_keynote).
@@ -18,10 +20,6 @@
 #   v31 - SLC Riser v59 / NAC Riser v28: the drafting view options are offered when the active view is a drafting
 #         view by its view type too, or holds one-lines this riser drew (in_drafting_view), and the model / active
 #         view are read again on every run (run) - a drafting view could get the plan view prompts instead.
-#   v30 - SLC Riser v58 / NAC Riser v27: Update Panel in the drafting view options - every one-line of a panel in
-#         the view is traced again and redrawn, lowest loop / circuit first, as one undo step with one summary;
-#         each question (devices with no conduit path, a type with no symbol, which panel detail) is asked once
-#         for all of them (update_panel, PanelBatch, stop_with).
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -72,7 +70,7 @@ import System
 import slc_riser as sr        # Revit helpers and the symbol table entries shared by the risers
 import riser_layout as rl
 import ew_common as ec        # shared helpers (lib/ew_common.py)
-import circuit_config as cc   # Family Defaults Config: Head End types, Address Groups (lib/circuit_config.py)
+import circuit_config as cc   # Auto Circuit Config: Head End types, Address Groups (lib/circuit_config.py)
 
 doc = revit.doc
 uidoc = revit.uidoc
@@ -260,7 +258,7 @@ def head_end_panels():
     Config, it has a Panel # parameter and - when the kind gives head_list_keywords - its family name contains one
     of them (case ignored). A panel is listed when it meets head_list_min_matches of them (default: all); with
     head_list_keywords_required, the name must always contain one of the keywords.
-    Raises if Family Defaults Config can't be read."""
+    Raises if Auto Circuit Config can't be read."""
     cfg = cc.load()
     keywords = [k.upper() for k in (getattr(KIND, "head_list_keywords", None) or [])]
     total = 3 if keywords else 2
@@ -295,7 +293,7 @@ def choose_head_end_from_list():
     try:
         panels = head_end_panels()
     except Exception as ex:
-        go_on = ec.alert("Could not read Family Defaults Config:\n%s\n\nSelect the panel in the model instead?"
+        go_on = ec.alert("Could not read Auto Circuit Config:\n%s\n\nSelect the panel in the model instead?"
                             % ex, title=TITLE, yes=True, no=True)
         return "model" if go_on else None
     if not panels:
@@ -1245,7 +1243,7 @@ def device_callouts(drawn, keys, addresses, available, not_loaded):
     try:
         cfg = cc.load()
     except Exception as ex:
-        output.print_md("**%s:** Family Defaults Config could not be read (%s), so every device has the 45 degree "
+        output.print_md("**%s:** Auto Circuit Config could not be read (%s), so every device has the 45 degree "
                         "address text." % (TITLE, ex))
         return found, no_subgroup
     seen = set()
@@ -1264,7 +1262,7 @@ def device_callouts(drawn, keys, addresses, available, not_loaded):
     if no_subgroup:
         output.print_md("### %s - no Address Group subgroup for the number of addresses" % TITLE)
         output.print_md("These are drawn with the 45 degree address text (no subgroup of their Address Group in "
-                        "Family Defaults Config has that many addresses):")
+                        "Auto Circuit Config has that many addresses):")
         for key, group, count in no_subgroup:
             output.print_md("- %s - %s, %d address(es)" % (key, group, count))
     return found, no_subgroup

@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v7
+# auto_circuit module - version v8
 # Change log (last change first):
+#   v8 - Auto Circuit - SLC v8 / NAC v7 / Voice v7: Route Conduit - New Conduit Route for NAC and Voice too
+#        (ROUTE_KINDS removed); Family Defaults Config is renamed Auto Circuit Config (button folder
+#        AutoCircuitConfig.pushbutton).
 #   v7 - Auto Circuit - SLC v7: close wall devices - two Wall devices next to each other in a route whose insertion
 #        points are within Family Defaults Config's Close wall devices (default 2'-0", 0 = never) are joined by the
 #        shortest route from any connector at any height (close_wall_links, device_point); they need no top connector
@@ -15,23 +18,21 @@
 #   v4 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5): its message boxes are ec.alert, pyRevit's box without
 #        the warning icon and its sound; Family Defaults Config's window (circuit_config_editor) is loaded only for
 #        Shift+Click, so a normal click starts faster.
-#   v3 - Auto Circuit - SLC v3 / NAC v4 / Voice v4: the next device picked sets the session's prefer, so at a
-#        split the run goes down its side first.
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
-main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Family Defaults Config.
+main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Auto Circuit Config.
 
 What to do:
   Readdress              Manually (in order of selection) or Automatically (in order of conduit connection)
-  Route Conduit          New Conduit Route (SLC) / Add to Existing Circuit       (Add: next update)
+  Route Conduit          New Conduit Route / Add to Existing Circuit             (Add: next update)
   Reroute and Readdress  New Conduit Route / Add to Existing Circuit             (next update)
 
 Readdress runs the Address SLC session (slc_session) or the Address NAC / Voice session (nac_voice_addressing)
-with Family Defaults Config (lib/circuit_rules.py) instead of their old tables, and with Manual or Automatic chosen
+with Auto Circuit Config (lib/circuit_rules.py) instead of their old tables, and with Manual or Automatic chosen
 at the start instead of after the first device.
 
 Route Conduit - New Conduit Route (route_new) picks devices in order and routes conduit through them with the
 routing engine (lib/conduit_routing.py): mounting and conduit type per device type, and each conduit type's
-elevation, from Family Defaults Config."""
+elevation, from Auto Circuit Config."""
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from Autodesk.Revit.DB import TransactionGroup
@@ -46,10 +47,10 @@ import nac_voice_addressing as nva
 import ew_common as ec        # shared helpers (lib/ew_common.py)
 import conduit_trace as ct    # following conduit from a device (lib/conduit_trace.py)
 import conduit_routing as cr  # planning and creating conduit (lib/conduit_routing.py)
-import mounting_rules         # conduit type labels, as Family Defaults Config shows them
+import mounting_rules         # conduit type labels, as Auto Circuit Config shows them
 
 TITLES = {"SLC": "Auto Circuit - SLC", "N": "Auto Circuit - NAC", "V": "Auto Circuit - Voice"}
-CONFIG_NAME = "Family Defaults Config"
+CONFIG_NAME = "Auto Circuit Config"
 
 READDRESS = "Readdress"
 ROUTE = "Route Conduit"
@@ -57,7 +58,6 @@ REROUTE = "Reroute and Readdress"
 MANUAL = "Readdress Manually (in order of selection)"
 AUTOMATIC = "Readdress Automatically (in order of conduit connection)"
 NEW_ROUTE = "New Conduit Route"
-ROUTE_KINDS = ("SLC",)          # the tools that have Route Conduit - New Conduit Route so far
 ADD_TO_CIRCUIT = "Add to Existing Circuit"
 
 NEXT_DEVICE_EXPLAINED = "Please select Next device to be added to Circuit"
@@ -68,7 +68,7 @@ def main(kind, shift_clicked=False):
     """Runs Auto Circuit - SLC ("SLC"), - NAC ("N") or - Voice ("V")."""
     doc = revit.doc
     if shift_clicked:
-        import circuit_config_editor    # Family Defaults Config: loaded only for Shift+Click
+        import circuit_config_editor    # Auto Circuit Config: loaded only for Shift+Click
         circuit_config_editor.show_editor(doc)
         return
     title = TITLES[kind]
@@ -89,7 +89,7 @@ def main(kind, shift_clicked=False):
     how = forms.CommandSwitchWindow.show([NEW_ROUTE, ADD_TO_CIRCUIT], message="%s - %s:" % (title, what))
     if not how:
         return
-    if what == ROUTE and how == NEW_ROUTE and kind in ROUTE_KINDS:
+    if what == ROUTE and how == NEW_ROUTE:
         route_new(kind, cfg)
         return
     ec.alert("%s - %s is coming in the next update of the dev branch." % (what, how), title=title)
@@ -98,9 +98,9 @@ def main(kind, shift_clicked=False):
 # ---------- Route Conduit ----------
 def route_new(kind, cfg):
     """Route Conduit - New Conduit Route: pick the devices (or their tags) in order, and conduit is planned for the
-    whole route, then created. Wall devices (Family Defaults Config mounting) are entered from the top and
+    whole route, then created. Wall devices (Auto Circuit Config mounting) are entered from the top and
     approached from the front or back. Each run uses the conduit type set for the device it leaves, at that conduit
-    type's elevation above the view's level (asked for when Family Defaults Config has none). One run is one Undo."""
+    type's elevation above the view's level (asked for when Auto Circuit Config has none). One run is one Undo."""
     title = TITLES[kind]
     doc, uidoc = revit.doc, revit.uidoc
     cr.bind(doc, uidoc, title)
@@ -155,7 +155,7 @@ def device_point(el):
 
 def close_wall_links(seq, walls, distance):
     """The links (by index) between two Wall devices next to each other in the route whose insertion points are at
-    most distance apart (Family Defaults Config's Close wall devices; 0 or None = never). Those are joined by the
+    most distance apart (Auto Circuit Config's Close wall devices; 0 or None = never). Those are joined by the
     shortest route from any connector at any height, whatever the other settings say."""
     if not distance or distance <= 0:
         return set()
@@ -171,7 +171,7 @@ def close_wall_links(seq, walls, distance):
 
 
 def conduit_types(doc, cfg, seq, keys, title):
-    """The ConduitType of each run: the one Family Defaults Config sets for the device the run leaves, else one
+    """The ConduitType of each run: the one Auto Circuit Config sets for the device the run leaves, else one
     chosen for the runs without (asked once). None if cancelled."""
     found, missing, out = {}, [], []
     for el in seq[:-1]:

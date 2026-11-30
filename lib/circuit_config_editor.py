@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_config_editor module - version v13
+# circuit_config_editor module - version v14
 # Change log (last change first):
+#   v14 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
+#         AutoCircuitConfig.pushbutton); the window's title and messages say Auto Circuit Config.
 #   v13 - Family Defaults Config v13: Close wall devices box under Conduit Elevations (blank = 2'-0", 0 = never),
 #         checked as a length when saved.
 #   v12 - Code audit (Family Defaults Config v12): message boxes without the warning icon and its sound (ec.alert);
@@ -12,9 +14,7 @@
 #   v10 - Family Defaults Config v10: a type matching Device Type rules of more than one group (Head End / SLC / NAC,
 #         e.g. Panel # and SLC Address, with or without an SLC keyword) is asked about - once per family and set of matches, with why each matched -
 #         before the review list (_resolve_device_conflicts).
-#   v9 - Family Defaults Config v9: the Detect Types in Project button moved to the bottom bar, next to Load Default
-#        Config.
-"""The Family Defaults Config window (lib/circuit_config.py holds the settings). show_editor(doc).
+"""The Auto Circuit Config window (lib/circuit_config.py holds the settings). show_editor(doc).
 
 Family Defaults tab: every Fire Alarm Device and Electrical Equipment family in the project (and any in the settings
 that aren't loaded), each with its types under it (double-click a family, or Expand All). Setting a value on a family
@@ -47,7 +47,7 @@ import mounting_rules         # conduit type labels in the project
 import ew_common as ec        # shared helpers (lib/ew_common.py)
 import family_detection as fd  # Detect Types in Project rules (lib/family_detection.py)
 
-TITLE = "Family Defaults Config"
+TITLE = "Auto Circuit Config"
 VARIES = "<varies>"
 NOT_LOADED = "(not in project)"
 CATEGORIES = [(BuiltInCategory.OST_FireAlarmDevices, "Fire Alarm Device"),
@@ -163,7 +163,7 @@ def family_file_params(doc, family):
 EDITOR_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Family Defaults Config"
+        Title="Auto Circuit Config"
         Width="1180" Height="640" MinWidth="980" MinHeight="420"
         WindowStartupLocation="CenterScreen"
         Closing="window_closing">

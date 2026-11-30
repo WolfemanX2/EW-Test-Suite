@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Close wall devices (Auto Circuit - Route Conduit): joined by the shortest route from any connector at any height;
-the distance comes from Family Defaults Config (default 2'-0")."""
+the distance comes from Auto Circuit Config (default 2'-0")."""
 import os
 import sys
 import unittest

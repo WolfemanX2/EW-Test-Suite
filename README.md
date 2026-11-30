@@ -20,23 +20,23 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - SLC - Configurable
 - Readdresses SLC devices manually or automatically along the conduit, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), using each device type's mounting and conduit type and each conduit type's elevation (close wall devices are joined by the shortest route); Add to Existing Circuit and Reroute and Readdress are coming next.
-- **Family Defaults Config:** Device Type, Address Group and rounding for each family and type
+- **Auto Circuit Config:** Device Type, Address Group and rounding for each family and type
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - NAC - Configurable
-- Readdresses NAC devices manually or automatically along the conduit, then marks the EOL device and fills the circuit totals; Route Conduit and Reroute and Readdress are coming next.
-- **Family Defaults Config:** Device Type for each family and type
+- Readdresses NAC devices manually or automatically along the conduit, then marks the EOL device and fills the circuit totals, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), as Auto Circuit - SLC does; Add to Existing Circuit and Reroute and Readdress are coming next.
+- **Auto Circuit Config:** Device Type for each family and type
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitVoice.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitVoice.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - Voice - Configurable
-- Readdresses Voice devices manually or automatically along the conduit, then marks the EOL device and fills Circuit Wattage; Route Conduit and Reroute and Readdress are coming next.
-- **Family Defaults Config:** Device Type for each family and type
+- Readdresses Voice devices manually or automatically along the conduit, then marks the EOL device and fills Circuit Wattage, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), as Auto Circuit - SLC does; Add to Existing Circuit and Reroute and Readdress are coming next.
+- **Auto Circuit Config:** Device Type for each family and type
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AutoConduit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AutoConduit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Conduit - Configurable
 - Automatically draws conduit between devices in order of selection.
-- Reads the old settings files (its config window has been removed; Family Defaults Config replaces it)
+- Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AutoCircuit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AutoCircuit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto-Circuit - Configurable
 - Draws conduit between devices and addresses them based on order of selection. It can also insert new devices into an existing circuit and renumber the devices after them.
-- Reads the old settings files (its config window has been removed; Family Defaults Config replaces it)
+- Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Clash.panel/LinkClash.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Clash.panel/LinkClash.pushbutton/icon.png" width="32" height="32" alt=""></picture> Link Clash - Configurable
 - Checks selected elements for clashes with MEP and structural elements in loaded Revit links and lists them in a results window with statuses. Auto Fix can shift or jog a clashing conduit to clear it.
@@ -44,19 +44,19 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AddressSlc.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AddressSlc.pushbutton/icon.png" width="32" height="32" alt=""></picture> Address SLC - Configurable
 - Fills in the SLC addresses of devices in the order you select them. It can also address them automatically by following the conduit downstream from a selected device.
-- Reads the old settings files (its config window has been removed; Family Defaults Config replaces it)
+- Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AddressNac.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AddressNac.pushbutton/icon.png" width="32" height="32" alt=""></picture> Address NAC - Configurable
 - Fills in NAC addresses and circuits on devices in the order you select them, or automatically along the conduit from a selected device. It also marks the end-of-line device and fills each device's Circuit Current and estimated Circuit Voltage.
-- Reads the old settings files (its config window has been removed; Family Defaults Config replaces it)
+- Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AddressVoice.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AddressVoice.pushbutton/icon.png" width="32" height="32" alt=""></picture> Address Voice - Configurable
 - Fills in Voice addresses and circuits on devices in the order you select them, or automatically along the conduit from a selected device. It also marks the end-of-line device and fills each device's Circuit Wattage.
-- Reads the old settings files (its config window has been removed; Family Defaults Config replaces it)
+- Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Riser.panel/SlcRiser.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Riser.panel/SlcRiser.pushbutton/icon.png" width="32" height="32" alt=""></picture> SLC Riser - Configurable
 - Draws a one-line SLC riser diagram in a drafting view, with each device shown in order of connection along the conduit and labeled with its SLC address.
-- The head end panel is chosen from a list (panels with FACU / FACP / FAP / FAC in the family name that are also Head End in Family Defaults Config or have a Panel # parameter) or selected in the model. If no conduit is connected to the panel, the conduit is traced from the nearest element within 5' that has conduit connected, a GUTTER-BOX family 1-2' above the panel first.
+- The head end panel is chosen from a list (panels with FACU / FACP / FAP / FAC in the family name that are also Head End in Auto Circuit Config or have a Panel # parameter) or selected in the model. If no conduit is connected to the panel, the conduit is traced from the nearest element within 5' that has conduit connected, a GUTTER-BOX family 1-2' above the panel first.
 - **Update Selected One-Line:** run SLC Riser or NAC Riser from a drafting view, pick a one-line group, and its
   circuit is traced again and redrawn in place with the current symbols, callouts and settings. Each one-line ends
   with SLC RETURN / NAC RETURN; the panel detail's Panel Model comes from the panel's Model.
@@ -67,14 +67,14 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
   NAC Riser (power supplies nested in the panel detail) also deletes circuits no longer in the model, draws new circuits
   on their power supply's output (N2-3 -> line 3 of power supply 2), and marks outputs with no circuit as SPARE.
 - **Riser - Config (SLC Riser tab):** sets the drawing settings (including the panel detail family drawn for the head end, the circuit label's offset from the start of the one-line, and the line end: text or a Generic Annotation) and the symbols used for each device type, and an
-  optional address callout symbol per Address Group subgroup (Family Defaults Config) used instead of the 45 degree
+  optional address callout symbol per Address Group subgroup (Auto Circuit Config) used instead of the 45 degree
   address text, placed in a band below the line's address text with detail lines to the device (build callouts as
   Generic Annotations with their origin at the top); the callout's parameters are filled from the device's same-named
   parameters
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Riser.panel/NacRiser.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Riser.panel/NacRiser.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Riser - Configurable
 - Draws a one-line NAC riser diagram the same way as SLC Riser: pick the power supply and the first device, and each NAC circuit leaving the power supply is drawn as one row in order of connection, labeled with its circuit (N1-2) and each device with its NAC Address and candela (N1-1.2 / 30CD) as level text centred under the symbol. Circuit N lines up with reference line N of the panel detail (the family set on the NAC Riser tab of Riser - Config), filled in with the power supply's Panel #, Panel Model, Location (room or space name) and Power Supply #1-3 (the number in each, e.g. NACP-01 -> 1).
-- The power supply is chosen from a list (NAC / NCP / NACP in the family name, plus Head End in Family Defaults Config or a Panel # parameter) or selected in the model.
+- The power supply is chosen from a list (NAC / NCP / NACP in the family name, plus Head End in Auto Circuit Config or a Panel # parameter) or selected in the model.
 - **Riser - Config (NAC Riser tab):** its own drawing settings (including its own panel detail family) and symbols, kept apart from SLC Riser's
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeSwap.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeSwap.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Pipe Swap - Configurable
@@ -86,7 +86,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Coverage Checker - Configurable
 - Shows strobe coverage on a floor plan, for the whole view or one room, based on each device's candela. Points that a strobe can't see because something in the model or a loaded link is in the way are shown as blocked.
-- Reads the old settings files (its config window has been removed; Family Defaults Config replaces it)
+- Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Template%20Cleanup.pulldown/LineNuke.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Template%20Cleanup.pulldown/LineNuke.pushbutton/icon.png" width="32" height="32" alt=""></picture> Line Nuke
 - Creates the 15 standard "Detail Line - Color - Size" line styles and merges any line styles with the same color, weight and pattern into them.
@@ -154,14 +154,14 @@ it. Users who already have their own file keep it.
 
 | Config tool | User's file | Office default in `config/` |
 |---|---|---|
-| Family Defaults Config | `circuit_config.json` | `circuit_config.default.json` |
+| Auto Circuit Config | `circuit_config.json` | `circuit_config.default.json` |
 | Link Clash - Config | `clash_rules.json` | `clash_rules.default.json` |
 | Riser - Config, SLC Riser tab (symbols) | `riser_symbols.json` | `riser_symbols.default.json` |
 | Riser - Config, SLC Riser tab (drawing settings) | `riser_settings.json` | `riser_settings.default.json` |
 | Riser - Config, NAC Riser tab (symbols) | `nac_riser_symbols.json` | `nac_riser_symbols.default.json` |
 | Riser - Config, NAC Riser tab (drawing settings) | `nac_riser_settings.json` | `nac_riser_settings.default.json` |
 
-Family Defaults Config replaced Auto Conduit - Config, Address SLC - Config and Address NAC / Voice - Config, and is
+Auto Circuit Config replaced Auto Conduit - Config, Address SLC - Config and Address NAC / Voice - Config, and is
 read by the Auto Circuit tools (the tools in Obsolete still read those three files). The first time it opens, it is
 filled from them.
 
@@ -189,7 +189,7 @@ network location (then no default is copied).
 - Conduit routing settings for Auto Conduit and Auto-Circuit (obstacle avoidance, stub and leg lengths, default
   elevation, highlight color, prompt wording) are at the top of `lib/conduit_routing.py`. Both tools use the same
   routing code from that file, so a change there applies to both.
-- Family Defaults Config: `%APPDATA%\pyRevit\EWTestSuite\circuit_config.json` per user. To share it, set
+- Auto Circuit Config: `%APPDATA%\pyRevit\EWTestSuite\circuit_config.json` per user. To share it, set
   `CONFIG_PATH` in `lib/circuit_config.py` to a network location. Its **Detect Types in Project** button fills Mounting,
   Device Type and Conduit Type from each type's family / type name and parameters (asks blanks only or replace, then
   shows the changes to tick before they go in the table). A type that matches more than one kind of device (Head End,
@@ -214,18 +214,18 @@ share are in `lib/addressing_ui.py`.
 
 | File | Version |
 |---|---|
-| Auto Circuit - SLC | v7 |
-| Auto Circuit - NAC | v6 |
-| Auto Circuit - Voice | v6 |
-| lib/auto_circuit.py | v7 |
-| lib/circuit_rules.py | v1 |
+| Auto Circuit - SLC | v8 |
+| Auto Circuit - NAC | v7 |
+| Auto Circuit - Voice | v7 |
+| lib/auto_circuit.py | v8 |
+| lib/circuit_rules.py | v2 |
 | lib/ew_common.py | v8 |
 | lib/addressing_ui.py | v4 |
 | lib/config_store.py | v2 |
-| Family Defaults Config | v13 |
-| lib/circuit_config.py | v6 |
-| lib/circuit_config_editor.py | v13 |
-| lib/family_detection.py | v3 |
+| Auto Circuit Config | v14 |
+| lib/circuit_config.py | v7 |
+| lib/circuit_config_editor.py | v14 |
+| lib/family_detection.py | v4 |
 | Auto Conduit | v6 |
 | Auto-Circuit | v12 |
 | Link Clash | v14 |
@@ -244,14 +244,14 @@ share are in `lib/addressing_ui.py`.
 | lib/nac_voice_config_editor.py | v1 |
 | lib/nac_voice_types.py | v11 |
 | lib/conduit_trace.py | v8 |
-| SLC Riser | v62 |
-| NAC Riser | v32 |
-| Riser - Config (was SLC Riser - Config) | v18 |
+| SLC Riser | v63 |
+| NAC Riser | v33 |
+| Riser - Config (was SLC Riser - Config) | v19 |
 | NAC Coverage Checker | v3 |
-| lib/slc_riser.py | v24 |
-| lib/riser_tool.py | v34 |
-| lib/nac_riser.py | v12 |
-| lib/riser_config_editor.py | v12 |
+| lib/slc_riser.py | v25 |
+| lib/riser_tool.py | v35 |
+| lib/nac_riser.py | v13 |
+| lib/riser_config_editor.py | v13 |
 | lib/riser_layout.py | v30 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |

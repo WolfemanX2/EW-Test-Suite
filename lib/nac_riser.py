@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
-# nac_riser module - version v12
+# nac_riser module - version v13
 # Change log (last change first):
+#   v13 - NAC Riser v33: Family Defaults Config is renamed Auto Circuit Config (button folder
+#         AutoCircuitConfig.pushbutton) (comments only).
 #   v12 - NAC Riser v29: CircuitKind.sync_outputs (Update Panel deletes circuits no longer in the model, draws new
 #         ones on their power supply's output and SPARE on outputs with no circuit) and circuit_label.
 #   v11 - NAC Riser v26: CircuitKind.tag_text - the circuit label on the one-line has no hyphen (N1-2 -> N12).
 #   v10 - NAC Riser v20: CircuitKind.redraw_on_overlap - an overlapping circuit can be redrawn with another wrap length.
 #   v9 - NAC Riser v19: CircuitKind.level_labels and candela_line - NAC address text is level and centred under
 #        the symbol, with the candela on the line below (N1-1.2 / 30CD).
-#   v8 - NAC Riser v18: CircuitKind.supply_of(circuit) - the power supply number (N#) of a circuit, for the list.
 """NAC Riser: what the riser engine (lib/riser_tool.py) needs to know about NAC circuits.
 
 The head end is a power supply (FACU, NAC panel, booster ...). Each circuit leaving it is one row, labeled with the
@@ -97,7 +98,7 @@ class CircuitKind(object):
         self.head_example = "EX: FACU, NAC Panel, Booster Power Supply, etc."
         self.no_address_hint = "have no value in %s" % self.param
         # Select from List (riser_tool.head_end_panels): a power supply is listed when its family name contains one
-        # of these words (case ignored) and it is also Head End in Family Defaults Config or has a Panel # parameter.
+        # of these words (case ignored) and it is also Head End in Auto Circuit Config or has a Panel # parameter.
         self.head_list_keywords = ["NAC", "NCP", "NACP"] if kind == "N" else None
         self.head_list_keywords_required = True
         self.head_list_min_matches = 2

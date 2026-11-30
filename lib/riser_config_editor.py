@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_config_editor module - version v12
+# riser_config_editor module - version v13
 # Change log (last change first):
+#   v13 - Riser - Config v19: Family Defaults Config is renamed Auto Circuit Config (button folder
+#         AutoCircuitConfig.pushbutton); the Address Group column and messages say Auto Circuit Config.
 #   v12 - Riser - Config v18: the symbol table's Keynote/Function Symbol column (a symbol drawn above the device;
 #         double-click it or Set Keynote For Selected...), and the Keynote/Function Symbol Offset (in) and Panel #
 #         text offset (in) drawing settings.
@@ -11,13 +13,12 @@
 #         to open with "'RiserTab' object has no attribute 'end_choices'" once a Generic Annotation was saved as
 #         the line end).
 #   v9 - Riser - Config v15: Gap between circuits (in) box.
-#   v8 - Riser - Config v14: the Address text below line tooltip says negative values move the text up.
-"""The Riser - Config window: one tab per riser (SLC Riser, NAC Riser), laid out like Family Defaults Config.
+"""The Riser - Config window: one tab per riser (SLC Riser, NAC Riser), laid out like Auto Circuit Config.
 
 Each tab has the riser's drawing settings (view scale, spacing, devices per line, wrap rounding, address text
 offset) and its table of the symbols drawn for each Family : Type (in order, one address under each, the last
 takes the rest). A device's addresses are written under it as 45 degree text. On a tab whose store has
-ADDRESS_CALLOUTS (SLC Riser), a type's Address Group from Family Defaults Config is shown, and the Address Callouts
+ADDRESS_CALLOUTS (SLC Riser), a type's Address Group from Auto Circuit Config is shown, and the Address Callouts
 table gives each Address Group subgroup an optional callout symbol: a device of that subgroup (worked out from its
 number of addresses) is labeled with the callout instead, its parameters filled from the device's same-named ones.
 
@@ -43,7 +44,7 @@ from System.Windows.Controls.Primitives import TextBoxBase
 
 import slc_riser as sr     # SLC Riser's files, and the table entries / symbols / callouts shared by the risers
 import nac_riser           # NAC Riser's files
-import circuit_config as cc    # Family Defaults Config: each type's Address Group and the groups' subgroups
+import circuit_config as cc    # Auto Circuit Config: each type's Address Group and the groups' subgroups
 import ew_common as ec        # shared helpers: alert without the warning sound (lib/ew_common.py)
 
 doc = revit.doc
@@ -309,7 +310,7 @@ TAB_XAML = """
                                                         Binding="{Binding Symbol}" IsReadOnly="True" Width="1.2*"/>
                                     <DataGridTextColumn Header="Keynote/Function Symbol"
                                                         Binding="{Binding Keynote}" IsReadOnly="True" Width="0.8*"/>
-                                    <DataGridTextColumn Header="Address Group (Family Defaults)"
+                                    <DataGridTextColumn Header="Address Group (Auto Circuit Config)"
                                                         Binding="{Binding AddressGroup}" IsReadOnly="True" Width="0.8*"/>
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -319,7 +320,7 @@ TAB_XAML = """
                                   Header="Address Callouts (by Address Group subgroup)">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"
-                                           Text="A device whose type has this Address Group in Family Defaults Config, with this many addresses, is labeled with the callout symbol instead of the 45 degree address text. The callouts go in a band below the bottom of the line's address text, each joined to its device by detail lines (down, across, down) and moved right if it would overlap the one before; build them as Generic Annotations with their origin at the top of the callout. Their parameters are filled from the device's parameters with the same names (SLC Address ... SLC Address 24, Panel #, ...). The groups and subgroups come from Family Defaults Config."/>
+                                           Text="A device whose type has this Address Group in Auto Circuit Config, with this many addresses, is labeled with the callout symbol instead of the 45 degree address text. The callouts go in a band below the bottom of the line's address text, each joined to its device by detail lines (down, across, down) and moved right if it would overlap the one before; build them as Generic Annotations with their origin at the top of the callout. Their parameters are filled from the device's parameters with the same names (SLC Address ... SLC Address 24, Panel #, ...). The groups and subgroups come from Auto Circuit Config."/>
                                 <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
                                     <Button x:Name="PFX_callout_set_btn" Content="Set Callout For Selected..." Width="170" Margin="0,0,8,0" DockPanel.Dock="Left"/>
                                     <Button x:Name="PFX_callout_text_btn" Content="Use 45 Degree Text" Width="130" DockPanel.Dock="Left"/>
@@ -398,7 +399,7 @@ class RiserTab(object):
         self.settings_dirty = False
         self.failed = False     # its table couldn't be read: the tab is shown empty and never saved
         self.callouts_on = bool(getattr(store, "ADDRESS_CALLOUTS", False))
-        self.cfg = None         # Family Defaults Config (Address Groups), read for the callouts
+        self.cfg = None         # Auto Circuit Config (Address Groups), read for the callouts
         self.extra_callouts = {}    # saved callouts for groups / subgroups no longer in Family Defaults (kept)
 
         try:
@@ -418,7 +419,7 @@ class RiserTab(object):
             try:
                 self.cfg = cc.load()
             except Exception as ex:
-                note("Could not read Family Defaults Config, so the Address Groups can't be shown on the %s tab:"
+                note("Could not read Auto Circuit Config, so the Address Groups can't be shown on the %s tab:"
                      "\n%s\n\nThe saved callouts are kept." % (header, ex))
                 self.cfg = None
 
@@ -677,7 +678,7 @@ class RiserTab(object):
 
     # ---- Address callouts ----
     def _fill_callouts(self, callouts):
-        """One row per Address Group subgroup in Family Defaults Config; saved callouts of groups / subgroups that
+        """One row per Address Group subgroup in Auto Circuit Config; saved callouts of groups / subgroups that
         aren't there any more are kept aside and saved again."""
         shown = set()
         groups = (self.cfg or {}).get("address_groups") or [] if self.callouts_on else []
