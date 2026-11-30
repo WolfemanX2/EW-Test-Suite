@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# SLC Riser script - version v65
-__title__ = "SLC\nRiser v65"
-__doc__ = ("Devices created in an earlier phase than the view's (from a drafting view: the project's last phase) - you are asked whether to draw everything shown for them halftone (symbols, keynotes, callouts and leaders, address text, Panel # text, stacked symbols).\n\n"
+# SLC Riser script - version v66
+__title__ = "SLC\nRiser v66"
+__doc__ = ("Devices created in an earlier phase than the view's (from a drafting view - Update - the Current phase set in Riser - Config, or you are asked, with a switch to keep your choice as that default) - you are asked whether to draw everything shown for them halftone (symbols, keynotes, callouts and leaders, address text, Panel # text, stacked symbols).\n\n"
            "Draws a one-line SLC riser diagram in a new drafting view named "
            "<LEVEL> - SLC RISER - <PANEL #> (the panel's level and its Panel # parameter, in capitals).\n\n"
            "If a new circuit (its text and callouts included) would overlap the circuit below or above it, the "

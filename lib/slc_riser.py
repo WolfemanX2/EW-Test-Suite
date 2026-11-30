@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# slc_riser module - version v26
+# slc_riser module - version v27
 # Change log (last change first):
+#   v27 - Riser - Config v22 / SLC Riser v66: drawing setting "current_phase" (PHASE_KEY) - the phase a riser updated
+#         from a drafting view compares devices with ('' = ask).
 #   v26 - VESDANET Riser v4: table entries may have a "role" (new_entry / load_table / save_table).
 #   v25 - SLC Riser v63: Family Defaults Config is renamed Auto Circuit Config (button folder
 #         AutoCircuitConfig.pushbutton) (comments only).
@@ -8,7 +10,6 @@
 #         above the device's (first) symbol; drawing settings "keynote_offset_in" (gap from the top of the device
 #         symbol to the keynote symbol) and "panel_text_offset_in" (gap below the Panel # text above a device).
 #   v23 - Riser - Config v15: drawing setting "circuit_gap_in" - the least gap kept between two circuits.
-#   v22 - SLC Riser v56 / NAC Riser v24: Address text below line (label_offset_in) may be negative, down to -120".
 """Shared pieces of the riser tools: SLC Riser's loop kind for the riser engine (LoopKind), the SLC address parameter names, the conduit connections between
 elements (from conduit_trace, shared with the addressing tools), and the lookup table that says which
 symbol is drawn for each Family : Type.
@@ -86,6 +87,7 @@ SETTING_LIMITS = {              # (smallest, largest) allowed
 
 PANEL_FAMILY_KEY = "panel_family"           # settings key: the detail family drawn for the head end
 END_SYMBOL_KEY = "end_symbol"               # settings key: Generic Annotation "Family : Type" at the end of the line
+PHASE_KEY = "current_phase"                 # settings key: phase name used when updating from a drafting view ('' = ask)
                                             # ('' = the riser's end text, e.g. SLC RETURN)
 DEFAULT_PANEL_FAMILY = "NEX2-DETAIL-RISER"
 CALLOUTS = "address_callouts"       # settings key: {Address Group: {subgroup name: callout "Family : Type"}}
@@ -131,6 +133,8 @@ def clean_settings(data):
     out[PANEL_FAMILY_KEY] = (family or "").strip() or DEFAULT_PANEL_FAMILY
     end_symbol = data.get(END_SYMBOL_KEY) if isinstance(data, dict) else None
     out[END_SYMBOL_KEY] = (end_symbol or "").strip()
+    phase = data.get(PHASE_KEY) if isinstance(data, dict) else None
+    out[PHASE_KEY] = (phase or "").strip()
     for key, default in DEFAULT_SETTINGS.items():
         try:
             value = data.get(key)

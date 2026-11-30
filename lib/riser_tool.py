@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v42
+# riser_tool module - version v43
 # Change log (last change first):
+#   v43 - SLC Riser v66 / NAC Riser v36 / VESDANET Riser v8: from a drafting view the current phase is Riser - Config's
+#         (current_phase) or asked - with a switch to keep it as the default (reference_phase, save_current_phase).
 #   v42 - SLC Riser v65 / NAC Riser v35 / VESDANET Riser v7: halftone also covers an earlier-phase device's address
 #         text, Panel # text, box and callout leaders (plan "owners", draw shade_owned).
 #   v41 - SLC Riser v64 / NAC Riser v34 / VESDANET Riser v6: devices created in a phase before the view's (or, from a
@@ -9,8 +11,6 @@
 #   v40 - VESDANET Riser v5: a kind's stack_gap_in sets the gap under a stacked symbol (cfg "stack_gap").
 #   v39 - VESDANET Riser v4: KIND.stacks(entry) picks the types stacked (power supplies, conduit or not, within 3'
 #         in plan); a kind with address_callouts False draws no Address Callouts.
-#   v38 - VESDANET Riser v3: a kind with stack_nearby draws listed devices that no conduit reaches, touching
-#         or below a drawn device in the model, above that device (its symbol and Panel #) - nearby_devices.
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -101,6 +101,7 @@ PANEL_NUMBER_PARAM = "Panel #"      # the panel's name on the diagram and in the
 LABEL_OFFSET_X_FT = 1.125   # circuit label offset from the start of the one-line (set from the settings)
 END_SYMBOL = ""             # Generic Annotation at the end of the line ('' = end text; set from the settings)
 KEYNOTE_OFFSET_IN = 6.0     # gap (inches in the view) from the top of a device symbol to its keynote symbol
+CURRENT_PHASE = ""          # Riser - Config: the current phase when run from a drafting view ('' = ask)
 PANEL_TEXT_OFFSET_IN = 6.0  # gap (inches in the view) from the top of a device's symbols to its Panel # text
 PANEL_FAMILY = sr.DEFAULT_PANEL_FAMILY   # detail item drawn for the head end panel; set from the riser's settings
 NO_ROOM_TEXT = "(Room ##)"          # Location when the panel is not in a room
@@ -1228,9 +1229,13 @@ def phase_order():
     return dict((sr.eid_int(ph.Id), i) for i, ph in enumerate(doc.Phases))
 
 
+PHASE_DEFAULT_SWITCH = "Use as the default (change it in Riser - Config)"
+
+
 def reference_phase(order):
-    """The phase the devices are compared with: the phase of the view the riser is run from, or - from a drafting
-    view, which has none - the project's last phase."""
+    """The phase the devices are compared with: the phase of the view the riser is run from; from a drafting view
+    (no phase - e.g. Update) the current phase set in Riser - Config, else the user's choice (which can be kept as
+    that default). None if the user cancelled."""
     try:
         p = uidoc.ActiveView.get_Parameter(BuiltInParameter.VIEW_PHASE)
         pid = sr.eid_int(p.AsElementId()) if p is not None else -1
@@ -1238,16 +1243,45 @@ def reference_phase(order):
             return pid
     except Exception:
         pass
-    return max(order, key=lambda k: order[k]) if order else None
+    by_name = dict((ph.Name, sr.eid_int(ph.Id)) for ph in doc.Phases)
+    if CURRENT_PHASE in by_name:
+        return by_name[CURRENT_PHASE]
+    if BATCH is not None and BATCH.phase is not None:
+        return BATCH.phase              # Update Panel: chosen for an earlier one-line of the panel
+    names = [ph.Name for ph in doc.Phases]
+    picked = forms.CommandSwitchWindow.show(
+        names, switches=[PHASE_DEFAULT_SWITCH],
+        message="What is the current phase? Devices created in an earlier phase can be drawn halftone.%s"
+                % ((" (Not found: the default '%s'.)" % CURRENT_PHASE) if CURRENT_PHASE else ""))
+    choice, switches = picked if isinstance(picked, tuple) else (picked, {})
+    if not choice:
+        return None
+    if (switches or {}).get(PHASE_DEFAULT_SWITCH):
+        save_current_phase(choice)
+    if BATCH is not None:
+        BATCH.phase = by_name[choice]
+    return by_name[choice]
+
+
+def save_current_phase(name):
+    """Keep name as the current phase in the kind's Riser - Config settings."""
+    global CURRENT_PHASE
+    try:
+        settings = KIND.load_settings()
+        settings[sr.PHASE_KEY] = name
+        KIND.save_settings(settings)
+        CURRENT_PHASE = name
+        forms.toast("'%s' is the current phase from now on (Riser - Config)." % name, title=TITLE)
+    except Exception as ex:
+        ec.alert("The current phase could not be saved:\n%s\n\nPath: %s" % (ex, KIND.settings_path()), title=TITLE)
 
 
 def ask_halftone(r):
     """Device ids (ints) to draw halftone: when devices on the riser (stacked ones included) were created in a
-    phase before the reference phase, the user chooses whether their symbols, keynotes and callouts are halftone.
-    set() for none, None if the user cancelled."""
+    phase before the reference phase, the user chooses whether everything drawn for them is halftone. set() for
+    none, None if the user cancelled."""
     order = phase_order()
-    ref = reference_phase(order)
-    if ref is None:
+    if not order:
         return set()
     devices = {}
     for n in r.drawn:
@@ -1257,14 +1291,20 @@ def ask_halftone(r):
     for items in r.node_stack.values():
         for _sym, _text, el in items:
             devices[sr.eid_int(el.Id)] = el
-    old = set()
+    created = {}
     for i, el in devices.items():
         try:
-            created = sr.eid_int(el.CreatedPhaseId)
+            c = sr.eid_int(el.CreatedPhaseId)
         except Exception:
             continue
-        if created in order and order[created] < order[ref]:
-            old.add(i)
+        if c in order:
+            created[i] = order[c]
+    if not created or min(created.values()) >= max(order.values()):
+        return set()        # every device is from the last phase: nothing can be earlier
+    ref = reference_phase(order)
+    if ref is None:
+        return None
+    old = set(i for i, place in created.items() if place < order[ref])
     if not old:
         return set()
     if BATCH is not None and BATCH.halftone is not None:
@@ -1273,8 +1313,8 @@ def ask_halftone(r):
         names = dict((sr.eid_int(ph.Id), ph.Name) for ph in doc.Phases)
         answer = forms.CommandSwitchWindow.show(
             [HALFTONE_YES, HALFTONE_NO],
-            message="%d device(s) on this riser were created in a phase before '%s'. Halftone them and their "
-                    "symbols, address callouts and keynotes?%s"
+            message="%d device(s) on this riser were created in a phase before '%s'. Halftone them and everything "
+                    "drawn for them?%s"
                     % (len(old), names.get(ref, "the current phase"),
                        (" (Used for every one-line of %s.)" % BATCH.panel) if BATCH is not None else ""))
         if not answer:
@@ -2615,6 +2655,7 @@ class PanelBatch(object):
         self.failed = []                # ["group name: why it wasn't updated"]
         self.unconnected = None         # the answer about devices with no conduit path (add_unconnected)
         self.halftone = None            # the answer about devices from an earlier phase (ask_halftone)
+        self.phase = None               # the current phase chosen (reference_phase)
         self.boxed = set()              # Family : Types drawn as a box (no symbol chosen)
         self.not_loaded = set()         # symbols set in Riser - Config but not loaded in the project
         self.unaddressed = set()        # devices without an address already listed
@@ -3111,7 +3152,7 @@ def apply_settings():
     """Use the drawing settings saved in the kind's tab of Riser - Config. False if the file can't be read and the user
     chose to stop."""
     global VIEW_SCALE, PER_LINE, WRAP_ROUNDING, DEVICE_SPACING_FT, LABEL_OFFSET_IN, ADDRESS_CALLOUTS, PANEL_FAMILY
-    global LABEL_OFFSET_X_FT, END_SYMBOL, CIRCUIT_GAP_FT, KEYNOTE_OFFSET_IN, PANEL_TEXT_OFFSET_IN
+    global LABEL_OFFSET_X_FT, END_SYMBOL, CIRCUIT_GAP_FT, KEYNOTE_OFFSET_IN, PANEL_TEXT_OFFSET_IN, CURRENT_PHASE
     try:
         settings = KIND.load_settings()
     except Exception as ex:
@@ -3132,6 +3173,7 @@ def apply_settings():
     END_SYMBOL = settings.get(sr.END_SYMBOL_KEY) or ""
     KEYNOTE_OFFSET_IN = settings.get("keynote_offset_in", sr.DEFAULT_SETTINGS["keynote_offset_in"])
     PANEL_TEXT_OFFSET_IN = settings.get("panel_text_offset_in", sr.DEFAULT_SETTINGS["panel_text_offset_in"])
+    CURRENT_PHASE = settings.get(sr.PHASE_KEY) or ""
     return True
 
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# NAC Riser script - version v35
-__title__ = "NAC\nRiser v35"
-__doc__ = ("Devices created in an earlier phase than the view's (from a drafting view: the project's last phase) - you are asked whether to draw everything shown for them halftone (symbols, keynotes, callouts and leaders, address text, Panel # text, stacked symbols).\n\n"
+# NAC Riser script - version v36
+__title__ = "NAC\nRiser v36"
+__doc__ = ("Devices created in an earlier phase than the view's (from a drafting view - Update - the Current phase set in Riser - Config, or you are asked, with a switch to keep your choice as that default) - you are asked whether to draw everything shown for them halftone (symbols, keynotes, callouts and leaders, address text, Panel # text, stacked symbols).\n\n"
            "Draws a one-line NAC riser diagram in a new drafting view named "
            "<LEVEL> - NAC RISER - <PANEL #> (the power supply's level and its Panel # parameter, in capitals). "
            "The circuits go on the power supplies nested in the panel detail: circuit N#-C on reference line C of the "

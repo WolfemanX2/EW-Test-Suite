@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_config_editor module - version v15
+# riser_config_editor module - version v16
 # Change log (last change first):
+#   v16 - Riser - Config v22: Current phase (updates) - the phase used when a riser is updated from a drafting view, or
+#         ask each time.
 #   v15 - Riser - Config v21 / VESDANET Riser v4: a Role column (and Set Role For Selected...) on a tab whose store
 #         has ROLES - VESDANET Riser: Detector / Power Supply.
 #   v14 - Riser - Config v20 / VESDANET Riser v1: a VESDANET Riser tab (lib/vesdanet_riser.py, with Address Callouts
@@ -10,9 +12,6 @@
 #   v12 - Riser - Config v18: the symbol table's Keynote/Function Symbol column (a symbol drawn above the device;
 #         double-click it or Set Keynote For Selected...), and the Keynote/Function Symbol Offset (in) and Panel #
 #         text offset (in) drawing settings.
-#   v11 - Riser - Config v17 (code audit): show_editor reads the model that is open now. The module kept the model it
-#         was first loaded in, so after switching projects the window could list the other project's types, or fail to
-#         open once that project was closed.
 """The Riser - Config window: one tab per riser (SLC Riser, NAC Riser), laid out like Auto Circuit Config.
 
 Each tab has the riser's drawing settings (view scale, spacing, devices per line, wrap rounding, address text
@@ -57,6 +56,7 @@ SCOPES = [("Fire Alarm Device types", BuiltInCategory.OST_FireAlarmDevices),
 TEXT_LABEL = "(45 degree address text)"     # the Address Callouts table when a subgroup has no callout
 NO_KEYNOTE = "(no keynote / function symbol)"
 NO_ROLE = "(none)"
+PHASE_ASK = "(ask each time)"
 CLOSE_ANYWAY = "Close Without Saving"
 KEEP_EDITING = "Keep Editing"
 
@@ -79,6 +79,14 @@ def generic_annotation_types():
         except Exception:
             pass
     return sorted(names, key=lambda n: n.upper())
+
+
+def project_phases():
+    """The names of the project's phases, in order."""
+    try:
+        return [ph.Name for ph in doc.Phases]
+    except Exception:
+        return []
 
 
 def detail_families():
@@ -251,6 +259,10 @@ TAB_XAML = """
                             <TextBlock Grid.Row="6" Grid.Column="0" Text="Panel # text offset (in):" VerticalAlignment="Center" Margin="0,6,8,0"
                                        ToolTip="The gap (inches in the view) from the top of a device's symbol - or of its Keynote/Function Symbol - up to the Panel # text written above it."/>
                             <TextBox x:Name="PFX_panel_text_box" Grid.Row="6" Grid.Column="1" Margin="0,6,0,0"/>
+                            <TextBlock Grid.Row="6" Grid.Column="3" Text="Current phase (updates):" VerticalAlignment="Center" Margin="0,6,8,0"
+                                       ToolTip="The phase devices are compared with when a riser is updated from its drafting view (a drafting view has no phase): devices created in an earlier phase can be drawn halftone. From a plan view the view's own phase is used."/>
+                            <ComboBox x:Name="PFX_phase_box" Grid.Row="6" Grid.Column="4" Grid.ColumnSpan="2" Margin="0,6,0,0"
+                                      IsEditable="False"/>
                             <TextBlock Grid.Row="5" Grid.Column="0" Text="Gap between circuits (in):" VerticalAlignment="Center" Margin="0,6,8,0"
                                        ToolTip="The least gap (inches in the view) kept between what is drawn for two circuits - lines, symbols and text, not the groups' boxes. Closer than this counts as an overlap."/>
                             <TextBox x:Name="PFX_gap_box" Grid.Row="5" Grid.Column="1" Margin="0,6,0,0"/>
@@ -431,6 +443,8 @@ class RiserTab(object):
                 self.cfg = None
 
         self.c("scale_box").ItemsSource = [label for label, _ in store.SCALES]
+        self.phase_choices = [PHASE_ASK] + project_phases()
+        self.c("phase_box").ItemsSource = self.phase_choices
         # Line end choices first: _show_settings adds a saved one that isn't loaded in this project to them.
         self.end_choices = [END_TEXT] + generic_annotation_types()
         self.c("end_box").ItemsSource = self.end_choices
@@ -466,6 +480,7 @@ class RiserTab(object):
         # Events (wired here, so each tab's controls call their own tab).
         self.c("panel_family_box").ItemsSource = detail_families()
         self.c("end_box").SelectionChanged += self.setting_changed
+        self.c("phase_box").SelectionChanged += self.setting_changed
         self.c("label_x_box").TextChanged += self.setting_changed
         self.c("gap_box").TextChanged += self.setting_changed
         self.c("keynote_box").TextChanged += self.setting_changed
@@ -490,7 +505,7 @@ class RiserTab(object):
             for name in ("grid", "defaults_btn", "add_btn", "set_btn", "delete_btn", "scale_box", "spacing_box",
                          "per_line_box", "offset_box", "rounding_box", "panel_family_box", "label_x_box", "gap_box",
                          "keynote_box", "panel_text_box", "keynote_btn", "role_btn",
-                         "end_box", "callout_grid",
+                         "end_box", "phase_box", "callout_grid",
                          "callout_set_btn",
                          "callout_text_btn"):
                 self.c(name).IsEnabled = False
@@ -531,6 +546,11 @@ class RiserTab(object):
             self.end_choices = self.end_choices + [end]
             self.c("end_box").ItemsSource = self.end_choices
         self.c("end_box").SelectedItem = end or END_TEXT
+        phase = settings.get(sr.PHASE_KEY) or ""
+        if phase and phase not in self.phase_choices:   # saved, but no such phase in this project: keep it
+            self.phase_choices = self.phase_choices + [phase]
+            self.c("phase_box").ItemsSource = self.phase_choices
+        self.c("phase_box").SelectedItem = phase or PHASE_ASK
         self._loading = False
 
     def setting_changed(self, sender, args):
@@ -579,6 +599,8 @@ class RiserTab(object):
         out[sr.PANEL_FAMILY_KEY] = family
         end = self.c("end_box").SelectedItem
         out[sr.END_SYMBOL_KEY] = "" if (not end or str(end) == END_TEXT) else str(end)
+        phase = self.c("phase_box").SelectedItem
+        out[sr.PHASE_KEY] = "" if (not phase or str(phase) == PHASE_ASK) else str(phase)
         return out
 
     # ---- Symbol table ----
