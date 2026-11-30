@@ -250,13 +250,13 @@ share are in `lib/addressing_ui.py`.
 | lib/conduit_trace.py | v8 |
 | SLC Riser | v63 |
 | NAC Riser | v33 |
-| VESDANET Riser | v4 |
+| VESDANET Riser | v5 |
 | Riser - Config (was SLC Riser - Config) | v21 |
 | NAC Coverage Checker | v3 |
 | lib/slc_riser.py | v26 |
-| lib/riser_tool.py | v39 |
+| lib/riser_tool.py | v40 |
 | lib/nac_riser.py | v13 |
-| lib/vesdanet_riser.py | v4 |
+| lib/vesdanet_riser.py | v5 |
 | lib/riser_config_editor.py | v15 |
 | lib/riser_layout.py | v33 |
 | Line Nuke | v4 |

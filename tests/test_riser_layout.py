@@ -108,3 +108,11 @@ class Stacked(unittest.TestCase):
         self.assertAlmostEqual(y1 - 0.2, sy + 0.5 + 0.5)                          # power supply on the detector
         self.assertAlmostEqual(tops["VLC-1"], y1 + 0.3 + 0.25 + CFG["line_h"])     # detector Panel # over both
         self.assertAlmostEqual(tops["PS-1"], tops["VLC-1"] + 0.25 + CFG["line_h"])  # power supply Panel # on top
+
+    def test_a_zero_stack_gap_puts_the_power_supply_on_the_detector(self):
+        info = {"P": {"mapped": False, "ext": (0.0, 0.0, 0.0, 0.0), "lines": [], "panel": True, "exit_dy": 0.0},
+                1: {"mapped": True, "ext": (0.5, 0.5, 0.5, 0.5), "lines": [], "above": "",
+                    "stack": [((0.4, 0.4, 0.3, 0.2), "")]}}
+        plan = rl.layout([{"nodes": [1], "label": "VN1"}], "P", info, set(), dict(CFG, stack_gap=0.0))
+        sy = [y for x, y, n in plan["symbols"] if n == 1][0]
+        self.assertAlmostEqual(plan["stacked"][0][1] - 0.2, sy + 0.5)     # bottom edge on top edge

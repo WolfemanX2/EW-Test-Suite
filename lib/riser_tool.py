@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v39
+# riser_tool module - version v40
 # Change log (last change first):
+#   v40 - VESDANET Riser v5: a kind's stack_gap_in sets the gap under a stacked symbol (cfg "stack_gap").
 #   v39 - VESDANET Riser v4: KIND.stacks(entry) picks the types stacked (power supplies, conduit or not, within 3'
 #         in plan); a kind with address_callouts False draws no Address Callouts.
 #   v38 - VESDANET Riser v3: a kind with stack_nearby draws listed devices that no conduit reaches, touching
@@ -8,8 +9,6 @@
 #   v37 - VESDANET Riser v2: a kind may set shortest_branch_first (flat_rows) and report_unaddressed False; an
 #         empty address ('' - drawn, nothing to write) gets no text.
 #   v36 - VESDANET Riser v1: also used by VESDANET Riser (vesdanet_riser.VesdanetKind) (docstring only).
-#   v35 - SLC Riser v63 / NAC Riser v33: Family Defaults Config is renamed Auto Circuit Config (button folder
-#         AutoCircuitConfig.pushbutton); its messages say Auto Circuit Config.
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -3479,6 +3478,8 @@ def _riser_draw(r):
                "pad": paper(PAD), "text_gap": paper(TEXT_GAP), "line_h": line_h, "row_gap": paper(ROW_GAP),
                "end_text": getattr(KIND, "return_text", None), "label_offset_x": LABEL_OFFSET_X_FT,
                "keynote_gap": KEYNOTE_OFFSET_IN / 12.0, "above_gap": PANEL_TEXT_OFFSET_IN / 12.0}
+        if getattr(KIND, "stack_gap_in", None) is not None:
+            cfg["stack_gap"] = KIND.stack_gap_in / 12.0     # VESDANET Riser: 0 - power supply touching the detector
         if end_sym is not None:
             cfg["end_symbol_ext"] = end_ext
 

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# vesdanet_riser module - version v4
+# vesdanet_riser module - version v5
 # Change log (last change first):
+#   v5 - VESDANET Riser v5: stack_gap_in 0 - the power supply symbol sits on the detector symbol.
 #   v4 - VESDANET Riser v4: the table's Role decides - Detectors are drawn on the line, Power Supplies under or
 #        next to a detector are stacked above it; no SLC address is read (no address text, no callouts).
 #   v3 - VESDANET Riser v3: stack_nearby - a listed device with no conduit, touching or below a drawn device in the
@@ -20,7 +21,8 @@ SLC address is read at all:
       other device on the conduit is passed through;
     - every circuit is VN1: loop 1 (reference line 1 / Loop Spacing 1), labelled VN1, grouped <PANEL #> - Loop VN1;
     - a power supply (no conduit needed) under or next to a drawn detector in the model (riser_tool.STACK_SIDE_FT in
-      plan, up to STACK_BELOW_FT below) is stacked on the detector's symbol; from the line up: detector symbol,
+      plan, up to STACK_BELOW_FT below) is stacked on the detector's symbol, touching it; from the line up: detector
+      symbol,
       power supply symbol, detector Panel #, power supply Panel #.
 Its files:
 
@@ -132,6 +134,7 @@ class VesdanetKind(sr.LoopKind):
     shortest_branch_first = True        # a split: fewest devices beyond it first (riser_layout.flat_rows)
     report_unaddressed = False          # other devices on the conduit are simply passed
     stack_nearby = True
+    stack_gap_in = 0.0                  # the power supply symbol's bottom on the detector symbol's top: touching
     address_callouts = False            # no addresses: no Address Callouts, whatever the settings hold
 
     @staticmethod
