@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v37
+# riser_tool module - version v38
 # Change log (last change first):
+#   v38 - VESDANET Riser v3: a kind with stack_nearby draws listed devices that no conduit reaches, touching
+#         or below a drawn device in the model, above that device (its symbol and Panel #) - nearby_devices.
 #   v37 - VESDANET Riser v2: a kind may set shortest_branch_first (flat_rows) and report_unaddressed False; an
 #         empty address ('' - drawn, nothing to write) gets no text.
 #   v36 - VESDANET Riser v1: also used by VESDANET Riser (vesdanet_riser.VesdanetKind) (docstring only).
@@ -9,13 +11,6 @@
 #   v34 - SLC Riser v62 / NAC Riser v32: a type's Keynote / Function symbol (Riser - Config table) is drawn above its
 #         device's first symbol, Keynote/Function Symbol Offset above it; the Panel # text above a device keeps
 #         Panel # text offset above its symbols (KEYNOTE_OFFSET_IN, PANEL_TEXT_OFFSET_IN, node_keynote).
-#   v33 - SLC Riser v60 / NAC Riser v30 (code audit, no change in what is drawn): draw notes the ElementId of
-#         everything it creates (made), so a one-line and each spare are grouped from that list instead of listing the
-#         whole view before and after each one; the loop letters are all placed, then measured after one regenerate
-#         (it was one per letter); draw_spares draws every spare, regenerates once, then groups and locks them;
-#         draw_riser runs in six named steps (_riser_trace, _riser_symbols, _riser_target_view, _riser_view_and_panel,
-#         _riser_draw, _riser_report) sharing a _RiserRun - the same statements, checked against the old function; the
-#         ElementId(int) fallback uses ew_common.element_id.
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -112,6 +107,10 @@ NO_ROOM_TEXT = "(Room ##)"          # Location when the panel is not in a room
 HEAD_SEARCH_RADIUS_FT = 5.0    # a head end with no conduit: look this far around it for an element with conduit
 GUTTER_NAME = "GUTTERBOX"      # family names like GUTTER-BOX / Gutter Box come first (letters and digits compared)
 GUTTER_ABOVE_FT = (0.0, 3.0)   # ... and, among those, one this far above the top of the panel (typically 1-2 ft)
+# A kind with stack_nearby (VESDANET Riser): a listed device not on the conduit that touches or sits below a drawn
+# device (plan within STACK_SIDE_FT of it, top no more than STACK_BELOW_FT below its bottom) is drawn above it.
+STACK_SIDE_FT = 0.5
+STACK_BELOW_FT = 10.0
 FIRST_PICK = "Select First Device"
 FIRST_ALL_RUNS = "Trace Every Run From Panel"
 FIRST_SELECTED = "Trace Selected Circuits"      # instead of FIRST_ALL_RUNS for a kind with select_runs (NAC)
@@ -1220,6 +1219,65 @@ def device_label(view, x, y, text, type_id):
     return TextNote.Create(doc, view.Id, XYZ(x, y, 0), text, opts)
 
 
+def nearby_devices(r, table, available):
+    """Devices of the types listed in the table with no conduit connected, touching or below a drawn device in the
+    model (plan within STACK_SIDE_FT, top at most STACK_BELOW_FT under its bottom): each goes to the nearest such
+    device and is drawn above its first symbol - its first loaded symbol, with its Panel # over it. Returns
+    ({first symbol id: [(FamilySymbol, Panel # text, device)], nearest the device first}, [report lines; '!' for
+    a device left out])."""
+    hosts = []
+    for n in r.firsts:
+        el = r.elements.get(base_id(n))
+        bb = el.get_BoundingBox(None) if el is not None else None
+        if bb is not None:
+            hosts.append((n, el, bb))
+    if not hosts:
+        return {}, []
+    drawn = set(sr.eid_int(r.elements[base_id(n)].Id) for n in r.drawn if base_id(n) in r.elements)
+    drawn.add(sr.eid_int(r.root.Id))
+    found = {}      # host symbol id -> [(top z, device)]
+    side = STACK_SIDE_FT
+    for cat in sr.DEVICE_CATEGORIES:
+        for el in FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType().ToElements():
+            if sr.eid_int(el.Id) in drawn or sr.family_key(doc, el) not in table:
+                continue
+            if has_conduit_connected(el):
+                continue        # on a conduit run of its own: drawn there, not stacked
+            bb = el.get_BoundingBox(None)
+            if bb is None:
+                continue
+            best = None
+            for n, host, hb in hosts:
+                if (bb.Min.X > hb.Max.X + side or bb.Max.X < hb.Min.X - side or
+                        bb.Min.Y > hb.Max.Y + side or bb.Max.Y < hb.Min.Y - side):
+                    continue
+                touching = bb.Min.Z <= hb.Max.Z and bb.Max.Z >= hb.Min.Z
+                below = 0.0 <= hb.Min.Z - bb.Max.Z <= STACK_BELOW_FT
+                if not (touching or below):
+                    continue
+                dx = (bb.Min.X + bb.Max.X - hb.Min.X - hb.Max.X) / 2.0
+                dy = (bb.Min.Y + bb.Max.Y - hb.Min.Y - hb.Max.Y) / 2.0
+                gap = 0.0 if touching else hb.Min.Z - bb.Max.Z
+                rank = (gap, dx * dx + dy * dy)
+                if best is None or rank < best[0]:
+                    best = (rank, n, host)
+            if best is not None:
+                found.setdefault(best[1], []).append((-bb.Max.Z, el, best[2]))
+    stack, report = {}, []
+    for n, items in found.items():
+        for _z, el, host in sorted(items, key=lambda item: item[0]):
+            key = sr.family_key(doc, el)
+            loaded = [sym for sym in table[key]["symbols"] if sym in available]
+            where = "%s %s, above %s %s" % (output.linkify(el.Id), key, output.linkify(host.Id),
+                                            sr.family_key(doc, host))
+            if not loaded:
+                report.append("!%s - left out: no loaded symbol set for its type" % where)
+                continue
+            stack.setdefault(n, []).append((available[loaded[0]], named_value(el, PANEL_NUMBER_PARAM), el))
+            report.append(where)
+    return stack, report
+
+
 def base_id(sid):
     """The device id of a drawn symbol id ('<id>#<n>' for a device's second, third ... symbol)."""
     text = "%s" % sid
@@ -1989,7 +2047,8 @@ def shift_plan(plan, dx, dy):
                             for x, y, t, ex, ey in plan.get("leader_texts", [])],
            "callouts": [(x + dx, y + dy, n) for x, y, n in plan.get("callouts", [])],
            "end_marks": [(x + dx, y + dy) for x, y in plan.get("end_marks", [])],
-           "keynotes": [(x + dx, y + dy, n) for x, y, n in plan.get("keynotes", [])]}
+           "keynotes": [(x + dx, y + dy, n) for x, y, n in plan.get("keynotes", [])],
+           "stacked": [(x + dx, y + dy, n, k) for x, y, n, k in plan.get("stacked", [])]}
     return out
 
 
@@ -2040,13 +2099,14 @@ def made_ids(made, el):
 
 
 def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=None, node_callout=None,
-         elements=None, end_symbol=None, made=None, node_keynote=None):
+         elements=None, end_symbol=None, made=None, node_keynote=None, node_stack=None):
     """Create everything in the layout. Returns the number of things that could not be created.
     created: a list that gets (start, end, detail curve) for every line drawn.
     made: a list that gets the ElementId of everything created (and of the shared families nested in it), so the
     caller can group the one-line without looking through the whole view.
     node_callout / elements: {id: callout FamilySymbol} and {id: device}; each callout's parameters are filled from
-    its device's same-named parameters. node_keynote: {id: Keynote / Function FamilySymbol} drawn above them."""
+    its device's same-named parameters. node_keynote: {id: Keynote / Function FamilySymbol} drawn above them.
+    node_stack: {id: [(FamilySymbol, Panel # text, device)]} - devices stacked above it, filled from their device."""
     failed = [0]
     min_len = doc.Application.ShortCurveTolerance
 
@@ -2069,6 +2129,14 @@ def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=N
     for x, y, n in plan.get("keynotes", []):
         try:
             made_ids(made, doc.Create.NewFamilyInstance(XYZ(x, y, 0), node_keynote[n], view))
+        except Exception:
+            failed[0] += 1
+    for x, y, n, k in plan.get("stacked", []):
+        sym, _text, device = node_stack[n][k]
+        try:
+            inst = doc.Create.NewFamilyInstance(XYZ(x, y, 0), sym, view)
+            made_ids(made, inst)
+            ec.copy_matching_params(device, inst)
         except Exception:
             failed[0] += 1
     if end_symbol is not None:
@@ -3152,6 +3220,9 @@ def _riser_symbols(r):
     # A callout is drawn once per device, under its first symbol; its other symbols get no address text.
     r.node_callout = dict((n, device_callout[n]) for n in r.firsts if n in device_callout)
     r.node_keynote = dict((n, device_keynote[n]) for n in r.firsts if n in device_keynote)  # over its first symbol
+    r.node_stack, r.stack_report = {}, []
+    if getattr(KIND, "stack_nearby", False):
+        r.node_stack, r.stack_report = nearby_devices(r, table, available)
     r.callout_parts = set(sid for sid in [n for row in r.rows for n in row["nodes"]]
                         if sid not in r.firsts and base_id(sid) in r.node_callout)
     r.drawn = [n for row in r.rows for n in row["nodes"]]
@@ -3336,11 +3407,15 @@ def _riser_draw(r):
                 refresh_panel(r.panel_inst, r.root)
         type_id, line_h = text_type()
         above_type_id, above_h = None, line_h
-        if any(named_value(r.elements[n], PANEL_NUMBER_PARAM) for n in r.drawn if n in r.firsts):
+        if (any(named_value(r.elements[n], PANEL_NUMBER_PARAM) for n in r.drawn if n in r.firsts)
+                or any(text for items in r.node_stack.values() for _sym, text, _el in items)):
             above_type_id, above_h = small_text_type(type_id)
         used, callouts_used, fill_from, keynotes_used = {}, {}, {}, {}
         for sym in r.node_symbol.values():
             used[sr.eid_int(sym.Id)] = sym
+        for items in r.node_stack.values():
+            for sym, _text, _el in items:
+                used[sr.eid_int(sym.Id)] = sym
         for n, sym in r.node_callout.items():
             callouts_used[sr.eid_int(sym.Id)] = sym
             fill_from.setdefault(sr.eid_int(sym.Id), r.elements[n])
@@ -3390,6 +3465,8 @@ def _riser_draw(r):
                 info[n]["level"] = True
             if n in r.node_keynote:
                 info[n]["keynote"] = keynote_sizes[sr.eid_int(r.node_keynote[n].Id)]
+            if n in r.node_stack:
+                info[n]["stack"] = [(sizes[sr.eid_int(sym.Id)], text) for sym, text, _el in r.node_stack[n]]
             if n in r.node_callout:
                 info[n]["callout"] = callout_sizes[sr.eid_int(r.node_callout[n].Id)]
                 info[n]["lines"] = []
@@ -3423,7 +3500,7 @@ def _riser_draw(r):
             plan = shift_plan(plan, origin[0] - px, origin[1] - py)
             curves, new_ids = [], []
             n_failed = draw(r.view, plan, r.node_symbol, type_id, line_h, above_type_id, curves, r.node_callout, r.elements,
-                            end_sym, made=new_ids, node_keynote=r.node_keynote)
+                            end_sym, made=new_ids, node_keynote=r.node_keynote, node_stack=r.node_stack)
             doc.Regenerate()
             group = None
             if new_ids:
@@ -3614,6 +3691,14 @@ def _riser_report(r):
         # Update Panel: each one-line's trace passes the same devices - list each once.
         r.unaddressed = [el for el in r.unaddressed if sr.eid_int(el.Id) not in BATCH.unaddressed]
         BATCH.unaddressed.update(sr.eid_int(el.Id) for el in r.unaddressed)
+    if r.stack_report:
+        stacked = [line for line in r.stack_report if not line.startswith("!")]
+        if stacked:
+            notes.append("%d listed device(s) next to or below a connected device were drawn above it; they are "
+                         "listed in the output window." % len(stacked))
+        output.print_md("### %s%s - devices drawn above a connected device" % (TITLE, which))
+        for line in r.stack_report:
+            output.print_md("- " + line.lstrip("!"))
     if r.unaddressed:
         notes.append("%d Fire Alarm Device(s) on the conduit have no %s and were left off. "
                      "They are listed in the output window." % (len(r.unaddressed), KIND.address_label))

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesdanet_riser module - version v2
+# vesdanet_riser module - version v3
 # Change log (last change first):
+#   v3 - VESDANET Riser v3: stack_nearby - a listed device with no conduit, touching or below a drawn device in the
+#        model, is drawn above that device (its symbol and Panel #).
 #   v2 - VESDANET Riser v2: devices are the types listed in VESDANET Riser's table (not those with an SLC address);
 #        order is by connection only - a split is taken shortest branch first - and every circuit is VN1 (loop 1);
 #        an SLC address is only written under its device. The table starts empty (no copy of SLC Riser's).
@@ -15,7 +17,9 @@ and SLC addresses play no part in what is drawn:
       beyond the split is drawn first (out and back), the longest last;
     - every circuit is VN1: loop 1 (reference line 1 / Loop Spacing 1), labelled VN1, grouped as <PANEL #> - Loop
       VN1;
-    - a device's SLC address, if it has one, is still written under it (text only).
+    - a device's SLC address, if it has one, is still written under it (text only);
+    - a listed device with no conduit connected that touches or sits below a drawn device in the model (within 6" in
+      plan, up to 10' below) is drawn above that device - its first symbol, with its Panel # over it.
 Its files:
 
     %APPDATA%\\pyRevit\\EWTestSuite\\vesdanet_riser_symbols.json
@@ -119,6 +123,7 @@ class VesdanetKind(sr.LoopKind):
     no_address_hint = "are not types listed in the VESDANET Riser table (Riser - Config)"
     shortest_branch_first = True        # a split: fewest devices beyond it first (riser_layout.flat_rows)
     report_unaddressed = False          # other devices on the conduit are simply passed
+    stack_nearby = True                 # listed devices next to / below a drawn one: drawn above it (riser_tool)
 
     new_reader = staticmethod(Reader)
     addresses = staticmethod(addresses)

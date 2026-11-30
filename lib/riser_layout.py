@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# riser_layout module - version v31
+# riser_layout module - version v32
 # Change log (last change first):
+#   v32 - VESDANET Riser v3: a device's info may carry "stack" - devices found next to / below it in the model, each
+#         drawn as its symbol with its Panel # over it, stacked above the device's own symbol, keynote and Panel #
+#         (out["stacked"], cfg "stack_gap").
 #   v31 - VESDANET Riser v2: flat_rows(shortest_first=True) takes the sides of a split shortest first (fewest
 #         devices beyond it) instead of by address.
 #   v30 - SLC Riser v62: a device's info may carry "keynote" (the reach of its Keynote / Function symbol) - drawn
@@ -12,9 +15,6 @@
 #   v28 - SLC Riser v56 / NAC Riser v24: the first device is one device spacing right of the circuit label (with
 #         label_offset_x); label_offset may be negative (text closer to / above the line) and level text uses it too;
 #         text above the line gets room above the row (label_up).
-#   v27 - Riser - Config v13 / SLC Riser v54 / NAC Riser v22: cfg "label_offset_x" - how far right of the start of
-#         the one-line its circuit label sits; cfg "end_symbol_ext" - a Generic Annotation at the end of the line
-#         (out["end_marks"]) instead of the end text.
 """The parts of the riser tools that don't touch Revit: following the conduit from the panel to find the
 order of connection, splitting the result into rows, and working out where everything is drawn.
 
@@ -206,6 +206,8 @@ def layout(rows, root, info, returns, cfg):
 
     info[id] = {"mapped": bool, "ext": (left, right, up, down) from the insertion point, "lines": [text],
                 "above": text written above the symbol, or "" (optional),
+                "stack": [((left, right, up, down) of a symbol, its text or "")] drawn above it all, bottom up
+                (out["stacked"]: (x, y, id, index in stack)) (optional),
                 "keynote": (left, right, up, down) of its Keynote / Function symbol, drawn above the symbol
                 (out["keynotes"]: its insertion point, its bottom cfg "keynote_gap" above the symbol) (optional),
                 "callout": (left, right, up, down) of its address callout symbol (optional) - drawn instead of
@@ -250,7 +252,28 @@ def layout(rows, root, info, returns, cfg):
         above the top of the device symbol."""
         return info[n]["ext"][2] + keynote_gap + info[n]["keynote"][3]
 
+    stack_gap = cfg.get("stack_gap", above_gap)
+
+    def stacked(n):
+        """([(insertion height, top of its text or None)] for the devices stacked over n, bottom up, and how far
+        it all reaches above the riser line)."""
+        u, items = own_up(n), []
+        for ext, text in info[n].get("stack") or []:
+            y_ins = u + stack_gap + ext[3]
+            u = y_ins + ext[2]
+            top = None
+            if text:
+                top = u + above_gap + (text.count("\n") + 1) * above_h
+                u = top
+            items.append((y_ins, top))
+        return items, u
+
     def above_up(n):
+        """How far a symbol and everything drawn above it (keynote, Panel #, stacked devices) reach above the
+        riser line."""
+        return stacked(n)[1] if info[n].get("stack") else own_up(n)
+
+    def own_up(n):
         """How far a symbol, its keynote symbol and the text above them reach above the riser line."""
         u = info[n]["ext"][2]
         if info[n].get("keynote"):
@@ -259,7 +282,7 @@ def layout(rows, root, info, returns, cfg):
         return u + above_gap + (text.count("\n") + 1) * above_h if text else u
     diag = 0.7071067811865476       # sin 45 = cos 45
     out = {"symbols": [], "boxes": [], "lines": [], "texts": [], "panel": None, "leader_texts": [], "callouts": [],
-           "end_marks": [], "keynotes": []}
+           "end_marks": [], "keynotes": [], "stacked": []}
     end_ext = cfg.get("end_symbol_ext")     # (left, right, up, down) of the end-of-line symbol, or None for text
     label_raise = cfg.get("loop_label_raise", 0.0)
     custom_panel = bool(info[root].get("panel"))
@@ -314,7 +337,12 @@ def layout(rows, root, info, returns, cfg):
             out["keynotes"].append((x, y + keynote_y(n), n))
         above = info[n].get("above")
         if above and n != root:
-            out["texts"].append((x, y + above_up(n), above, "A"))
+            out["texts"].append((x, y + own_up(n), above, "A"))
+        if info[n].get("stack") and n != root:
+            for k, ((y_ins, top), (_ext, text)) in enumerate(zip(stacked(n)[0], info[n]["stack"])):
+                out["stacked"].append((x, y + y_ins, n, k))
+                if top is not None:
+                    out["texts"].append((x, y + top, text, "A"))
         if n != root and info[n].get("callout"):
             return          # placed with its line's callout band
         if not info[n]["lines"]:
