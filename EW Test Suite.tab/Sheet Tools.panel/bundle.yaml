@@ -2,3 +2,4 @@ layout:
   - SavePosition
   - ApplyPosition
   - SyncPositions
+  - GridBubbles

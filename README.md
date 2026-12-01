@@ -99,6 +99,12 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Positions are measured from the sheet's title block when it has exactly one, otherwise from the sheet origin, and are kept in the project (Extensible Storage), so they travel with the model. Pinned viewports are unpinned, moved and pinned again.
 - **Sheet Positions - Config:** list positions with their views, rename, delete, or unassign the selected views
 
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.png" width="32" height="32" alt=""></picture> Grid Bubbles
+- Select viewports on a sheet (or views / sheets in the Project Browser, or pick them); with nothing selected in a plan, section or elevation, that view is used.
+- Tick the sides (Top / Bottom / Left / Right) that show grid bubbles; the other ends are hidden. Each grid end's side is where it leaves the crop region, so angled grids and rotated crops work too.
+- Optionally type a distance on the sheet (1/2", 3/8, 6mm; a plain number is inches): every straight grid's ends are moved that far inside the crop region, scaled by the view scale. Blank changes only the bubbles. Ends become view-specific (2D) in those views only; curved grids are skipped. The crop region must be on.
+- The last sides and distance are remembered per user.
+
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Coverage Checker - Configurable
 - Shows strobe coverage on a floor plan, for the whole view or one room, based on each device's candela. Points that a strobe can't see because something in the model or a loaded link is in the way are shown as blocked.
 - Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
@@ -284,6 +290,8 @@ share are in `lib/addressing_ui.py`.
 | Sync Positions | v1 |
 | Sheet Positions - Config | v1 |
 | lib/sheet_positions.py | v1 |
+| Grid Bubbles | v1 |
+| lib/grid_bubbles.py | v1 |
 
 ## Tests
 
