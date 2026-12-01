@@ -101,10 +101,11 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.png" width="32" height="32" alt=""></picture> Grid Bubbles
 - Select viewports on a sheet (or views / sheets in the Project Browser, or pick them); with nothing selected in a plan, section or elevation, that view is used.
-- Tick the sides (Top / Bottom / Left / Right) that show grid bubbles; the other ends are hidden. Each grid end's side is where it leaves the view, so angled grids and rotated crops work too.
-- Then choose where the grid ends go: **outside the crop region** by a distance on the sheet (1/2", 3/8, 6mm; a plain number is inches), **to the annotation crop** (ends right at its edge), or **keep the grid ends** (bubbles only). Every straight grid seen in the view is adjusted; ends become view-specific (2D) in those views only, curved grids are skipped. Moving ends needs the crop region on.
+- Tick the sides (Top / Bottom / Left / Right) that show bubbles; the other ends are hidden. Grids and levels (sections, elevations) are both done. Each end's side is where it leaves the view, so angled grids and rotated crops work too.
+- Then choose where the ends go: **outside the crop region** by the same distance on every side, or **a different distance for each side** (distances on the sheet: 1/2", 3/8, 6mm; a plain number is inches), **to the annotation crop** (right at its edge), or **keep the ends** (bubbles only). Every straight grid and level seen in the view is adjusted; ends become view-specific (2D) in those views only, curved grids are skipped. Moving ends needs the crop region on.
+- Afterwards, for views placed on a sheet, it offers to fit the view title: its line as wide as the grid / level ends, and / or the title a set distance on the sheet below the bottom of the view (Revit 2022+). Grids and titles are one Undo.
 - Picking a viewport is one click and moves straight on; preselect viewports to do several at once.
-- The last sides and distance are remembered per user.
+- The last sides, distances and title choices are remembered per user.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Coverage Checker - Configurable
 - Shows strobe coverage on a floor plan, for the whole view or one room, based on each device's candela. Points that a strobe can't see because something in the model or a loaded link is in the way are shown as blocked.
@@ -290,10 +291,10 @@ share are in `lib/addressing_ui.py`.
 | Apply Position | v2 |
 | Sync Positions | v1 |
 | Sheet Positions - Config | v2 |
-| lib/sheet_positions.py | v2 |
+| lib/sheet_positions.py | v3 |
 | lib/sheet_positions_editor.py | v1 |
-| Grid Bubbles | v3 |
-| lib/grid_bubbles.py | v2 |
+| Grid Bubbles | v4 |
+| lib/grid_bubbles.py | v3 |
 
 ## Tests
 

@@ -57,6 +57,31 @@ class Grow(unittest.TestCase):
         self.assertIsNone(gb.bounds([]))
 
 
+class PerSide(unittest.TestCase):
+    def test_grow_per_side(self):
+        d = {gb.LEFT: 1.0, gb.RIGHT: 2.0, gb.TOP: 3.0, gb.BOTTOM: 0.5}
+        self.assertEqual(gb.grow(RECT, d), (-1.0, -0.5, 12.0, 9.0))
+
+    def test_missing_sides_are_zero(self):
+        self.assertEqual(gb.grow(RECT, {gb.TOP: 1.0}), (0.0, 0.0, 10.0, 7.0))
+
+    def test_scale(self):
+        self.assertEqual(gb.scale_distances(0.5, 96)[gb.LEFT], 48.0)
+        self.assertEqual(gb.scale_distances({gb.TOP: 0.25}, 48)[gb.TOP], 12.0)
+        self.assertEqual(gb.scale_distances({gb.TOP: 0.25}, 48)[gb.BOTTOM], 0.0)
+
+
+class Title(unittest.TestCase):
+    def test_width_matches_the_ends(self):
+        ox, oy, length = gb.title_layout((1.0, 2.0), [1.5, 3.0, 2.0], (0.1, -0.05), 0.4, True, None)
+        self.assertAlmostEqual(ox, 0.5)
+        self.assertAlmostEqual(length, 1.5)
+        self.assertEqual(oy, -0.05)                 # height kept
+
+    def test_gap_only(self):
+        self.assertEqual(gb.title_layout((1.0, 2.0), [], (0.1, -0.05), 0.4, False, 0.02), (0.1, -0.02, 0.4))
+
+
 class Offset(unittest.TestCase):
     def test_plain_numbers_are_inches(self):
         self.assertAlmostEqual(gb.parse_offset(None, "0.5"), 0.5 / 12)

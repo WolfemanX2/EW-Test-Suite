@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# sheet_positions module - version v2
+# sheet_positions module - version v3
 # Change log (last change first):
+#   v3 - Grid Bubbles v4: model_to_sheet - where a model point lands on the sheet through a viewport (Model Origin now
+#        uses it), for fitting a view title to the grid ends.
 #   v2 - Apply Position v2 / Sheet Positions - Config v2: apply_edits (the table's renames, offsets and deletions,
 #        checked) and unassign.
 #   v1 - Save Position v1 / Apply Position v1 / Sync Positions v1 / Sheet Positions - Config v1: new - saved view
@@ -21,6 +23,7 @@ with the model. Revit 2026's views-move-together is replaced by Sync: re-saving 
 its views) offers to move the others, and Sync Positions moves every assigned view back onto its position.
 
 load / save          the stored data: {"positions": {name: {"anchor", "x", "y"}}, "assigned": {viewport UniqueId: name}}
+model_to_sheet       where a model point lands on the sheet through a viewport (Revit 2022+)
 anchor_point         the anchor of a viewport, in sheet coordinates measured from the sheet's reference point
 apply_edits          the Sheet Positions - Config table's changes applied to the data (renames, offsets, deletions)
 move_to              moves a viewport so its anchor sits on a saved position; None if it moved, else the reason
@@ -199,10 +202,10 @@ def sheet_reference(doc, sheet):
     return (0.0, 0.0, "sheet origin" if not blocks else "sheet origin (%d title blocks)" % len(blocks))
 
 
-def _model_origin_on_sheet(vp, view):
-    """Where the model's internal origin lands on the sheet (Revit 2022+)."""
+def model_to_sheet(vp, view, point):
+    """Where a model point lands on the sheet through the viewport (Revit 2022+)."""
     to_sheet = vp.GetProjectionToSheetTransform()
-    p = XYZ.Zero
+    p = point
     try:
         transforms = list(view.GetModelToProjectionTransforms())
         if transforms:
@@ -210,6 +213,11 @@ def _model_origin_on_sheet(vp, view):
     except Exception:
         pass
     return to_sheet.OfPoint(p)
+
+
+def _model_origin_on_sheet(vp, view):
+    """Where the model's internal origin lands on the sheet (Revit 2022+)."""
+    return model_to_sheet(vp, view, XYZ.Zero)
 
 
 def anchor_point(doc, vp, anchor):
