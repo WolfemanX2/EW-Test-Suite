@@ -94,15 +94,15 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
 - Saved view positions on sheets, like Revit 2026's Saved Positions, for Revit 2022-2025 (Sheet Tools panel).
 - **Save Position:** select one viewport (or the view in the Project Browser), give the position a name and an anchor: **Model Origin** (where the model's internal origin lands on the sheet, so plans of different levels line up even when their crops differ) or the viewport box's Center / Top Left / Top Right / Bottom Left / Bottom Right. Choosing an existing name updates it and offers to move every other view that uses it - nudge one view into place, save it again, and the rest follow.
-- **Apply Position:** select viewports, views or sheets (a sheet stands for its views; with several views per sheet you tick which, the largest ticked to start with) and pick a position. They move onto it and are assigned to it.
+- **Apply Position:** pick a viewport (one click, no Finish), or preselect viewports, views or sheets to do several (a sheet stands for its views; with several views per sheet you tick which, the largest ticked to start with). Choose **Remember** (assigned, so Sync Positions keeps it there) or **Once** (just moved; a view assigned before is unassigned so Sync won't move it back), then the position.
 - **Sync Positions:** moves every assigned view back onto its position (ticked positions only). Replaces Revit 2026's live move-together.
 - Positions are measured from the sheet's title block when it has exactly one, otherwise from the sheet origin, and are kept in the project (Extensible Storage), so they travel with the model. Pinned viewports are unpinned, moved and pinned again.
-- **Sheet Positions - Config:** list positions with their views, rename, delete, or unassign the selected views
+- **Sheet Positions - Config:** every position in a table - Name, Assigned Views, Horizontal Offset, Vertical Offset (and Anchor). Type over a name or an offset (project length units, measured on the sheet from the title block to the anchor, right / up); Delete Selected; Unassign Selected Views (viewports selected before opening). After saving, views on a position whose offsets changed can be moved straight away.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.png" width="32" height="32" alt=""></picture> Grid Bubbles
 - Select viewports on a sheet (or views / sheets in the Project Browser, or pick them); with nothing selected in a plan, section or elevation, that view is used.
 - Tick the sides (Top / Bottom / Left / Right) that show grid bubbles; the other ends are hidden. Each grid end's side is where it leaves the view, so angled grids and rotated crops work too.
-- Then choose where the grid ends go: **outside the crop region** by a distance on the sheet (1/2", 3/8, 6mm; a plain number is inches), **to the annotation crop** less a gap on the sheet so the bubble isn't cut off (0 = at its edge), or **keep the grid ends** (bubbles only). Every straight grid seen in the view is adjusted; ends become view-specific (2D) in those views only, curved grids are skipped. Moving ends needs the crop region on.
+- Then choose where the grid ends go: **outside the crop region** by a distance on the sheet (1/2", 3/8, 6mm; a plain number is inches), **to the annotation crop** (ends right at its edge), or **keep the grid ends** (bubbles only). Every straight grid seen in the view is adjusted; ends become view-specific (2D) in those views only, curved grids are skipped. Moving ends needs the crop region on.
 - Picking a viewport is one click and moves straight on; preselect viewports to do several at once.
 - The last sides and distance are remembered per user.
 
@@ -241,7 +241,7 @@ share are in `lib/addressing_ui.py`.
 | Auto Circuit - Voice | v8 |
 | lib/auto_circuit.py | v9 |
 | lib/circuit_rules.py | v2 |
-| lib/ew_common.py | v9 |
+| lib/ew_common.py | v10 |
 | lib/addressing_ui.py | v4 |
 | lib/config_store.py | v2 |
 | Auto Circuit Config | v14 |
@@ -287,11 +287,12 @@ share are in `lib/addressing_ui.py`.
 | VESDA Pipe Swap - Config | v1 |
 | lib/vesda_pipe_swap.py | v4 |
 | Save Position | v1 |
-| Apply Position | v1 |
+| Apply Position | v2 |
 | Sync Positions | v1 |
-| Sheet Positions - Config | v1 |
-| lib/sheet_positions.py | v1 |
-| Grid Bubbles | v2 |
+| Sheet Positions - Config | v2 |
+| lib/sheet_positions.py | v2 |
+| lib/sheet_positions_editor.py | v1 |
+| Grid Bubbles | v3 |
 | lib/grid_bubbles.py | v2 |
 
 ## Tests

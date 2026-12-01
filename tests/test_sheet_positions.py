@@ -47,5 +47,38 @@ class StoredData(unittest.TestCase):
         self.assertEqual(sp.describe("Plan", pos, 3), "Plan  [Center]  (3 views)")
 
 
+
+class TableEdits(unittest.TestCase):
+    def data(self):
+        return {"positions": {"Plan": {"anchor": sp.MODEL_ORIGIN, "x": 1.0, "y": 2.0},
+                              "Detail": {"anchor": sp.TOP_LEFT, "x": 0.5, "y": 0.5}},
+                "assigned": {"a": "Plan", "b": "Plan", "c": "Detail"}}
+
+    def test_rename_keeps_assignments_and_anchor(self):
+        new, moved = sp.apply_edits(self.data(), [("Plan", "Floor Plan", 1.0, 2.0), ("Detail", "Detail", 0.5, 0.5)])
+        self.assertEqual(new["positions"]["Floor Plan"], {"anchor": sp.MODEL_ORIGIN, "x": 1.0, "y": 2.0})
+        self.assertEqual(new["assigned"], {"a": "Floor Plan", "b": "Floor Plan", "c": "Detail"})
+        self.assertEqual(moved, [])
+
+    def test_changed_offsets_are_reported(self):
+        _new, moved = sp.apply_edits(self.data(), [("Plan", "Plan", 1.25, 2.0), ("Detail", "Detail", 0.5, 0.5)])
+        self.assertEqual(moved, ["Plan"])
+
+    def test_deleted_row_drops_its_assignments(self):
+        new, _ = sp.apply_edits(self.data(), [("Plan", "Plan", 1.0, 2.0)])
+        self.assertEqual(sorted(new["positions"]), ["Plan"])
+        self.assertEqual(new["assigned"], {"a": "Plan", "b": "Plan"})
+
+    def test_unassign(self):
+        new, _ = sp.apply_edits(self.data(), [("Plan", "Plan", 1.0, 2.0), ("Detail", "Detail", 0.5, 0.5)], ["a"])
+        self.assertEqual(new["assigned"], {"b": "Plan", "c": "Detail"})
+
+    def test_bad_names(self):
+        with self.assertRaises(ValueError):
+            sp.apply_edits(self.data(), [("Plan", "  ", 1.0, 2.0)])
+        with self.assertRaises(ValueError):
+            sp.apply_edits(self.data(), [("Plan", "Same", 1.0, 2.0), ("Detail", "same", 0.5, 0.5)])
+
+
 if __name__ == "__main__":
     unittest.main()

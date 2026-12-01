@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-# Grid Bubbles script - version v2
+# Grid Bubbles script - version v3
+# v3 - To the annotation crop: grid ends always at its edge (0"), no gap question
 # v2 - grid ends extend OUTSIDE the crop by the distance, or to the annotation crop (less a gap for the bubble);
 #      every grid seen in the view is done (v1 wrongly skipped grids near the crop edge); one click picks the view
 #      and moves straight on (no Finish)
 # v1 - new: grid bubbles on chosen sides of views placed on sheets, grid ends an optional sheet distance inside the crop
-__title__ = "Grid\nBubbles v2"
+__title__ = "Grid\nBubbles v3"
 __doc__ = ("Sets which sides of a view show grid bubbles, and optionally pulls every grid end to a set distance "
            "inside the view's crop region.\n\n"
            "Select one or more viewports on a sheet (or views / sheets in the Project Browser), or pick them when "
@@ -13,7 +14,7 @@ __doc__ = ("Sets which sides of a view show grid bubbles, and optionally pulls e
            "Then choose where the grid ends go:\n"
            "- Outside the crop region: a distance on the sheet past the view edge (1/2\", 3/8, 6mm; a plain number "
            "is inches)\n"
-           "- To the annotation crop: at its edge, less a distance on the sheet so the bubble isn't cut off\n"
+           "- To the annotation crop: right at its edge\n"
            "- Keep the grid ends: only the bubbles change\n\n"
            "Every straight grid seen in the view is adjusted; ends become view-specific (2D) in these views only. "
            "Curved grids are left alone. Moving ends needs the view's crop region on.")
@@ -81,12 +82,10 @@ def main():
     if not choice:
         return
     mode = MODES[choice]
-    distance, text = None, ""
-    if mode != gb.BUBBLES_ONLY:
-        key = "offset" if mode == gb.OUTSIDE_CROP else "gap"
-        prompt = ("Distance past the view edge, on the sheet (e.g. 1/2\"):" if mode == gb.OUTSIDE_CROP else
-                  "Gap in from the annotation crop, on the sheet, so the bubble fits (e.g. 1/2\"; 0 = at its edge):")
-        text = forms.ask_for_string(default=cfg.get_option(key, '1/2"'), title=TITLE, prompt=prompt)
+    distance = 0.0 if mode == gb.ANNOTATION_CROP else None
+    if mode == gb.OUTSIDE_CROP:
+        text = forms.ask_for_string(default=cfg.get_option("offset", '1/2"'), title=TITLE,
+                                    prompt="Distance past the view edge, on the sheet (e.g. 1/2\"):")
         if text is None:
             return
         text = text.strip()
@@ -94,7 +93,7 @@ def main():
         if distance is None or distance < 0:
             ec.alert("Couldn't read '%s' as a distance." % text, title=TITLE)
             return
-        setattr(cfg, key, text)
+        cfg.offset = text
     cfg.sides = ",".join(s for s in gb.SIDES if s in sides)
     cfg.mode = choice
     script.save_config()

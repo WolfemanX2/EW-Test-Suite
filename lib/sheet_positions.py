@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# sheet_positions module - version v1
+# sheet_positions module - version v2
 # Change log (last change first):
+#   v2 - Apply Position v2 / Sheet Positions - Config v2: apply_edits (the table's renames, offsets and deletions,
+#        checked) and unassign.
 #   v1 - Save Position v1 / Apply Position v1 / Sync Positions v1 / Sheet Positions - Config v1: new - saved view
 #        positions on sheets (like Revit 2026's Saved Positions) for Revit 2022-2025.
 """Saved view positions on sheets, for the Sheet Tools panel (works in Revit 2022+).
@@ -20,6 +22,7 @@ its views) offers to move the others, and Sync Positions moves every assigned vi
 
 load / save          the stored data: {"positions": {name: {"anchor", "x", "y"}}, "assigned": {viewport UniqueId: name}}
 anchor_point         the anchor of a viewport, in sheet coordinates measured from the sheet's reference point
+apply_edits          the Sheet Positions - Config table's changes applied to the data (renames, offsets, deletions)
 move_to              moves a viewport so its anchor sits on a saved position; None if it moved, else the reason
 viewports_from_selection   viewports from the selection: viewports, sheets (all their views) or views on sheets
 """
@@ -139,6 +142,31 @@ def assigned_count(doc, data):
     for _vp, name in assigned_viewports(doc, data):
         counts[name] = counts.get(name, 0) + 1
     return counts
+
+
+def apply_edits(data, rows, unassign=()):
+    """data after the table's edits. rows: [(original name, new name, x, y)] for the positions kept - a position
+    missing from rows is deleted, with its assignments; unassign: viewport UniqueIds to drop.
+    Returns (new data, [names whose x / y changed]). Raises ValueError for a blank or repeated name."""
+    out = empty()
+    renamed, moved, seen = {}, [], set()
+    for original, name, x, y in rows:
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("A position needs a name.")
+        if name.lower() in seen:
+            raise ValueError("There are two positions named '%s'." % name)
+        seen.add(name.lower())
+        old = data["positions"][original]
+        out["positions"][name] = {"anchor": old["anchor"], "x": float(x), "y": float(y)}
+        renamed[original] = name
+        if abs(float(x) - old["x"]) > TOLERANCE or abs(float(y) - old["y"]) > TOLERANCE:
+            moved.append(name)
+    drop = set(unassign)
+    for uid, original in data["assigned"].items():
+        if uid not in drop and original in renamed:
+            out["assigned"][uid] = renamed[original]
+    return out, moved
 
 
 # ---------- Geometry ----------

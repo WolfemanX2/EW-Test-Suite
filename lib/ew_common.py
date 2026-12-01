@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v9
+# ew_common module - version v10
 # Change log (last change first):
+#   v10 - Sheet Positions - Config v2: format_length - a length in the project's units, for tables that show a length
+#         and read it back with parse_length.
 #   v9 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: picking marks the element together with its tags - root_element,
 #        pick_key (the same key for an element, its nested families and its tags, so picking a device and then its
 #        tag is one pick) and with_tags (an element, its nested families and every tag hosted to any of them).
@@ -12,13 +14,12 @@
 #        riser_tool so VESDA Pipe Swap can read a detector's Panel #; riser_tool now uses this copy.
 #   v6 - SLC Riser v45: copy_matching_params matches names with case ignored and takes the type's value when the
 #        element's own is blank - the same rules as the riser's Panel # text, so a callout's Panel # always matches it.
-#   v5 - SLC Riser v44 / NAC Riser v9 / Riser - Config v10: alert - pyRevit's message box without the warning icon
-#        and its sound, for the tools' messages and yes / no questions.
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
 element_id           an ElementId from a number in any Revit version (Int64 on 2024+, the int constructor before)
 parse_length         a length typed in the project's units (e.g. 15'-0"), or plain feet, in feet; None if unreadable
+format_length        a length in feet as text in the project's units (what parse_length reads back)
 DEVICE_CATEGORIES    the categories that count as devices (Fire Alarm Devices)
 is_device            True for an element in one of those categories
 type_name / type_key the name of a type, and its 'Family : Type' key
@@ -100,6 +101,15 @@ def parse_length(doc, text):
         return float(text)
     except Exception:
         return None
+
+
+def format_length(doc, feet):
+    """A length in feet as text in the project's units (e.g. 1' - 4 1/2"); plain feet if Revit can't format it."""
+    try:
+        from Autodesk.Revit.DB import UnitFormatUtils, SpecTypeId
+        return UnitFormatUtils.Format(doc.GetUnits(), SpecTypeId.Length, feet, False)
+    except Exception:
+        return "%g" % round(feet, 6)
 
 
 # ---------- Devices ----------
