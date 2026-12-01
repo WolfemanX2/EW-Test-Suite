@@ -40,10 +40,21 @@ class PlanGrid(unittest.TestCase):
         self.assertIsNone(gb.plan_grid((0, 0), (0, 0), RECT))
 
 
-class Inset(unittest.TestCase):
-    def test_inset(self):
-        self.assertEqual(gb.inset(RECT, 1.0), (1.0, 1.0, 9.0, 5.0))
-        self.assertIsNone(gb.inset(RECT, 3.0))
+class Grow(unittest.TestCase):
+    def test_grow_and_shrink(self):
+        self.assertEqual(gb.grow(RECT, 1.0), (-1.0, -1.0, 11.0, 7.0))
+        self.assertEqual(gb.grow(RECT, -1.0), (1.0, 1.0, 9.0, 5.0))
+        self.assertIsNone(gb.grow(RECT, -3.0))
+
+    def test_grid_near_the_edge_reaches_past_it(self):
+        # v1 bug: a grid 0.5 ft inside the crop was called "outside" once the crop shrank by the offset
+        p0, s0, p1, s1 = gb.plan_grid((9.5, 1), (9.5, 2), gb.grow(RECT, 4.0))
+        self.assertEqual((s0, s1), (gb.BOTTOM, gb.TOP))
+        self.assertTrue(close(p0, (9.5, -4)) and close(p1, (9.5, 10)))
+
+    def test_bounds(self):
+        self.assertEqual(gb.bounds([(1, 5), (-2, 3), (4, -1)]), (-2, -1, 4, 5))
+        self.assertIsNone(gb.bounds([]))
 
 
 class Offset(unittest.TestCase):

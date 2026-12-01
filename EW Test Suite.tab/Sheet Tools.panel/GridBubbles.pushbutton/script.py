@@ -1,15 +1,22 @@
 # -*- coding: utf-8 -*-
-# Grid Bubbles script - version v1
+# Grid Bubbles script - version v2
+# v2 - grid ends extend OUTSIDE the crop by the distance, or to the annotation crop (less a gap for the bubble);
+#      every grid seen in the view is done (v1 wrongly skipped grids near the crop edge); one click picks the view
+#      and moves straight on (no Finish)
 # v1 - new: grid bubbles on chosen sides of views placed on sheets, grid ends an optional sheet distance inside the crop
-__title__ = "Grid\nBubbles v1"
+__title__ = "Grid\nBubbles v2"
 __doc__ = ("Sets which sides of a view show grid bubbles, and optionally pulls every grid end to a set distance "
            "inside the view's crop region.\n\n"
            "Select one or more viewports on a sheet (or views / sheets in the Project Browser), or pick them when "
-           "asked; with nothing selected in a plan, section or elevation, that view is used. Tick the sides (Top, "
-           "Bottom, Left, Right) that should show bubbles - the others are hidden. Then type the offset as a "
-           "distance on the sheet (1/2\", 3/8, 6mm; a plain number is inches), or leave it blank to only change "
-           "the bubbles. Grid ends become view-specific (2D) in these views only. Curved grids are left alone. "
-           "The view's crop region must be on.")
+           "asked (one click; preselect to do several); with nothing selected in a plan, section or elevation, that "
+           "view is used. Tick the sides (Top, Bottom, Left, Right) that should show bubbles - the others are hidden. "
+           "Then choose where the grid ends go:\n"
+           "- Outside the crop region: a distance on the sheet past the view edge (1/2\", 3/8, 6mm; a plain number "
+           "is inches)\n"
+           "- To the annotation crop: at its edge, less a distance on the sheet so the bubble isn't cut off\n"
+           "- Keep the grid ends: only the bubbles change\n\n"
+           "Every straight grid seen in the view is adjusted; ends become view-specific (2D) in these views only. "
+           "Curved grids are left alone. Moving ends needs the view's crop region on.")
 
 from pyrevit import revit, forms, script
 from Autodesk.Revit.DB import Transaction, Viewport, ViewSheet
@@ -21,6 +28,10 @@ import sheet_positions as sp        # viewports from the selection (lib/sheet_po
 import grid_bubbles as gb           # the grid work (lib/grid_bubbles.py)
 
 TITLE = "Grid Bubbles"
+OUTSIDE = "Outside the crop region by a distance"
+ANNOTATION = "To the annotation crop"
+KEEP = "Keep the grid ends (bubbles only)"
+MODES = {OUTSIDE: gb.OUTSIDE_CROP, ANNOTATION: gb.ANNOTATION_CROP, KEEP: gb.BUBBLES_ONLY}
 
 doc = revit.doc
 uidoc = revit.uidoc
@@ -38,9 +49,9 @@ def pick_views():
     active = doc.ActiveView
     if not vps and isinstance(active, ViewSheet):
         try:
-            refs = uidoc.Selection.PickObjects(ObjectType.Element, ec.PickFilter(lambda e: isinstance(e, Viewport)),
-                                               "Pick the viewports whose grids to adjust, then Finish")
-            vps = [doc.GetElement(r) for r in refs]
+            ref = uidoc.Selection.PickObject(ObjectType.Element, ec.PickFilter(lambda e: isinstance(e, Viewport)),
+                                             "Pick the viewport whose grids to adjust")
+            vps = [doc.GetElement(ref)]
         except OperationCanceledException:
             return []
     if vps:
@@ -63,27 +74,36 @@ def main():
         return
     sides = set(s.name for s in picked)
 
-    text = forms.ask_for_string(default=cfg.get_option("offset", '1/2"'), title=TITLE,
-                                prompt="Grid ends: distance inside the view edge, on the sheet (e.g. 1/2\").\n"
-                                       "Leave blank to change only the bubbles.")
-    if text is None:
+    modes = [OUTSIDE, ANNOTATION, KEEP]
+    last_mode = cfg.get_option("mode", OUTSIDE)
+    modes.sort(key=lambda m: m != last_mode)
+    choice = forms.CommandSwitchWindow.show(modes, message="Grid ends:")
+    if not choice:
         return
-    text = text.strip()
-    offset = None
-    if text:
-        offset = gb.parse_offset(doc, text)
-        if offset is None or offset < 0:
+    mode = MODES[choice]
+    distance, text = None, ""
+    if mode != gb.BUBBLES_ONLY:
+        key = "offset" if mode == gb.OUTSIDE_CROP else "gap"
+        prompt = ("Distance past the view edge, on the sheet (e.g. 1/2\"):" if mode == gb.OUTSIDE_CROP else
+                  "Gap in from the annotation crop, on the sheet, so the bubble fits (e.g. 1/2\"; 0 = at its edge):")
+        text = forms.ask_for_string(default=cfg.get_option(key, '1/2"'), title=TITLE, prompt=prompt)
+        if text is None:
+            return
+        text = text.strip()
+        distance = gb.parse_offset(doc, text)
+        if distance is None or distance < 0:
             ec.alert("Couldn't read '%s' as a distance." % text, title=TITLE)
             return
+        setattr(cfg, key, text)
     cfg.sides = ",".join(s for s in gb.SIDES if s in sides)
-    cfg.offset = text
+    cfg.mode = choice
     script.save_config()
 
     reports = []
 
     def work():
         for view, name in views:
-            reports.append((name, gb.adjust(doc, view, sides, offset)))
+            reports.append((name, gb.adjust(doc, view, sides, mode, distance)))
 
     error = ec.commit(Transaction(doc, TITLE), work)
     if error:

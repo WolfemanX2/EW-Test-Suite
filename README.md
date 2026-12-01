@@ -101,8 +101,9 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.png" width="32" height="32" alt=""></picture> Grid Bubbles
 - Select viewports on a sheet (or views / sheets in the Project Browser, or pick them); with nothing selected in a plan, section or elevation, that view is used.
-- Tick the sides (Top / Bottom / Left / Right) that show grid bubbles; the other ends are hidden. Each grid end's side is where it leaves the crop region, so angled grids and rotated crops work too.
-- Optionally type a distance on the sheet (1/2", 3/8, 6mm; a plain number is inches): every straight grid's ends are moved that far inside the crop region, scaled by the view scale. Blank changes only the bubbles. Ends become view-specific (2D) in those views only; curved grids are skipped. The crop region must be on.
+- Tick the sides (Top / Bottom / Left / Right) that show grid bubbles; the other ends are hidden. Each grid end's side is where it leaves the view, so angled grids and rotated crops work too.
+- Then choose where the grid ends go: **outside the crop region** by a distance on the sheet (1/2", 3/8, 6mm; a plain number is inches), **to the annotation crop** less a gap on the sheet so the bubble isn't cut off (0 = at its edge), or **keep the grid ends** (bubbles only). Every straight grid seen in the view is adjusted; ends become view-specific (2D) in those views only, curved grids are skipped. Moving ends needs the crop region on.
+- Picking a viewport is one click and moves straight on; preselect viewports to do several at once.
 - The last sides and distance are remembered per user.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Coverage Checker - Configurable
@@ -290,8 +291,8 @@ share are in `lib/addressing_ui.py`.
 | Sync Positions | v1 |
 | Sheet Positions - Config | v1 |
 | lib/sheet_positions.py | v1 |
-| Grid Bubbles | v1 |
-| lib/grid_bubbles.py | v1 |
+| Grid Bubbles | v2 |
+| lib/grid_bubbles.py | v2 |
 
 ## Tests
 
