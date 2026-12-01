@@ -3,4 +3,5 @@ layout:
   - AutoCircuitConfig
   - LinkClashConfig
   - RiserConfig
+  - SheetPositionsConfig
   - VesdaPipeSwapConfig

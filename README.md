@@ -91,6 +91,14 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - ADDRESS follows the new type's number (the last number in the type name): swapped pipes are set to `<Panel #>: PORT 1` from the Panel # of the detector (Fire Alarm Device) the run connects to, or `ASD-##: PORT 1` if it has none, and sampling points on a swapped pipe `P4:S0:H3` → `P1:S0:H3` (S# and H# are not changed).
 - **VESDA Pipe Swap - Config:** tick which Pipe Fitting / Pipe Accessory families are sampling points (saved per user by family name)
 
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
+- Saved view positions on sheets, like Revit 2026's Saved Positions, for Revit 2022-2025 (Sheet Tools panel).
+- **Save Position:** select one viewport (or the view in the Project Browser), give the position a name and an anchor: **Model Origin** (where the model's internal origin lands on the sheet, so plans of different levels line up even when their crops differ) or the viewport box's Center / Top Left / Top Right / Bottom Left / Bottom Right. Choosing an existing name updates it and offers to move every other view that uses it - nudge one view into place, save it again, and the rest follow.
+- **Apply Position:** select viewports, views or sheets (a sheet stands for its views; with several views per sheet you tick which, the largest ticked to start with) and pick a position. They move onto it and are assigned to it.
+- **Sync Positions:** moves every assigned view back onto its position (ticked positions only). Replaces Revit 2026's live move-together.
+- Positions are measured from the sheet's title block when it has exactly one, otherwise from the sheet origin, and are kept in the project (Extensible Storage), so they travel with the model. Pinned viewports are unpinned, moved and pinned again.
+- **Sheet Positions - Config:** list positions with their views, rename, delete, or unassign the selected views
+
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Coverage Checker - Configurable
 - Shows strobe coverage on a floor plan, for the whole view or one room, based on each device's candela. Points that a strobe can't see because something in the model or a loaded link is in the way are shown as blocked.
 - Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
@@ -271,6 +279,11 @@ share are in `lib/addressing_ui.py`.
 | VESDA Pipe Swap | v4 |
 | VESDA Pipe Swap - Config | v1 |
 | lib/vesda_pipe_swap.py | v4 |
+| Save Position | v1 |
+| Apply Position | v1 |
+| Sync Positions | v1 |
+| Sheet Positions - Config | v1 |
+| lib/sheet_positions.py | v1 |
 
 ## Tests
 
