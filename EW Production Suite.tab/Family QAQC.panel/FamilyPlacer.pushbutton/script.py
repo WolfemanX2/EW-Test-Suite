@@ -1,23 +1,28 @@
 # -*- coding: utf-8 -*-
-# Family Placer script - version v5
+# Family Placer script - version v6
+# v6 - works in legend and drafting views as well as plans; categories (and families) that can't be placed in the
+#      active view are left out of the lists. Model families go into legends as legend components (copied from
+#      one already in the project). Families can be sorted by name or by instances placed in the project
+#      (legends included); the grid rows follow the same order
 # v5 - spacing choice: "Set Distance" (fixed spacing, as before) or "Avoid Overlap" (each column as wide as its
 #      widest element and each row as tall as its tallest, plus a gap the user sets, measured from the placed
 #      elements' sizes in the view)
 # v4 - loaded families by category now come from lib/family_qaqc.py (shared with Family Audit)
 # v3 - model families placed 5.5 ft above the level; type name labels removed (family names only)
 # v2 - text labels: family name to the left of each row, type name above each instance
-__title__ = "Family\nPlacer v5"
+__title__ = "Family\nPlacer v6"
 __doc__ = ("Places one of every loaded type of a chosen category in a grid, like a table: each row is a family "
            "and each column is one of that family's types. Pick the category, the families to include, the "
-           "spacing - a set distance (6 ft by default) or Avoid Overlap, which sizes each column and row to the "
-           "placed elements plus a gap (1 ft by default) - and the top-left corner of the grid in a plan view. Model families are placed 5.5 ft above the level. Each row is labeled with its family name, using the project's default text type. Families that need a "
+           "sort order (name or instances placed), the spacing - a set distance (6 ft by default) or Avoid Overlap, which sizes each column and row to the "
+           "placed elements plus a gap (1 ft by default) - and the top-left corner of the grid in the active plan, legend or drafting view. Only categories that can be placed in that view are listed: plans take model and annotation families, drafting views take detail items and annotation families, and legends take those plus model families as legend components (needs one legend component already in the project). Model families are placed 5.5 ft above the level. Each row is labeled with its family name, using the project's default text type. Families that need a "
            "host (wall, ceiling, etc.) or a curve are skipped and listed at the end.")
 
 import re
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
     XYZ, FilteredElementCollector, FamilySymbol, FamilyPlacementType, ViewPlan,
-    Transaction, SubTransaction, ElementTransformUtils, LocationPoint, ElementId, BuiltInParameter, ElementTypeGroup, TextNote, TextNoteType, TextNoteOptions,
+    Transaction, SubTransaction, ElementTransformUtils, LocationPoint, ViewType, BuiltInCategory, Transform,
+    CopyPasteOptions, ElementId, BuiltInParameter, ElementTypeGroup, TextNote, TextNoteType, TextNoteOptions,
     HorizontalTextAlignment, VerticalTextAlignment
 )
 from Autodesk.Revit.DB.Structure import StructuralType
@@ -25,13 +30,16 @@ from Autodesk.Revit.UI.Selection import ObjectSnapTypes
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from System.Collections.Generic import List
 from ew_common import type_name, commit     # shared helpers (lib/ew_common.py)
-from family_qaqc import natural, loaded_by_category     # lib/family_qaqc.py
+from ew_common import eid_int
+from family_qaqc import natural, loaded_by_category, instance_counts     # lib/family_qaqc.py
 
 TITLE = "Family Placer"
 DEFAULT_SPACING = "6'"
 DEFAULT_GAP = "1'"
 SET_DISTANCE = "Set Distance"
 AVOID_OVERLAP = "Avoid Overlap"
+SORT_NAME = "Name"
+SORT_PLACED = "Instances placed (most first)"
 MANY = 300          # ask before placing more instances than this
 OFFSET = 5.5        # feet above the level for model families (annotations and detail items stay on the view)
 OFFSET_PARAMS = (BuiltInParameter.INSTANCE_ELEVATION_PARAM,          # Elevation from Level
@@ -45,14 +53,60 @@ PLAIN = (FamilyPlacementType.OneLevelBased, FamilyPlacementType.TwoLevelsBased)
 
 # ---------- Picking families ----------
 class FamilyItem(forms.TemplateListItem):
-    """A family in the pick list, shown with its type count."""
-    def __init__(self, name, count):
+    """A family in the pick list, shown with its type count and instances placed in the project."""
+    def __init__(self, name, count, placed):
         super(FamilyItem, self).__init__(name, checked=True)
         self.count = count
+        self.placed = placed
 
     @property
     def name(self):
-        return "%s  (%d type%s)" % (self.item, self.count, "" if self.count == 1 else "s")
+        return "%s  (%d type%s, %d placed)" % (self.item, self.count, "" if self.count == 1 else "s", self.placed)
+
+
+# ---------- What the active view can take ----------
+def view_kind(view):
+    """'plan', 'legend' or 'drafting'; None for any other view."""
+    if view.ViewType == ViewType.Legend:
+        return "legend"
+    if view.ViewType == ViewType.DraftingView:
+        return "drafting"
+    if isinstance(view, ViewPlan) and view.GenLevel is not None:
+        return "plan"
+    return None
+
+
+def legend_seed():
+    """A legend component anywhere in the project, to copy for model families in a legend. None if there is none
+    (Revit's API can't create one from scratch)."""
+    return FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_LegendComponents) \
+        .WhereElementIsNotElementType().FirstElement()
+
+
+def can_place(fam, kind, seed):
+    """True if the family can be placed in this kind of view."""
+    try:
+        pt = fam.FamilyPlacementType
+    except Exception:
+        return False
+    if pt == FamilyPlacementType.ViewBased:                 # detail items, generic annotations, symbols
+        return True
+    if kind == "plan":
+        return pt in PLAIN or pt == FamilyPlacementType.WorkPlaneBased
+    if kind == "legend":                                    # model families as legend components
+        return seed is not None and (pt in PLAIN or pt in (FamilyPlacementType.WorkPlaneBased,
+                                                             FamilyPlacementType.OneLevelBasedHosted))
+    return False
+
+
+def placeable(kind, seed):
+    """{category: {family: [FamilySymbol]}} of what can be placed in this kind of view."""
+    out = {}
+    for cat, fams in loaded_by_category(doc).items():
+        keep = dict((n, syms) for n, syms in fams.items() if syms and can_place(syms[0].Family, kind, seed))
+        if keep:
+            out[cat] = keep
+    return out
 
 
 # ---------- Spacing ----------
@@ -115,8 +169,8 @@ def label(view, pt, text, type_id, h_align, v_align, width=None):
 
 
 # ---------- Avoid Overlap ----------
-def extents(inst, view, right, down):
-    """(left, right, top, bottom) of an instance around its insertion point, measured along the view's right and
+def extents(inst, base, view, right, down):
+    """(left, right, top, bottom) of an element around its base point, measured along the view's right and
     down directions (feet; left and top are negative or zero). All zeros if Revit gives no box."""
     box = None
     for v in (view, None):
@@ -126,9 +180,8 @@ def extents(inst, view, right, down):
             box = None
         if box is not None:
             break
-    if box is None or not isinstance(inst.Location, LocationPoint):
+    if box is None:
         return 0.0, 0.0, 0.0, 0.0
-    base = inst.Location.Point
     lo, hi, tf = box.Min, box.Max, box.Transform
     xs, ys = [], []
     for x in (lo.X, hi.X):
@@ -141,10 +194,10 @@ def extents(inst, view, right, down):
 
 
 def fit_grid(cells, rows, cols, origin, view, right, down, gap):
-    """Moves the placed instances ({(row, col): instance}) so no two overlap: each column is as wide as its widest
+    """Moves the placed elements ({(row, col): (element, base point)}) so no two overlap: each column is as wide as its widest
     element and each row as tall as its tallest, with gap between them; elements sit at the top-left of their cell.
     Returns the distance from the grid's top to each row's middle, for the row labels."""
-    size = dict((key, extents(inst, view, right, down)) for key, inst in cells.items())
+    size = dict((key, extents(inst, base, view, right, down)) for key, (inst, base) in cells.items())
     widths = [max([size[k][1] - size[k][0] for k in size if k[1] == c] or [0.0]) for c in range(cols)]
     heights = [max([size[k][3] - size[k][2] for k in size if k[0] == r] or [0.0]) for r in range(rows)]
     col_start, x = [], 0.0
@@ -155,11 +208,8 @@ def fit_grid(cells, rows, cols, origin, view, right, down, gap):
     for h in heights:
         row_start.append(y)
         y += h + gap
-    for (r, c), inst in cells.items():
+    for (r, c), (inst, now) in cells.items():
         left, _, top, _ = size[(r, c)]
-        now = inst.Location.Point if isinstance(inst.Location, LocationPoint) else None
-        if now is None:
-            continue
         # where the insertion point goes, in the grid's (right, down) terms, against where it is now
         want_x, want_y = col_start[c] - left, row_start[r] - top
         have_x = (now - origin).DotProduct(right)
@@ -181,9 +231,34 @@ def set_offset(inst, offset):
     return False
 
 
-def place(symbol, pt, level, level_ref, view):
-    """Places one instance of symbol at pt. Returns the new instance; raises with the reason if it can't."""
+def place_legend_component(symbol, pt, view, seed):
+    """A legend component showing symbol, centred on pt: a copy of seed (any legend component) switched to the
+    symbol. Raises with the reason if Revit won't show that type as a legend component."""
+    ids = List[ElementId]()
+    ids.Add(seed.Id)
+    new = ElementTransformUtils.CopyElements(doc.GetElement(seed.OwnerViewId), ids, view, Transform.Identity,
+                                             CopyPasteOptions())
+    comp = doc.GetElement(list(new)[0])
+    p = comp.get_Parameter(BuiltInParameter.LEGEND_COMPONENT)
+    if p is None or not p.Set(symbol.Id):
+        raise Exception("can't be shown as a legend component")
+    doc.Regenerate()
+    box = comp.get_BoundingBox(view)
+    if box is not None:
+        mid = (box.Min + box.Max).Multiply(0.5)
+        ElementTransformUtils.MoveElement(doc, comp.Id, XYZ(pt.X - mid.X, pt.Y - mid.Y, 0))
+    return comp
+
+
+def place(symbol, pt, level, level_ref, view, kind_of_view, seed):
+    """Places one instance of symbol at pt. Returns the new element; raises with the reason if it can't."""
     kind = symbol.Family.FamilyPlacementType
+    if kind == FamilyPlacementType.ViewBased:               # detail items and generic annotations
+        return doc.Create.NewFamilyInstance(pt, symbol, view)
+    if kind_of_view == "legend":
+        return place_legend_component(symbol, pt, view, seed)
+    if kind_of_view != "plan":
+        raise Exception("can't be placed in this view")
     if kind in PLAIN:
         return doc.Create.NewFamilyInstance(pt, symbol, level, StructuralType.NonStructural)
     if kind == FamilyPlacementType.WorkPlaneBased:          # work plane and face based: on the level's plane
@@ -191,8 +266,6 @@ def place(symbol, pt, level, level_ref, view):
             return doc.Create.NewFamilyInstance(level_ref, pt, XYZ.BasisX, symbol)
         except Exception:
             return doc.Create.NewFamilyInstance(pt, symbol, level, StructuralType.NonStructural)
-    if kind == FamilyPlacementType.ViewBased:               # detail items and generic annotations
-        return doc.Create.NewFamilyInstance(pt, symbol, view)
     if kind == FamilyPlacementType.OneLevelBasedHosted:
         raise Exception("needs a host (wall, ceiling, floor...)")
     raise Exception("placement type %s isn't supported" % kind)
@@ -200,14 +273,20 @@ def place(symbol, pt, level, level_ref, view):
 
 def main():
     view = doc.ActiveView
-    if not isinstance(view, ViewPlan) or view.GenLevel is None:
-        forms.alert("Open a floor plan (or other plan view tied to a level) first.", title=TITLE)
+    kind = view_kind(view)
+    if kind is None:
+        forms.alert("Open a plan (tied to a level), legend or drafting view first.", title=TITLE)
         return
-    level = view.GenLevel
+    level = view.GenLevel if kind == "plan" else None
+    seed = legend_seed() if kind == "legend" else None
 
-    cats = loaded_by_category(doc)
+    cats = placeable(kind, seed)
     if not cats:
-        forms.alert("No placeable families are loaded in this model.", title=TITLE)
+        msg = "No loaded families can be placed in this %s view." % kind
+        if kind == "legend":
+            msg += ("\nTo place model families in a legend, add one legend component to any legend first "
+                    "(Annotate > Component > Legend Component).")
+        forms.alert(msg, title=TITLE)
         return
     cat = forms.SelectFromList.show(sorted(cats, key=natural), title=TITLE + " - Category",
                                     button_name="Next", multiselect=False)
@@ -215,9 +294,19 @@ def main():
         return
 
     fams = cats[cat]
+    counts = instance_counts(doc, list(fams.values())[0][0].Category.Id)
+
+    def placed_count(name):
+        return sum(counts.get(eid_int(s.Id), [0, 0])[0] for s in fams[name])
+
     names = sorted(fams, key=natural)
     if len(names) > 1:
-        picked = forms.SelectFromList.show([FamilyItem(n, len(fams[n])) for n in names],
+        order = forms.CommandSwitchWindow.show([SORT_NAME, SORT_PLACED], message="Sort families by:")
+        if not order:
+            return
+        if order == SORT_PLACED:
+            names.sort(key=lambda n: -placed_count(n))      # stable: ties stay in name order
+        picked = forms.SelectFromList.show([FamilyItem(n, len(fams[n]), placed_count(n)) for n in names],
                                            title=TITLE + " - Families in " + cat,
                                            button_name="Next", multiselect=True)
         if not picked:
@@ -251,12 +340,12 @@ def main():
         forms.alert("Could not pick a point in '%s':\n%s" % (view.Name, ex), title=TITLE)
         return
 
-    z = level.ProjectElevation
+    z = level.ProjectElevation if level is not None else corner.Z
     origin = XYZ(corner.X, corner.Y, z)
     right = XYZ(view.RightDirection.X, view.RightDirection.Y, 0).Normalize()       # columns: types
     down = XYZ(-view.UpDirection.X, -view.UpDirection.Y, 0).Normalize()            # rows: families
     try:
-        level_ref = level.GetPlaneReference()
+        level_ref = level.GetPlaneReference() if level is not None else None
     except Exception:
         level_ref = None
 
@@ -278,13 +367,13 @@ def main():
                     if not sym.IsActive:
                         sym.Activate()
                         doc.Regenerate()
-                    inst = place(sym, pt, level, level_ref, view)
-                    if sym.Family.FamilyPlacementType != FamilyPlacementType.ViewBased \
+                    inst = place(sym, pt, level, level_ref, view, kind, seed)
+                    if kind == "plan" and sym.Family.FamilyPlacementType != FamilyPlacementType.ViewBased \
                             and not set_offset(inst, OFFSET):
                         no_offset.append("%s : %s" % (fam_name, type_name(sym)))
                     st.Commit()
                     placed.Add(inst.Id)
-                    cells[(row, col)] = inst
+                    cells[(row, col)] = (inst, pt)
                 except Exception as ex:
                     st.RollBack()
                     skipped.append("%s : %s - %s" % (fam_name, type_name(sym), ex))
