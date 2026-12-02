@@ -1,19 +1,23 @@
 # -*- coding: utf-8 -*-
-# Family Placer script - version v4
+# Family Placer script - version v5
+# v5 - spacing choice: "Set Distance" (fixed spacing, as before) or "Avoid Overlap" (each column as wide as its
+#      widest element and each row as tall as its tallest, plus a gap the user sets, measured from the placed
+#      elements' sizes in the view)
 # v4 - loaded families by category now come from lib/family_qaqc.py (shared with Family Audit)
 # v3 - model families placed 5.5 ft above the level; type name labels removed (family names only)
 # v2 - text labels: family name to the left of each row, type name above each instance
-__title__ = "Family\nPlacer v4"
+__title__ = "Family\nPlacer v5"
 __doc__ = ("Places one of every loaded type of a chosen category in a grid, like a table: each row is a family "
            "and each column is one of that family's types. Pick the category, the families to include, the "
-           "spacing (6 ft by default) and the top-left corner of the grid in a plan view. Model families are placed 5.5 ft above the level. Each row is labeled with its family name, using the project's default text type. Families that need a "
+           "spacing - a set distance (6 ft by default) or Avoid Overlap, which sizes each column and row to the "
+           "placed elements plus a gap (1 ft by default) - and the top-left corner of the grid in a plan view. Model families are placed 5.5 ft above the level. Each row is labeled with its family name, using the project's default text type. Families that need a "
            "host (wall, ceiling, etc.) or a curve are skipped and listed at the end.")
 
 import re
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
     XYZ, FilteredElementCollector, FamilySymbol, FamilyPlacementType, ViewPlan,
-    Transaction, SubTransaction, ElementId, BuiltInParameter, ElementTypeGroup, TextNote, TextNoteType, TextNoteOptions,
+    Transaction, SubTransaction, ElementTransformUtils, LocationPoint, ElementId, BuiltInParameter, ElementTypeGroup, TextNote, TextNoteType, TextNoteOptions,
     HorizontalTextAlignment, VerticalTextAlignment
 )
 from Autodesk.Revit.DB.Structure import StructuralType
@@ -25,6 +29,9 @@ from family_qaqc import natural, loaded_by_category     # lib/family_qaqc.py
 
 TITLE = "Family Placer"
 DEFAULT_SPACING = "6'"
+DEFAULT_GAP = "1'"
+SET_DISTANCE = "Set Distance"
+AVOID_OVERLAP = "Avoid Overlap"
 MANY = 300          # ask before placing more instances than this
 OFFSET = 5.5        # feet above the level for model families (annotations and detail items stay on the view)
 OFFSET_PARAMS = (BuiltInParameter.INSTANCE_ELEVATION_PARAM,          # Elevation from Level
@@ -68,12 +75,11 @@ def parse_feet(text):
         return None
 
 
-def ask_spacing():
-    """Spacing in feet, or None if cancelled."""
-    text = DEFAULT_SPACING
+def ask_spacing(default=DEFAULT_SPACING, prompt="Spacing between rows and columns (default 6'):"):
+    """A distance in feet, or None if cancelled."""
+    text = default
     while True:
-        text = forms.ask_for_string(default=text, prompt="Spacing between rows and columns (default 6'):",
-                                    title=TITLE)
+        text = forms.ask_for_string(default=text, prompt=prompt, title=TITLE)
         if text is None:
             return None
         ft = parse_feet(text)
@@ -106,6 +112,64 @@ def label(view, pt, text, type_id, h_align, v_align, width=None):
         except Exception:
             pass        # narrower than Revit allows: fall back to a note that doesn't wrap
     return TextNote.Create(doc, view.Id, pt, text, opts)
+
+
+# ---------- Avoid Overlap ----------
+def extents(inst, view, right, down):
+    """(left, right, top, bottom) of an instance around its insertion point, measured along the view's right and
+    down directions (feet; left and top are negative or zero). All zeros if Revit gives no box."""
+    box = None
+    for v in (view, None):
+        try:
+            box = inst.get_BoundingBox(v)
+        except Exception:
+            box = None
+        if box is not None:
+            break
+    if box is None or not isinstance(inst.Location, LocationPoint):
+        return 0.0, 0.0, 0.0, 0.0
+    base = inst.Location.Point
+    lo, hi, tf = box.Min, box.Max, box.Transform
+    xs, ys = [], []
+    for x in (lo.X, hi.X):
+        for y in (lo.Y, hi.Y):
+            for z in (lo.Z, hi.Z):
+                c = tf.OfPoint(XYZ(x, y, z)) - base
+                xs.append(c.DotProduct(right))
+                ys.append(c.DotProduct(down))
+    return min(xs), max(xs), min(ys), max(ys)
+
+
+def fit_grid(cells, view, right, down, gap):
+    """Moves the placed instances ({(row, col): instance}) so no two overlap: each column is as wide as its widest
+    element and each row as tall as its tallest, with gap between them; elements sit at the top-left of their cell.
+    Returns the distance from the grid's top to each row's middle, for the row labels."""
+    size = dict((key, extents(inst, view, right, down)) for key, inst in cells.items())
+    rows = max(r for r, c in cells) + 1
+    cols = max(c for r, c in cells) + 1
+    widths = [max([size[k][1] - size[k][0] for k in size if k[1] == c] or [0.0]) for c in range(cols)]
+    heights = [max([size[k][3] - size[k][2] for k in size if k[0] == r] or [0.0]) for r in range(rows)]
+    col_start, x = [], 0.0
+    for w in widths:
+        col_start.append(x)
+        x += w + gap
+    row_start, y = [], 0.0
+    for h in heights:
+        row_start.append(y)
+        y += h + gap
+    for (r, c), inst in cells.items():
+        left, _, top, _ = size[(r, c)]
+        now = inst.Location.Point if isinstance(inst.Location, LocationPoint) else None
+        if now is None:
+            continue
+        # where the insertion point goes, in the grid's (right, down) terms, against where it is now
+        want_x, want_y = col_start[c] - left, row_start[r] - top
+        have_x = (now - fit_grid.origin).DotProduct(right)
+        have_y = (now - fit_grid.origin).DotProduct(down)
+        move = right.Multiply(want_x - have_x) + down.Multiply(want_y - have_y)
+        if move.GetLength() > 1e-6:
+            ElementTransformUtils.MoveElement(doc, inst.Id, move)
+    return [row_start[r] + heights[r] / 2.0 for r in range(rows)]
 
 
 # ---------- Placing ----------
@@ -162,8 +226,16 @@ def main():
             return
         names = [n for n in names if n in picked]
 
-    spacing = ask_spacing()
-    if spacing is None:
+    mode = forms.CommandSwitchWindow.show([SET_DISTANCE, AVOID_OVERLAP], message="Spacing:")
+    if not mode:
+        return
+    if mode == SET_DISTANCE:
+        spacing = ask_spacing()
+        gap = None
+    else:
+        gap = ask_spacing(DEFAULT_GAP, "Gap between elements (default 1'):")
+        spacing = parse_feet(DEFAULT_SPACING)       # first placement only; moved to fit after measuring
+    if spacing is None or (mode == AVOID_OVERLAP and gap is None):
         return
 
     total = sum(len(fams[n]) for n in names)
@@ -196,6 +268,8 @@ def main():
     label_errors = []
     tid = text_type_id()
     no_offset = []
+    cells = {}
+    fit_grid.origin = origin
 
     def work():
         for row, fam_name in enumerate(names):
@@ -213,13 +287,21 @@ def main():
                         no_offset.append("%s : %s" % (fam_name, type_name(sym)))
                     st.Commit()
                     placed.Add(inst.Id)
+                    cells[(row, col)] = inst
                 except Exception as ex:
                     st.RollBack()
                     skipped.append("%s : %s - %s" % (fam_name, type_name(sym), ex))
                     continue
+        row_mid = [row * spacing for row in range(len(names))]
+        label_x = spacing * 0.6
+        if gap is not None and cells:
+            doc.Regenerate()
+            row_mid = fit_grid(cells, view, right, down, gap)
+            label_x = max(gap, 1.0)
+        for row, fam_name in enumerate(names):
             if tid is not None:             # family name to the left of the row
                 try:
-                    row_pt = origin + down.Multiply(row * spacing) - right.Multiply(spacing * 0.6)
+                    row_pt = origin + down.Multiply(row_mid[row]) - right.Multiply(label_x)
                     label(view, row_pt, fam_name, tid, HorizontalTextAlignment.Right, VerticalTextAlignment.Middle)
                     labels[0] += 1
                 except Exception as ex:
@@ -235,9 +317,9 @@ def main():
             uidoc.Selection.SetElementIds(placed)
         except Exception:
             pass
-    msg = "Placed %d instance%s of %d famil%s in %s at %s spacing." % (
+    msg = "Placed %d instance%s of %d famil%s in %s %s." % (
         placed.Count, "" if placed.Count == 1 else "s", len(names), "y" if len(names) == 1 else "ies", cat,
-        feet_text(spacing))
+        "at %s spacing" % feet_text(spacing) if gap is None else "avoiding overlap with a %s gap" % feet_text(gap))
     if no_offset:
         msg += "\n%d placed at the level: no Elevation from Level / Offset parameter (%s%s)." % (
             len(no_offset), ", ".join(no_offset[:5]), ", ..." if len(no_offset) > 5 else "")
