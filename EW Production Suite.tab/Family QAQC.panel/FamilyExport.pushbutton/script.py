@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
-# Family Export script - version v3
+# Family Export script - version v4
+# v4 - headers: Family Name, Has Types ("Yes (count)" when the family has more than one type, else "No") and
+#      Instances in Project (legend and non-legend instances combined); the types export adds Type and the
+#      type parameters after them
 # v3 - choose the list: family names only (one row per family, instance counts added up across its types) or
 #      families and types (one row per type with its type parameter values, as in v2)
 # v2 - one row per type: family, type, instances placed (legend components and instances in legend views
 #      included), how many of those are in legends, then the value of every type parameter
 # v1 - pick a category (like Family Placer / Family Audit) and save its loaded family names to a CSV file,
 #      one family name per row
-__title__ = "Family\nExport v3"
+__title__ = "Family\nExport v4"
 __doc__ = ("Saves the loaded families of a chosen category to a CSV file. Choose family names only (one row per "
            "family) or families and types (one row per type, with the value of every type parameter). Both "
-           "include the number of instances placed (including legend components and anything placed in legend "
-           "views) and how many of those are in legends.")
+           "list the family name, whether it has types (and how many) and its instances in the project, "
+           "legend components and anything placed in legend views included.")
 
 import codecs
 from pyrevit import revit, forms
@@ -53,6 +56,11 @@ def type_values(symbol):
     return out
 
 
+def has_types(symbols):
+    """'Yes (count)' when a family has more than one type, otherwise 'No'."""
+    return u"Yes (%d)" % len(symbols) if len(symbols) > 1 else u"No"
+
+
 def main():
     cats = loaded_by_category(doc, include_tags=True)
     if not cats:
@@ -79,13 +87,13 @@ def main():
 
     total = in_legends = 0
     if mode == NAMES_ONLY:
-        header, rows = [u"Family", u"Instances Placed", u"In Legends"], []
+        header, rows = [u"Family Name", u"Has Types", u"Instances in Project"], []
         for fam in names:
             placed = sum(counts.get(eid_int(s.Id), [0, 0])[0] for s in fams[fam])
             legend = sum(counts.get(eid_int(s.Id), [0, 0])[1] for s in fams[fam])
             total += placed
             in_legends += legend
-            rows.append([fam, placed, legend])
+            rows.append([fam, has_types(fams[fam]), placed])
         types = sum(len(fams[fam]) for fam in names)
     else:
         found, params = [], set()
@@ -98,8 +106,8 @@ def main():
                 in_legends += legend
                 found.append((fam, type_name(symbol), placed, legend, values))
         params = sorted(params, key=natural)
-        header = [u"Family", u"Type", u"Instances Placed", u"In Legends"] + params
-        rows = [[fam, typ, placed, legend] + [values.get(p, u"") for p in params]
+        header = [u"Family Name", u"Has Types", u"Instances in Project", u"Type"] + params
+        rows = [[fam, has_types(fams[fam]), placed, typ] + [values.get(p, u"") for p in params]
                 for fam, typ, placed, legend, values in found]
         types = len(rows)
 
