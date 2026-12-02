@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# family_qaqc module - version v6
+# family_qaqc module - version v7
 # Change log (last change first):
+#   v7 - Family Export v2: instance_counts (placed instances of each type, legend components included, and how many
+#        of them are in legend views).
 #   v6 - Family Audit v7: fuzzy_match (closest parameter name, ignoring case, spaces and punctuation);
 #        remap_to_shared also works when the shared parameter has a different name (formulas are updated).
 #   v5 - Family Audit v6: nested_shared_families (shared families nested in a family, with instance counts).
@@ -10,9 +12,7 @@
 #        nested families) and dimension labels. Returns how it was done.
 #   v3 - Family Audit v3: FamilyLoadOptions (reload a family, keeping the project's parameter values), moved here
 #        from family_shared_params; plain_family_params.
-#   v2 - Family Audit v2: SharedFileSwitch (open any shared parameter file through Revit and put the user's setting
-#        back) and remap_to_shared (swap a family parameter for the matching shared parameter).
-"""Shared code for the Family QAQC tools (Family Placer, Family Audit). Check here before writing a new one.
+"""Shared code for the Family QAQC tools (Family Placer, Family Audit, Family Export). Check here before writing a new one.
 
 natural                  sort key that puts 'Type 2' before 'Type 10'
 loaded_by_category       {category: {family: [FamilySymbol]}} for every loaded, loadable family
@@ -23,6 +23,7 @@ plain_family_params      {name: FamilyParameter} of a family's own parameters th
 fuzzy_match              closest name in a list, with a 0-1 score (case, spaces and punctuation ignored)
 nested_shared_families   [(name, category, instances)] of the shared families nested in an open family
 FamilyLoadOptions        reload a family into the project, keeping the parameter values already there
+instance_counts          {type id: [placed, in legends]} for a category, legend components and tags included
 remap_to_shared          swap a family parameter (shared or not) for a shared parameter, keeping its name, values,
                          formulas, element associations and dimension labels
 """
@@ -31,8 +32,9 @@ import codecs
 import difflib
 from Autodesk.Revit.DB import (FilteredElementCollector, FamilySymbol, CategoryType, BuiltInParameter,
                                IFamilyLoadOptions, FamilySource, SubTransaction, StorageType, Dimension,
-                               LogicalOrFilter, ElementIsElementTypeFilter, Family, FamilyInstance)
-from ew_common import type_name
+                               LogicalOrFilter, ElementIsElementTypeFilter, Family, FamilyInstance,
+                               BuiltInCategory, View, ViewType)
+from ew_common import type_name, eid_int
 
 
 def natural(text):
@@ -366,3 +368,33 @@ def nested_shared_families(fdoc):
         except Exception:
             continue
     return sorted(out, key=lambda x: natural(x[0]))
+
+
+def instance_counts(doc, category_id):
+    """{type id number: [placed, in legends]} for the types of one category. Counts family instances and tags of
+    that category in any view or the model, plus legend components showing one of its types (a legend component is
+    its own element pointing at the type). 'in legends' is how many of 'placed' sit in legend views."""
+    legend_views = set(eid_int(v.Id) for v in FilteredElementCollector(doc).OfClass(View).ToElements()
+                       if not v.IsTemplate and v.ViewType == ViewType.Legend)
+    counts = {}
+
+    def add(type_id, owner_id):
+        row = counts.setdefault(eid_int(type_id), [0, 0])
+        row[0] += 1
+        if eid_int(owner_id) in legend_views:
+            row[1] += 1
+
+    for el in FilteredElementCollector(doc).OfCategoryId(category_id).WhereElementIsNotElementType():
+        try:
+            add(el.GetTypeId(), el.OwnerViewId)
+        except Exception:
+            continue
+    for el in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_LegendComponents) \
+            .WhereElementIsNotElementType():
+        try:
+            p = el.get_Parameter(BuiltInParameter.LEGEND_COMPONENT)
+            if p is not None:
+                add(p.AsElementId(), el.OwnerViewId)
+        except Exception:
+            continue
+    return counts
