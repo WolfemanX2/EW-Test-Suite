@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Family Placer script - version v7
+# Family Placer script - version v8
+# v8 - fix: "No module named Data" on start - System.Data is now referenced before it is imported
 # v7 - families are picked in a table (tick box, Family Name, Instances Placed) instead of a list; click a column
 #      header to sort, and the grid rows follow the table's order. Replaces v6's sort question
 # v6 - works in legend and drafting views as well as plans; categories (and families) that can't be placed in the
@@ -12,7 +13,7 @@
 # v4 - loaded families by category now come from lib/family_qaqc.py (shared with Family Audit)
 # v3 - model families placed 5.5 ft above the level; type name labels removed (family names only)
 # v2 - text labels: family name to the left of each row, type name above each instance
-__title__ = "Family\nPlacer v7"
+__title__ = "Family\nPlacer v8"
 __doc__ = ("Places one of every loaded type of a chosen category in a grid, like a table: each row is a family "
            "and each column is one of that family's types. Pick the category, then the families to include from a table that shows the instances placed in the project (legends included) and sorts by clicking a column header - rows are placed in the table's order. Then the "
            "spacing - a set distance (6 ft by default) or Avoid Overlap, which sizes each column and row to the "
@@ -31,6 +32,8 @@ from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI.Selection import ObjectSnapTypes
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from System.Collections.Generic import List
+import clr
+clr.AddReference("System.Data")          # needed before System.Data can be imported
 from System import Boolean, String, Int32
 from System.Data import DataTable
 from ew_common import type_name, commit     # shared helpers (lib/ew_common.py)
