@@ -140,13 +140,11 @@ def extents(inst, view, right, down):
     return min(xs), max(xs), min(ys), max(ys)
 
 
-def fit_grid(cells, view, right, down, gap):
+def fit_grid(cells, rows, cols, origin, view, right, down, gap):
     """Moves the placed instances ({(row, col): instance}) so no two overlap: each column is as wide as its widest
     element and each row as tall as its tallest, with gap between them; elements sit at the top-left of their cell.
     Returns the distance from the grid's top to each row's middle, for the row labels."""
     size = dict((key, extents(inst, view, right, down)) for key, inst in cells.items())
-    rows = max(r for r, c in cells) + 1
-    cols = max(c for r, c in cells) + 1
     widths = [max([size[k][1] - size[k][0] for k in size if k[1] == c] or [0.0]) for c in range(cols)]
     heights = [max([size[k][3] - size[k][2] for k in size if k[0] == r] or [0.0]) for r in range(rows)]
     col_start, x = [], 0.0
@@ -164,8 +162,8 @@ def fit_grid(cells, view, right, down, gap):
             continue
         # where the insertion point goes, in the grid's (right, down) terms, against where it is now
         want_x, want_y = col_start[c] - left, row_start[r] - top
-        have_x = (now - fit_grid.origin).DotProduct(right)
-        have_y = (now - fit_grid.origin).DotProduct(down)
+        have_x = (now - origin).DotProduct(right)
+        have_y = (now - origin).DotProduct(down)
         move = right.Multiply(want_x - have_x) + down.Multiply(want_y - have_y)
         if move.GetLength() > 1e-6:
             ElementTransformUtils.MoveElement(doc, inst.Id, move)
@@ -269,7 +267,6 @@ def main():
     tid = text_type_id()
     no_offset = []
     cells = {}
-    fit_grid.origin = origin
 
     def work():
         for row, fam_name in enumerate(names):
@@ -296,7 +293,8 @@ def main():
         label_x = spacing * 0.6
         if gap is not None and cells:
             doc.Regenerate()
-            row_mid = fit_grid(cells, view, right, down, gap)
+            row_mid = fit_grid(cells, len(names), max(len(fams[n]) for n in names), origin, view,
+                               right, down, gap)
             label_x = max(gap, 1.0)
         for row, fam_name in enumerate(names):
             if tid is not None:             # family name to the left of the row
