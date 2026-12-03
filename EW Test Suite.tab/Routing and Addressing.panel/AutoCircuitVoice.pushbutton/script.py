@@ -1,13 +1,22 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - Voice script - version v8
-__title__ = "Auto Circuit\nVoice v8"
+# Auto Circuit - Voice script - version v9
+__title__ = "Auto Circuit\nVoice v9"
 __doc__ = ("Voice addresses and circuits (V#-#.# / V#-#), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"
-           "- Route Conduit: a New Conduit Route, or Add to Existing Circuit (next update).\n"
-           "- Reroute and Readdress: a New Conduit Route, or Add to Existing Circuit (next update).\n\n"
+           "- Route Conduit: a New Conduit Route, or Add to Existing Circuit (conduit only, no address changes).\n"
+           "- Reroute and Readdress: a New Conduit Route (then the devices are addressed in order of selection), or "
+           "Add to Existing Circuit (then the new devices are addressed after the highest address on the circuit, or "
+           "the full circuit is readdressed from the device they follow).\n\n"
            'Readdress: continue a circuit already in the project, continue from a selected device, or start a new one; then Manually (pick each device or its tag in order) or Automatically (pick the first device, then the next device on the circuit, and address to a device you pick, a max device count or a max current). When you finish, the last device gets Voice EOL = Yes and every device gets Circuit Wattage. Device Types come from Auto Circuit Config; SLC and Head End devices are skipped.' "\n\n"
            "Route Conduit - New Conduit Route: pick the devices (or their tags) in order, then Esc and Finished. Conduit is planned for the whole route and created with bends. Each run uses the Conduit Type set in Auto Circuit Config for the device it leaves, at that conduit type's Conduit Elevation above the view's level (asked for if it has none); Wall devices are entered from the top and approached from the front or back, except that two Wall devices next to each other in the route and within Close wall devices (Auto Circuit Config, 2'-0\" by default) are joined by the shortest route, from any connector at any height.\n\n"
+           "Add to Existing Circuit: pick the new devices (or their tags) in order, then Esc and Finished; then pick the "
+           "device on the circuit they go after (or its tag), or a conduit on the run to add them into. The conduit "
+           "between that device and the next one is removed and new conduit runs through the new devices back to the "
+           "next one (at the end of a run, on from the device). If the route can't reach the next device, nothing is "
+           "changed.\n\n"
+           "Reroute and Readdress - New Conduit Route: choose the loop / circuit as Readdress does, then pick the "
+           "devices in order; continuing from a selected device starts the route there.\n\n"
            "A run is one Undo (Ctrl+Z undoes the whole run).\n\n"
            "Settings: Auto Circuit Config (Shift+Click opens it).")
 

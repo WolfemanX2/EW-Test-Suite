@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_trace module - version v8
+# conduit_trace module - version v9
 # Change log (last change first):
+#   v9 - Auto Circuit - SLC v10 / NAC v9 / Voice v9: run_between / segment_between (the conduit and fittings
+#        between two devices), run_ends / segment_ends (the devices a run of conduit joins), conduits_leaving and
+#        is_conduit_fitting, for Add to Existing Circuit.
 #   v8 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5, no change in use): trace_downstream keeps the splits
 #        it is inside on a list instead of calling itself at each one, so a run with any number of tees in a row
 #        can't run out of stack (which could stop the tool, or Revit). Same order as before, checked on 20,000
@@ -10,17 +13,13 @@
 #   v6 - VESDA Pipe Swap v1: conduit_connectors, connected_elements and walk take an optional domain (default
 #        conduit, so nothing changes for the conduit tools); VESDA Pipe Swap walks pipe runs with Domain.DomainPiping.
 #   v5 - Code consolidation step 3 (no tool change): eid_int comes from ew_common.
-#   v4 - Code consolidation step 2 (Address SLC v6, Address NAC v3, Address Voice v3, Auto-Circuit v6): the only
-#        copy of the conduit tracing (slc_addressing and slc_riser now use these functions); a split follows
-#        SLC Riser's tee rule (riser_layout.tee_order: the side with the most devices is the main run, taken
-#        last); _Graph, follow and conduits_between take an optional set of conduit types to follow.
 """Follows conduit from one device to the devices downstream of it, in order of connection.
 
 The one copy of the conduit tracing: used by Address NAC / Voice, Address SLC (through slc_addressing),
 Auto-Circuit and SLC Riser (through slc_riser). Only conduit of the chosen type(s) is followed (by default the
 type of the picked conduit); fittings, boxes and devices are passed through. Where the conduit splits, the tee
 rule shared with SLC Riser decides the order (riser_layout.tee_order)."""
-from Autodesk.Revit.DB import BuiltInParameter, Domain, ConnectorType, ElementId
+from Autodesk.Revit.DB import BuiltInCategory, BuiltInParameter, Domain, ConnectorType, ElementId
 from Autodesk.Revit.DB.Electrical import Conduit
 
 from riser_layout import tee_order     # the tee rule, shared with SLC Riser
@@ -280,6 +279,130 @@ def end_on_its_side(doc, items, item_id, anchor, conduit, is_device, prefer, end
         if item_id(it) == end_id:
             return items[:n + 1]
     return items
+
+
+# ---------- One run of conduit between two devices (Auto Circuit's Add to Existing Circuit) ----------
+def _open_ports(ports, i):
+    """How many of element i's connectors are joined to something (3 or more = a tee or cross)."""
+    return len([g for g in ports(i) if g])
+
+
+def segment_between(anchor, target, ports, passable):
+    """The conduit and fittings joining the anchor device to the target device, in order from the anchor.
+
+    ports(i)    -> one list of neighbour ids per connector of element i
+    passable(i) -> True for conduit (of the followed type) and conduit fittings; the way never passes through
+                   anything else (a device, a junction box family, conduit of another type)
+    Returns ([ids], None), or (None, reason) when they aren't joined by conduit and fittings only, are joined
+    directly, or the run splits between them (removing it would cut off the other branch)."""
+    parent, frontier, found = {anchor: None}, [anchor], False
+    while frontier and not found:
+        following = []
+        for i in frontier:
+            for group in ports(i):
+                for n in group:
+                    if n in parent:
+                        continue
+                    if n == target:
+                        parent[n] = i
+                        found = True
+                        continue
+                    if not passable(n):
+                        continue
+                    parent[n] = i
+                    following.append(n)
+        frontier = following
+    if not found:
+        return None, ("they are not joined by conduit and fittings only (there may be a junction box or another "
+                      "device between them, or conduit of another type)")
+    path, i = [], parent[target]
+    while i != anchor:
+        path.append(i)
+        i = parent[i]
+    path.reverse()
+    if not path:
+        return None, "they are joined directly, with no conduit between them"
+    if any(_open_ports(ports, i) > 2 for i in path):
+        return None, "the conduit splits (a tee or cross fitting) between them"
+    return path, None
+
+
+def segment_ends(start, ports, passable):
+    """The run of conduit and fittings that holds start (a conduit): (its ids, the ids at its two ends - what it
+    is joined to that isn't conduit or a fitting), or (None, None, reason) when the run splits or doesn't end
+    at two elements."""
+    seen, order, frontier, ends = set([start]), [start], [start], []
+    while frontier:
+        following = []
+        for i in frontier:
+            if _open_ports(ports, i) > 2:
+                return None, None, "the conduit splits (a tee or cross fitting) on that run"
+            for group in ports(i):
+                for n in group:
+                    if n in seen or n in ends:
+                        continue
+                    if passable(n):
+                        seen.add(n)
+                        order.append(n)
+                        following.append(n)
+                    else:
+                        ends.append(n)
+        frontier = following
+    if len(ends) != 2:
+        return None, None, "that run of conduit doesn't join two elements (an end is open, or it joins more than two)"
+    return order, ends, None
+
+
+def is_conduit_fitting(el):
+    """True for a conduit fitting (elbow, coupling, tee...)."""
+    try:
+        return eid_int(el.Category.Id) == int(BuiltInCategory.OST_ConduitFitting)
+    except Exception:
+        return False
+
+
+def _passable(g):
+    return lambda i: (g.allowed(i) if isinstance(g.elements[i], Conduit) else is_conduit_fitting(g.elements[i]))
+
+
+def run_between(anchor, target, conduit):
+    """The conduit and fitting elements joining the anchor device to the target device, along conduit of the
+    type of `conduit` (one on that run). Returns ([elements], None) or (None, reason)."""
+    g = _Graph(conduit)
+    path, why = segment_between(g.remember(anchor), g.remember(target), g.ports, _passable(g))
+    if why:
+        return None, why
+    return [g.elements[i] for i in path], None
+
+
+def run_ends(conduit):
+    """The run of conduit (of this conduit's type) and fittings holding the conduit, and the two elements it
+    joins: ([run elements], [end elements], None) or (None, None, reason)."""
+    g = _Graph(conduit)
+    run, ends, why = segment_ends(g.remember(conduit), g.ports, _passable(g))
+    if why:
+        return None, None, why
+    return [g.elements[i] for i in run], [g.elements[i] for i in ends], None
+
+
+def conduits_leaving(el):
+    """The conduits leaving an element: joined to one of its connectors directly, or through a fitting / box on
+    the connector. Each once, in connector order."""
+    out, seen = [], set()
+    own = eid_int(el.Id)
+    for group in connected_elements(el):
+        for n in group:
+            if isinstance(n, Conduit):
+                near = [n]
+            else:
+                near = [m for g in connected_elements(n) for m in g
+                        if isinstance(m, Conduit) and eid_int(m.Id) != own]
+            for c in near:
+                i = eid_int(c.Id)
+                if i not in seen:
+                    seen.add(i)
+                    out.append(c)
+    return out
 
 
 def conduits_between(anchor, conduit, devices, conduit_types=None):

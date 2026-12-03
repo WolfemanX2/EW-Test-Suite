@@ -19,15 +19,15 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Lists the loaded families of one category (picked like Family Placer) with their number of types, the shared parameters inside each family and the shared parameter file each one is in (matched by GUID against the current file and any other files you add, which are remembered). Also lists the shared families nested in each family and shared parameters with the same name but different GUIDs, and can save the results as a CSV file (offered after the remap step, so it shows the remapped parameters). Shared parameters not found in any file but with a parameter of the same name in one can then be remapped to that file's parameter, as can plain family parameters with a matching name (each is an option). Similar names (fuzzy match) are offered too, but each one must be confirmed; the changed families are saved to a folder you pick and can be reloaded into the project.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - SLC - Configurable
-- Readdresses SLC devices manually or automatically along the conduit, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), using each device type's mounting and conduit type and each conduit type's elevation (close wall devices are joined by the shortest route); Add to Existing Circuit and Reroute and Readdress are coming next.
+- Readdresses SLC devices manually or automatically along the conduit, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), using each device type's mounting and conduit type and each conduit type's elevation (close wall devices are joined by the shortest route). Add to Existing Circuit puts new devices after a device on the circuit, or into a run of conduit, rerouting the conduit through them. Reroute and Readdress does the same and also addresses the devices: a new route in order of selection, or new devices after the highest address or with the full circuit readdressed from the device they follow.
 - **Auto Circuit Config:** Device Type, Address Group and rounding for each family and type
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - NAC - Configurable
-- Readdresses NAC devices manually or automatically along the conduit, then marks the EOL device and fills the circuit totals, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), as Auto Circuit - SLC does; Add to Existing Circuit and Reroute and Readdress are coming next.
+- Readdresses NAC devices manually or automatically along the conduit, then marks the EOL device and fills the circuit totals, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), as Auto Circuit - SLC does, along with Add to Existing Circuit and Reroute and Readdress.
 - **Auto Circuit Config:** Device Type for each family and type
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitVoice.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitVoice.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - Voice - Configurable
-- Readdresses Voice devices manually or automatically along the conduit, then marks the EOL device and fills Circuit Wattage, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), as Auto Circuit - SLC does; Add to Existing Circuit and Reroute and Readdress are coming next.
+- Readdresses Voice devices manually or automatically along the conduit, then marks the EOL device and fills Circuit Wattage, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), as Auto Circuit - SLC does, along with Add to Existing Circuit and Reroute and Readdress.
 - **Auto Circuit Config:** Device Type for each family and type
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AutoConduit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/AutoConduit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Conduit - Configurable
@@ -237,9 +237,9 @@ share are in `lib/addressing_ui.py`.
 
 | File | Version |
 |---|---|
-| Auto Circuit - SLC | v9 |
-| Auto Circuit - NAC | v8 |
-| Auto Circuit - Voice | v8 |
+| Auto Circuit - SLC | v10 |
+| Auto Circuit - NAC | v9 |
+| Auto Circuit - Voice | v9 |
 | lib/auto_circuit.py | v9 |
 | lib/circuit_rules.py | v2 |
 | lib/ew_common.py | v10 |

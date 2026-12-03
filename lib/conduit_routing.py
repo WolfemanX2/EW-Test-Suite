@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_routing module - version v7
+# conduit_routing module - version v8
 # Change log (last change first):
+#   v8 - Auto Circuit - SLC v10 / NAC v9 / Voice v9: pick_chain takes min_picks and noun (one new device for Add
+#        to Existing Circuit); wall_connectors takes fixed (an insert's ends are never skipped); route_chain takes
+#        created (the new conduits) and allow_partial (an insert can't stop early). No change for other callers.
 #   v7 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: pick_chain highlights a picked device together with all of its
 #        tags (and a picked tag with its device and the device's other tags), and a device and its tags are one
 #        pick (ew_common.pick_key) - picking a device and then its tag no longer counts it twice.
@@ -13,9 +16,6 @@
 #        without the warning sound.
 #   v4 - Code audit (Family Defaults Config v12, no change for the routing): parse_length is ew_common's (it reads
 #        a length in the project's units), so Family Defaults Config reads its elevations without this module.
-#   v3 - Code consolidation step 4 (Auto Conduit v6, Auto-Circuit v7): picking a device or its tag, Shift+click and
-#        the pick highlight come from ew_common. A tag can only be picked when it is hosted to a
-#        family instance in this model (other tags used to be pickable and then refused).
 """Conduit routing shared by Auto Conduit and Auto-Circuit (moved here from Auto Conduit v4, unchanged).
 
 Plans orthogonal conduit for a chain of picked devices and creates it with elbows: connector choice, wall and
@@ -932,11 +932,12 @@ def choose_default_type():
 
 # ---------------- a whole chain: picking, planning and creating (Auto Circuit's Route Conduit) ----------------
 
-def pick_chain(title):
+def pick_chain(title, min_picks=2, noun="device"):
     """Pick devices (or tags hosted to devices) one at a time, in order; Esc asks whether you're finished.
     Picked devices are highlighted in the active view while picking (a temporary override in a transaction group
     that is always rolled back, so nothing is left in the model). Shift+click a picked device to take it out.
-    Returns the devices in order (at least two), or None if cancelled."""
+    min_picks: how many are needed (Add to Existing Circuit needs one); noun names them in the prompt ("new
+    device"). Returns the devices in order (at least min_picks), or None if cancelled."""
     from Autodesk.Revit.DB import TransactionGroup
     ogs = make_highlight() if HIGHLIGHT_PICKED else None
     tg = None
@@ -947,7 +948,7 @@ def pick_chain(title):
         except Exception:
             tg, ogs = None, None
     try:
-        return _pick_chain_loop(ogs, title)
+        return _pick_chain_loop(ogs, title, min_picks, noun)
     finally:
         if tg is not None:
             try:
@@ -956,7 +957,7 @@ def pick_chain(title):
                 pass
 
 
-def _pick_chain_loop(ogs, title):
+def _pick_chain_loop(ogs, title, min_picks=2, noun="device"):
     from Autodesk.Revit.DB import OverrideGraphicSettings
     from Autodesk.Revit.UI.Selection import ObjectType
     from Autodesk.Revit.Exceptions import OperationCanceledException
@@ -980,17 +981,17 @@ def _pick_chain_loop(ogs, title):
         try:
             r = uidoc.Selection.PickObject(
                 ObjectType.Element, flt,
-                "Select device or tag #{} in order (Shift+click a picked device to remove it; "
-                "Esc when finished)".format(len(picks) + 1))
+                "Select {} or tag #{} in order (Shift+click a picked device to remove it; "
+                "Esc when finished)".format(noun, len(picks) + 1))
         except OperationCanceledException:
             if not picks:
                 return None
             choice = ec.alert("{} device(s) selected so far.\n\nAre you finished selecting?".format(len(picks)),
                               title=title, options=[OPT_FINISH, OPT_CONTINUE, OPT_UNDO, OPT_CANCEL])
             if choice == OPT_FINISH:
-                if len(picks) >= 2:
+                if len(picks) >= min_picks:
                     return [p["el"] for p in picks]
-                ec.alert("Select at least two devices.", title=title)
+                ec.alert("Select at least {} device(s).".format(min_picks), title=title)
                 continue
             if choice == OPT_UNDO:
                 remove(len(picks) - 1)
@@ -999,7 +1000,7 @@ def _pick_chain_loop(ogs, title):
                 return None
             continue   # Continue selecting, or the box was closed
         except Exception:
-            return [p["el"] for p in picks] if len(picks) >= 2 else None
+            return [p["el"] for p in picks] if len(picks) >= min_picks else None
         shift = shift_down()   # read straight after the click, while the key is still held
         picked = doc.GetElement(r.ElementId)
         el = resolve_element(picked)
@@ -1035,11 +1036,12 @@ def _pick_chain_loop(ogs, title):
             state["ogs"] = None   # this view doesn't allow overrides; carry on without highlighting
 
 
-def wall_connectors(elems, walls, title, close=()):
+def wall_connectors(elems, walls, title, close=(), fixed=()):
     """Wall devices are entered from the top only: check each has enough free top connectors for its runs, and
     ask what to do when it hasn't. Links in close (by index; two close wall devices) may use any connector, so
-    they need no top one. Returns (devices to route in order, devices using their closest connectors), or None if
-    cancelled."""
+    they need no top one. Devices in fixed (ids; the ends an insert reconnects to) can't be skipped: they use
+    their closest connectors without asking. Returns (devices to route in order, devices using their closest
+    connectors), or None if cancelled."""
     need = {}
     for i in range(len(elems) - 1):
         if i not in close:
@@ -1053,6 +1055,9 @@ def wall_connectors(elems, walls, title, close=()):
         checked.add(k)
         tops = free_top_count(e)
         if tops >= need.get(k, 0):
+            continue
+        if k in fixed:
+            fallback.add(k)
             continue
         choice = ec.alert("Wall device {} has {} unconnected top conduit connector(s) but needs {}.\n\nSkip this "
                           "device, or use its closest available connector(s)?".format(element_label(e), tops, need[k]),
@@ -1079,12 +1084,14 @@ def chain_level(seq):
     return level
 
 
-def route_chain(seq, walls, fallback, z_links, link_types, level, title, close=()):
+def route_chain(seq, walls, fallback, z_links, link_types, level, title, close=(), created=None,
+                allow_partial=True):
     """Plan conduit for the whole chain (one elevation per link in z_links), then create it, link by link. Links
     in close (by index) join two close wall devices by the shortest route (close_link_options).
     A link that can't be routed is explained, with the choice to adjust the device, connect only the links
-    before it, or cancel. Returns (links made, links planned, message or None). Run it inside the caller's
-    transaction group: device adjustments and every link are then one Undo."""
+    before it (not offered when allow_partial is False: an insert has to reach its last device), or cancel.
+    created: an optional list the new conduits are added to. Returns (links made, links planned, message or
+    None). Run it inside the caller's transaction group: device adjustments and every link are then one Undo."""
     from Autodesk.Revit.DB import ElementId
     total = len(seq) - 1
     static_boxes = []
@@ -1110,7 +1117,7 @@ def route_chain(seq, walls, fallback, z_links, link_types, level, title, close=(
         moves = [] if eid(culprit) in no_adjust or fail_i in close else alignment_moves(prev, culprit, walls, z)
         text = "{}\n\nFrom: {}\nTo:     {}".format(reason, element_label(prev), element_label(culprit))
         options = []
-        if partial:
+        if partial and allow_partial:
             options.append(OPT_SKIP_DEV)
             text += "\n\n'{}' creates the {} link(s) before it.".format(OPT_SKIP_DEV, len(partial))
         if moves:
@@ -1118,6 +1125,8 @@ def route_chain(seq, walls, fallback, z_links, link_types, level, title, close=(
             text += ("\n\n'{}' moves the second device {} so it lines up with the first, then plans the route "
                      "again.".format(OPT_ADJUST, moves[0][1]))
         options.append(OPT_CANCEL_CHAIN)
+        if not allow_partial:
+            text += "\n\nThe route has to reach its last device, so it can't stop early."
         text += "\n\nEither way, the second device is left selected so you can find it."
         choice = ec.alert(text, title="{} - link could not be routed".format(title), options=options)
         if choice == OPT_ADJUST:
@@ -1134,7 +1143,9 @@ def route_chain(seq, walls, fallback, z_links, link_types, level, title, close=(
     made, failure = 0, None
     for i, o in enumerate(plan):
         try:
-            create_link(o["a"], o["b"], o["pts"], link_types[i], level.Id)
+            made_now = create_link(o["a"], o["b"], o["pts"], link_types[i], level.Id)
+            if created is not None:
+                created.extend(made_now)
         except Exception as ex:
             failure = "Link {} of {} failed while creating conduit: {}\n\n{} link(s) before it were created.".format(
                 i + 1, total, ex, made)
