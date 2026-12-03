@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v4
+# VESDA Pipe Swap script - version v5
 # v4 - faster on long runs: one regenerate for all the pipes' new type (lib/vesda_pipe_swap.py v4)
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points

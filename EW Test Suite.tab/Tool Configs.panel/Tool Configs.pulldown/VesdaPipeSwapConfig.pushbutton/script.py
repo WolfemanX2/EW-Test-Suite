@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap - Config script - version v1
+# VESDA Pipe Swap - Config script - version v2
 # v1 - new: tick which pipe fitting / pipe accessory families are VESDA sampling points
 __title__ = "VESDA Pipe Swap - Config"
 __doc__ = ("Choose which Pipe Fitting and Pipe Accessory families are VESDA sampling points. VESDA Pipe Swap never "

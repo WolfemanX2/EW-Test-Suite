@@ -103,7 +103,8 @@ Every config tool saves each user's settings in `%APPDATA%\pyRevit\EWTestSuite\`
 reinstalls never overwrite or remove them. All of them are read and written by `lib/config_store.py`.
 
 **Office defaults:** put a default file in `config/` and a user with no settings file yet starts from a copy of
-it. Users who already have their own file keep it.
+it. Users who already have their own file keep it. The default must use the name in the table below (ending `.default.json`): a file uploaded
+with the user's file name (e.g. `circuit_config.json`) is not read.
 
 | Config tool | User's file | Office default in `config/` |
 |---|---|---|
@@ -113,6 +114,7 @@ it. Users who already have their own file keep it.
 | Riser - Config, SLC Riser tab (drawing settings) | `riser_settings.json` | `riser_settings.default.json` |
 | Riser - Config, NAC Riser tab (symbols) | `nac_riser_symbols.json` | `nac_riser_symbols.default.json` |
 | Riser - Config, NAC Riser tab (drawing settings) | `nac_riser_settings.json` | `nac_riser_settings.default.json` |
+| VESDA Pipe Swap - Config | `vesda_pipe_swap.json` | `vesda_pipe_swap.default.json` |
 
 Auto Circuit Config replaced Routing Preferences (Auto Conduit) and NAC / Voice Types, and is read by the Auto
 Circuit tools. The first time it opens, it is filled from their saved settings (including an old
@@ -174,8 +176,8 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | Auto Circuit Config | v14 |
 | Link Clash - Config | v6 |
 | Riser - Config | v22 |
-| VESDA Pipe Swap - Config | v1 |
-| VESDA Pipe Swap | v4 |
+| VESDA Pipe Swap - Config | v2 |
+| VESDA Pipe Swap | v5 |
 | lib/addressing_ui.py | v4 |
 | lib/auto_circuit.py | v10 |
 | lib/circuit_config.py | v7 |
@@ -201,5 +203,5 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/slc_config_editor.py | v4 |
 | lib/slc_riser.py | v27 |
 | lib/slc_session.py | v7 |
-| lib/vesda_pipe_swap.py | v4 |
+| lib/vesda_pipe_swap.py | v5 |
 | lib/vesdanet_riser.py | v5 |

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v4
+# vesda_pipe_swap module - version v5
 # Change log (last change first):
+#   v5 - VESDA Pipe Swap v5 / VESDA Pipe Swap - Config v2: a user with no settings file yet starts from the office
+#        default config/vesda_pipe_swap.default.json (the sampling families).
 #   v4 - Code audit (VESDA Pipe Swap v4, no change in use): the pipes' sizes are all read first, the pipes all take
 #        the new type, then one regenerate (it was one per pipe) before any size Revit changed is put back - faster on
 #        long runs, and a size can no longer be read after a neighbouring pipe's change has already moved it.
@@ -63,8 +65,14 @@ KIND_NAMES = {int(PartType.Elbow): "elbow", int(PartType.Tee): "tee", int(PartTy
 
 
 # ---------------- Config: which families are sampling points ----------------
+DEFAULT_CONFIG = cs.default_file("vesda_pipe_swap.default.json")     # office default, when it is in the repository
+
+
 def config_path():
-    return cs.user_file(CONFIG_FILE)
+    """The user's file; a new user starts from a copy of the office default."""
+    path = cs.user_file(CONFIG_FILE)
+    cs.start_from(path, [DEFAULT_CONFIG])
+    return path
 
 
 def sampling_families():
