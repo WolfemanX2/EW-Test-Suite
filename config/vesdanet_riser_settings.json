@@ -1,0 +1,14 @@
+{
+  "address_callouts": {},
+  "circuit_gap_in": 1.0,
+  "device_spacing_ft": 5.0,
+  "devices_per_line": 40,
+  "end_symbol": "",
+  "keynote_offset_in": 6.0,
+  "label_offset_in": 1.0,
+  "label_offset_x_ft": 2.25,
+  "panel_family": "NEX2-DETAIL-RISER-SLC",
+  "panel_text_offset_in": 2.0,
+  "view_scale": 96,
+  "wrap_rounding": 5
+}

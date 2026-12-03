@@ -1,0 +1,308 @@
+{
+  "device": {
+    "MMS Set": {
+      "group": "autodesk.parameter.group:fireProtection-1.0.0",
+      "mode": "family",
+      "params": [
+        {
+          "guid": "ac663c01-de44-4340-9133-1f4e02514a37",
+          "instance": true,
+          "name": "Module #3"
+        },
+        {
+          "guid": "030ee405-f12e-4ab7-9fb2-e55301ea8d26",
+          "instance": true,
+          "name": "SLC Address 18"
+        },
+        {
+          "guid": "f047db07-399b-4290-9ce8-9cf1f60df71f",
+          "instance": true,
+          "name": "SLC Address 12"
+        },
+        {
+          "guid": "8bf81c10-e488-49fc-9617-175bf3d20450",
+          "instance": true,
+          "name": "SLC Address 4"
+        },
+        {
+          "guid": "3ff02316-b828-4592-b084-485c906716a9",
+          "instance": true,
+          "name": "SLC Address 20"
+        },
+        {
+          "guid": "a1d38116-af8e-481a-859a-20722996fa84",
+          "instance": true,
+          "name": "Preaction Zone #2"
+        },
+        {
+          "guid": "386bdc17-0edf-47e6-81bd-9431497dcac2",
+          "instance": true,
+          "name": "SLC Address 13"
+        },
+        {
+          "guid": "79242b1e-e829-4d7a-b0a5-f747e62cea9d",
+          "instance": true,
+          "name": "Panel #"
+        },
+        {
+          "guid": "f0e72621-ea66-48a2-aa57-bb77ed2a02cc",
+          "instance": true,
+          "name": "SLC Address 14"
+        },
+        {
+          "guid": "746e5821-a84d-40e6-81b7-82def2386240",
+          "instance": true,
+          "name": "SLC Address 9"
+        },
+        {
+          "guid": "601aca2b-92dc-4cd9-bddd-5b10a846e006",
+          "instance": true,
+          "name": "Module #1"
+        },
+        {
+          "guid": "3f7b3134-ce52-46f8-bc66-a43f7695d517",
+          "instance": true,
+          "name": "SLC Address"
+        },
+        {
+          "guid": "74282235-7dff-4ab3-8d6b-c5b586c9f66a",
+          "instance": true,
+          "name": "SLC Address 11"
+        },
+        {
+          "guid": "1ba1913c-d41d-4118-b366-ef81bf814323",
+          "instance": true,
+          "name": "SLC Address 8"
+        },
+        {
+          "guid": "2476a851-e13a-41be-bfeb-e682b908edf1",
+          "instance": true,
+          "name": "SLC Address 5"
+        },
+        {
+          "guid": "6a0d4c59-b250-49e7-b02f-c5b22444db0a",
+          "instance": true,
+          "name": "SLC Address 19"
+        },
+        {
+          "guid": "9887b366-5ff4-4ab9-b51a-59dece4a92b4",
+          "instance": true,
+          "name": "SLC Address 3"
+        },
+        {
+          "guid": "01e09972-3a08-4f0b-8784-df02be9ec2b7",
+          "instance": true,
+          "name": "SLC Address 7"
+        },
+        {
+          "guid": "f16afe86-3a82-4626-80ac-d8f9084a3e01",
+          "instance": true,
+          "name": "SLC Address 21"
+        },
+        {
+          "guid": "8a554391-c507-49b7-8448-0e339b690eee",
+          "instance": true,
+          "name": "SLC Address 10"
+        },
+        {
+          "guid": "deb1d6a6-ecd6-4d9f-b2e0-c444fff669cd",
+          "instance": true,
+          "name": "SLC Address 22"
+        },
+        {
+          "guid": "71fc82ba-d95a-4276-a90a-b1cff0210151",
+          "instance": true,
+          "name": "Module #2"
+        },
+        {
+          "guid": "ca498bc4-e16b-445f-a699-b5b8bd8c57a5",
+          "instance": true,
+          "name": "SLC Address 17"
+        },
+        {
+          "guid": "a730aec9-a6ee-4188-a3f4-b5e2ee12b8ae",
+          "instance": true,
+          "name": "SLC Address 2"
+        },
+        {
+          "guid": "a774b6d1-7262-42f2-9e19-c3f2acb87e54",
+          "instance": true,
+          "name": "SLC Address 24"
+        },
+        {
+          "guid": "594553d2-575e-4b4f-86c9-a980b9029afc",
+          "instance": true,
+          "name": "Preaction Zone #3"
+        },
+        {
+          "guid": "27f757d5-d72f-4713-a690-198a6ca8e752",
+          "instance": true,
+          "name": "Module #5"
+        },
+        {
+          "guid": "581132da-9564-4893-ab7a-c88509ad7606",
+          "instance": true,
+          "name": "Preaction Zone #1"
+        },
+        {
+          "guid": "6d96c3e0-8e67-44a9-9f17-212da212f7ee",
+          "instance": true,
+          "name": "Module #4"
+        },
+        {
+          "guid": "b9bc19f1-0c14-4409-9296-913ce49a9f40",
+          "instance": true,
+          "name": "SLC Address 16"
+        },
+        {
+          "guid": "282a14f2-f8d2-4307-b738-b69d0165c48e",
+          "instance": true,
+          "name": "SLC Address 15"
+        },
+        {
+          "guid": "af0e39f4-b28c-480d-8896-665d8d016a58",
+          "instance": true,
+          "name": "SLC Address 6"
+        },
+        {
+          "guid": "95cdd3fa-8805-403d-8e9f-277b70f62e49",
+          "instance": true,
+          "name": "Preaction Zone #4"
+        },
+        {
+          "guid": "ffce81ff-363b-4eb3-aa1d-a735dc18a6db",
+          "instance": true,
+          "name": "SLC Address 23"
+        }
+      ]
+    }
+  },
+  "tag": {
+    "slc": {
+      "group": "",
+      "mode": "label",
+      "params": [
+        {
+          "guid": "030ee405-f12e-4ab7-9fb2-e55301ea8d26",
+          "instance": true,
+          "name": "SLC Address 18"
+        },
+        {
+          "guid": "f047db07-399b-4290-9ce8-9cf1f60df71f",
+          "instance": true,
+          "name": "SLC Address 12"
+        },
+        {
+          "guid": "8bf81c10-e488-49fc-9617-175bf3d20450",
+          "instance": true,
+          "name": "SLC Address 4"
+        },
+        {
+          "guid": "3ff02316-b828-4592-b084-485c906716a9",
+          "instance": true,
+          "name": "SLC Address 20"
+        },
+        {
+          "guid": "386bdc17-0edf-47e6-81bd-9431497dcac2",
+          "instance": true,
+          "name": "SLC Address 13"
+        },
+        {
+          "guid": "f0e72621-ea66-48a2-aa57-bb77ed2a02cc",
+          "instance": true,
+          "name": "SLC Address 14"
+        },
+        {
+          "guid": "746e5821-a84d-40e6-81b7-82def2386240",
+          "instance": true,
+          "name": "SLC Address 9"
+        },
+        {
+          "guid": "3f7b3134-ce52-46f8-bc66-a43f7695d517",
+          "instance": true,
+          "name": "SLC Address"
+        },
+        {
+          "guid": "74282235-7dff-4ab3-8d6b-c5b586c9f66a",
+          "instance": true,
+          "name": "SLC Address 11"
+        },
+        {
+          "guid": "1ba1913c-d41d-4118-b366-ef81bf814323",
+          "instance": true,
+          "name": "SLC Address 8"
+        },
+        {
+          "guid": "2476a851-e13a-41be-bfeb-e682b908edf1",
+          "instance": true,
+          "name": "SLC Address 5"
+        },
+        {
+          "guid": "6a0d4c59-b250-49e7-b02f-c5b22444db0a",
+          "instance": true,
+          "name": "SLC Address 19"
+        },
+        {
+          "guid": "9887b366-5ff4-4ab9-b51a-59dece4a92b4",
+          "instance": true,
+          "name": "SLC Address 3"
+        },
+        {
+          "guid": "01e09972-3a08-4f0b-8784-df02be9ec2b7",
+          "instance": true,
+          "name": "SLC Address 7"
+        },
+        {
+          "guid": "f16afe86-3a82-4626-80ac-d8f9084a3e01",
+          "instance": true,
+          "name": "SLC Address 21"
+        },
+        {
+          "guid": "8a554391-c507-49b7-8448-0e339b690eee",
+          "instance": true,
+          "name": "SLC Address 10"
+        },
+        {
+          "guid": "deb1d6a6-ecd6-4d9f-b2e0-c444fff669cd",
+          "instance": true,
+          "name": "SLC Address 22"
+        },
+        {
+          "guid": "ca498bc4-e16b-445f-a699-b5b8bd8c57a5",
+          "instance": true,
+          "name": "SLC Address 17"
+        },
+        {
+          "guid": "a730aec9-a6ee-4188-a3f4-b5e2ee12b8ae",
+          "instance": true,
+          "name": "SLC Address 2"
+        },
+        {
+          "guid": "a774b6d1-7262-42f2-9e19-c3f2acb87e54",
+          "instance": true,
+          "name": "SLC Address 24"
+        },
+        {
+          "guid": "b9bc19f1-0c14-4409-9296-913ce49a9f40",
+          "instance": true,
+          "name": "SLC Address 16"
+        },
+        {
+          "guid": "282a14f2-f8d2-4307-b738-b69d0165c48e",
+          "instance": true,
+          "name": "SLC Address 15"
+        },
+        {
+          "guid": "af0e39f4-b28c-480d-8896-665d8d016a58",
+          "instance": true,
+          "name": "SLC Address 6"
+        },
+        {
+          "guid": "ffce81ff-363b-4eb3-aa1d-a735dc18a6db",
+          "instance": true,
+          "name": "SLC Address 23"
+        }
+      ]
+    }
+  }
+}

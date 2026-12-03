@@ -1,0 +1,430 @@
+{
+  "address_groups": [
+    {
+      "name": "BB-XP",
+      "subgroups": [
+        {
+          "count": 10,
+          "name": "Single Card"
+        },
+        {
+          "count": 20,
+          "name": "Dual Card"
+        }
+      ]
+    },
+    {
+      "name": "MMS Cabinet",
+      "subgroups": [
+        {
+          "count": 6,
+          "name": "Single Zone"
+        },
+        {
+          "count": 12,
+          "name": "Dual Zone"
+        },
+        {
+          "count": 23,
+          "name": "Triple Zone"
+        },
+        {
+          "count": 24,
+          "name": "Quad Zone"
+        }
+      ]
+    }
+  ],
+  "close_wall_distance": "2'-0\"",
+  "detection": {
+    "conduits": {
+      "Detector": "SLC",
+      "Head End": "Network",
+      "Module": "SLC",
+      "NAC Only": "NAC",
+      "NAC and Voice": "NAC",
+      "Voice Only": "NAC"
+    },
+    "rules": [
+      {
+        "keywords": "",
+        "parameters": "Panel #",
+        "setting": "Device Type",
+        "value": "Head End"
+      },
+      {
+        "keywords": "module, monitor, relay, control, mms, isolator, pull",
+        "parameters": "SLC Address",
+        "setting": "Device Type",
+        "value": "Module"
+      },
+      {
+        "keywords": "detector, smoke, heat, duct, sensor, photo, beam",
+        "parameters": "SLC Address",
+        "setting": "Device Type",
+        "value": "Detector"
+      },
+      {
+        "keywords": "speaker+strobe, spk+strobe",
+        "parameters": "NAC Address, Voice Address, Notification Circuit",
+        "setting": "Device Type",
+        "value": "NAC and Voice"
+      },
+      {
+        "keywords": "speaker, spk",
+        "parameters": "NAC Address, Voice Address, Notification Circuit",
+        "setting": "Device Type",
+        "value": "Voice Only"
+      },
+      {
+        "keywords": "strobe, horn, chime, bell",
+        "parameters": "NAC Address, Voice Address, Notification Circuit",
+        "setting": "Device Type",
+        "value": "NAC Only"
+      },
+      {
+        "keywords": "ceiling, clg",
+        "parameters": "",
+        "setting": "Mounting",
+        "value": "Ceiling"
+      },
+      {
+        "keywords": "wall",
+        "parameters": "",
+        "setting": "Mounting",
+        "value": "Wall"
+      }
+    ]
+  },
+  "elevations": {
+    "Conduit without Fittings : Conduit - NAC": "12'",
+    "Conduit without Fittings : Conduit - Network": "12'6",
+    "Conduit without Fittings : Conduit - SLC": "11'10",
+    "Conduit without Fittings : Conduit - VESDANET": "12'4"
+  },
+  "families": {
+    "NEX2-ALTRONIX-AL1024ULXPD8-APS": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-ALTRONIX-APS-AL1024ULXPD8": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-DIALER-CLSS": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-DUCT DETECTOR-DNR": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-FIKE-FLAME DETECTOR": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "device_type": "Detector",
+      "mounting": "Wall"
+    },
+    "NEX2-GUTTER BOX-4X4X36": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-ABS2D-FAAP": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-BB-100": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-BB-200": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-BB-XP": {
+      "address_group": "BB-XP",
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "device_type": "Module",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-D-SIZE-CABINET-AMP": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-DUCT RELAY": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-FIBER CABINET": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-HEAT DETECTOR": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "device_type": "Detector",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-MMS CABINET": {
+      "address_group": "MMS Cabinet",
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "device_type": "Module",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-MODULE": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "device_type": "Module",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-NACP-HPF-PS10": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-NCP": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-NFS-LBB": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-NFS2-640-FACU": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-NFS23030D-FACU": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-BB-XP": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-CLSS": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-DUCT DETECTOR": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "device_type": "Detector",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-EQ-CAB": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-FAA": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-MMS": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-NCP": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-PULL STATION": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-VCP": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PARTS-VFZ": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-PULL STATION": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "device_type": "Module",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-SMOKE DETECTOR": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "device_type": "Detector",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-VIRTUAL FIRE ZONE PANEL": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-NOTIFIER-VOICE PANEL": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-POWER SONIC-PARTS-BATTERY": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-POWERSUPPLY-ALTRONIX-MAXIMAL-BC750": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "NEX2-SAFETY TECH-PULL STATION COVER": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-SPACE AGE-TERMINAL-CABINET": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    },
+    "NEX2-SYSTEM SENSOR-NOTIFICATION-CEILING": {
+      "conduit_type": "Conduit without Fittings : Conduit - NAC",
+      "device_type": "NAC Only",
+      "mounting": "Ceiling"
+    },
+    "NEX2-SYSTEM SENSOR-NOTIFICATION-WALL": {
+      "conduit_type": "Conduit without Fittings : Conduit - NAC",
+      "device_type": "NAC Only",
+      "mounting": "Wall"
+    },
+    "NEX2-SYSTEM SENSOR-SSM-6-ALARM BELL-BASIC": {
+      "conduit_type": "Conduit without Fittings : Conduit - NAC",
+      "device_type": "NAC Only",
+      "mounting": "Wall"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING": {
+      "conduit_type": "Conduit without Fittings : Conduit - NAC",
+      "mounting": "Ceiling"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL": {
+      "conduit_type": "Conduit without Fittings : Conduit - NAC",
+      "mounting": "Wall"
+    },
+    "NEX2-VESDA-VEP-A10-VPS-115-JBOXES": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "device_type": "Detector",
+      "mounting": "Wall",
+      "round_to": 5
+    },
+    "NEX2-XTRALIS-VPS-VEA-115UL": {
+      "conduit_type": "Conduit without Fittings : Conduit - Network",
+      "device_type": "Head End",
+      "mounting": "Wall"
+    },
+    "x-PARTS-NOTIFIER-MMS": {
+      "conduit_type": "Conduit without Fittings : Conduit - SLC",
+      "mounting": "Wall"
+    }
+  },
+  "format": 2,
+  "notes": [],
+  "types": {
+    "NEX2-DUCT DETECTOR-DNR : FSD": {
+      "device_type": "Detector"
+    },
+    "NEX2-DUCT DETECTOR-DNR : STANDARD": {
+      "device_type": "Detector"
+    },
+    "NEX2-DUCT DETECTOR-DNR : WITH RELAY": {
+      "device_type": "Module"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : SPEAKER": {
+      "device_type": "Voice Only"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : SPEAKER STROBE - 115CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : SPEAKER STROBE - 150CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : SPEAKER STROBE - 15CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : SPEAKER STROBE - 177CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : SPEAKER STROBE - 30CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : SPEAKER STROBE - 75CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : SPEAKER STROBE - 95CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : WEATHERPROOF SPEAKER": {
+      "device_type": "Voice Only"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : WEATHERPROOF SPEAKER STROBE - 115CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : WEATHERPROOF SPEAKER STROBE - 150CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : WEATHERPROOF SPEAKER STROBE - 15CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : WEATHERPROOF SPEAKER STROBE - 177CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : WEATHERPROOF SPEAKER STROBE - 30CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : WEATHERPROOF SPEAKER STROBE - 75CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-CEILING : WEATHERPROOF SPEAKER STROBE - 95CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : SPEAKER": {
+      "device_type": "Voice Only"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : SPEAKER STROBE - 110CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : SPEAKER STROBE - 135CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : SPEAKER STROBE - 15CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : SPEAKER STROBE - 30CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : SPEAKER STROBE - 75CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : SPEAKER STROBE - 95CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : WEATHERPROOF SPEAKER": {
+      "device_type": "Voice Only"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : WEATHERPROOF SPEAKER STROBE - 110CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : WEATHERPROOF SPEAKER STROBE - 135CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : WEATHERPROOF SPEAKER STROBE - 15CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : WEATHERPROOF SPEAKER STROBE - 185CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : WEATHERPROOF SPEAKER STROBE - 30CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : WEATHERPROOF SPEAKER STROBE - 75CD": {
+      "device_type": "NAC and Voice"
+    },
+    "NEX2-SYSTEM SENSOR-VOICE-WALL : WEATHERPROOF SPEAKER STROBE - 95CD": {
+      "device_type": "NAC and Voice"
+    }
+  }
+}

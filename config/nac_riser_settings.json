@@ -1,0 +1,14 @@
+{
+  "address_callouts": {},
+  "circuit_gap_in": 1.0,
+  "device_spacing_ft": 4.5,
+  "devices_per_line": 15,
+  "end_symbol": "NEX2-SYMBOL-RISER-NOTIFICATION-EOL : NEX2-SYMBOL-RISER-NOTIFICATION-EOL",
+  "keynote_offset_in": 6.0,
+  "label_offset_in": -4.0,
+  "label_offset_x_ft": 3.0,
+  "panel_family": "NEX2-DETAIL-RISER-NAC",
+  "panel_text_offset_in": 6.0,
+  "view_scale": 96,
+  "wrap_rounding": 5
+}

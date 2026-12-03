@@ -1,0 +1,25 @@
+{
+  "address_callouts": {
+    "BB-XP": {
+      "Dual Card": "NEX2-SYMBOL-ADDRESS-XPC-DUAL-CARD : NEX2-SYMBOL-ADDRESS-XPC-DUAL-CARD",
+      "Single Card": "NEX2-SYMBOL-ADDRESS-XPC-SINGLE-CARD : NEX2-SYMBOL-ADDRESS-XPC-SINGLE-CARD"
+    },
+    "MMS Cabinet": {
+      "Dual Zone": "NEX2-SYMBOL-ADDRESS-MMS-DUAL-ZONE : NEX2-SYMBOL-ADDRESS-MMS-DUAL-ZONE",
+      "Quad Zone": "NEX2-SYMBOL-ADDRESS-MMS-QUAD-ZONE : NEX2-SYMBOL-ADDRESS-MMS-QUAD-ZONE",
+      "Single Zone": "NEX2-SYMBOL-ADDRESS-MMS-SINGLE-ZONE : NEX2-SYMBOL-ADDRESS-MMS-SINGLE-ZONE",
+      "Triple Zone": "NEX2-SYMBOL-ADDRESS-MMS-TRIPLE-ZONE : NEX2-SYMBOL-ADDRESS-MMS-TRIPLE-ZONE"
+    }
+  },
+  "circuit_gap_in": 1.0,
+  "device_spacing_ft": 4.5,
+  "devices_per_line": 40,
+  "end_symbol": "",
+  "keynote_offset_in": 6.0,
+  "label_offset_in": 1.0,
+  "label_offset_x_ft": 2.25,
+  "panel_family": "NEX2-DETAIL-RISER-SLC",
+  "panel_text_offset_in": 6.0,
+  "view_scale": 96,
+  "wrap_rounding": 5
+}
