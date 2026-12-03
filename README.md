@@ -1,15 +1,59 @@
 # EW Test Suite
 
-pyRevit extension with conduit routing, link clash, and device addressing tools for Revit.
+pyRevit extension with conduit routing and device addressing (Auto Circuit), link clash, riser diagram and VESDA pipe tools for Revit.
 
-| Panel | Button | What it does |
-|---|---|---|
-| Conduit | Auto Conduit | Pick devices (or their tags) in order; plans and creates orthogonal conduit between them. |
-| Conduit | Routing Preferences | Per Fire Alarm Device family: Wall/Ceiling mounting and the conduit type for runs leaving it. |
-| Clash | Link Clash | Tests the selection against MEP and structural elements in loaded Revit links. Results window with statuses, grouping, Show in 3D and Auto Fix. |
-| Clash | Auto Fix Rules | Distances, allowed fix types, jog angles and elevation rules used by Auto Fix. |
-| Addressing | Address NAC / Voice | Pick devices (or their tags) in order; fills NAC Address / NAC Circuit (`N#-#.#` / `N#-#`) and Voice Address / Voice Circuit (`V#-#.#` / `V#-#`). Continues a circuit already in the project, continues from a selected device, or starts a new one; NAC and Voice count separately. Shift+Click to edit the lookup table. |
-| Addressing | NAC / Voice Types | Lookup table: each Family : Type is NAC Only, Voice Only, or NAC and Voice. |
+Every tool's settings window lives in the **Tool Configs** drop-down (its own panel at the end of the tab).
+
+## Tools
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - SLC - Configurable
+- Readdresses SLC devices manually or automatically along the conduit, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), using each device type's mounting and conduit type and each conduit type's elevation (close wall devices are joined by the shortest route). Add to Existing Circuit puts new devices after a device on the circuit, or into a run of conduit, rerouting the conduit through them. Reroute and Readdress does the same and also addresses the devices: a new route in order of selection, or new devices after the highest address or with the full circuit readdressed from the device they follow.
+- **Auto Circuit Config:** Device Type, Address Group and rounding for each family and type
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - NAC - Configurable
+- Readdresses NAC devices manually or automatically along the conduit, then marks the EOL device and fills the circuit totals, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), as Auto Circuit - SLC does, along with Add to Existing Circuit and Reroute and Readdress.
+- **Auto Circuit Config:** Device Type for each family and type
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitVoice.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitVoice.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - Voice - Configurable
+- Readdresses Voice devices manually or automatically along the conduit, then marks the EOL device and fills Circuit Wattage, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), as Auto Circuit - SLC does, along with Add to Existing Circuit and Reroute and Readdress.
+- **Auto Circuit Config:** Device Type for each family and type
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Clash.panel/LinkClash.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Clash.panel/LinkClash.pushbutton/icon.png" width="32" height="32" alt=""></picture> Link Clash - Configurable
+- Checks selected elements for clashes with MEP and structural elements in loaded Revit links and lists them in a results window with statuses. Auto Fix can shift or jog a clashing conduit to clear it.
+- **Link Clash - Config:** sets the distances and allowed fixes that Auto Fix uses
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Riser.panel/SlcRiser.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Riser.panel/SlcRiser.pushbutton/icon.png" width="32" height="32" alt=""></picture> SLC Riser - Configurable
+- Draws a one-line SLC riser diagram in a drafting view, with each device shown in order of connection along the conduit and labeled with its SLC address.
+- The head end panel is chosen from a list (panels with FACU / FACP / FAP / FAC in the family name that are also Head End in Auto Circuit Config or have a Panel # parameter) or selected in the model. If no conduit is connected to the panel, the conduit is traced from the nearest element within 5' that has conduit connected, a GUTTER-BOX family 1-2' above the panel first.
+- **Update Selected One-Line:** run SLC Riser or NAC Riser from a drafting view, pick a one-line group, and its
+  circuit is traced again and redrawn in place with the current symbols, callouts and settings. Each one-line ends
+  with SLC RETURN / NAC RETURN; the panel detail's Panel Model comes from the panel's Model.
+- **Earlier phases:** devices created in a phase before the view's can be drawn halftone (symbols, keynotes,
+  callouts and leaders, address and Panel # text, stacked symbols) - the riser asks. Updating from a drafting view uses the
+  Current phase set in Riser - Config, or asks (with a switch to keep the choice as that default).
+- **Keynote / Function symbols:** a type's optional Keynote/Function Symbol (Riser - Config table) is drawn
+  above its device; Keynote/Function Symbol Offset and Panel # text offset set the gaps above the symbol.
+- **Update Panel:** from the same drafting view options, every one-line of one panel in the view is traced again and
+  redrawn (lowest loop / circuit first) as one undo step, with one summary; each question is asked once for all of them.
+  NAC Riser (power supplies nested in the panel detail) also deletes circuits no longer in the model, draws new circuits
+  on their power supply's output (N2-3 -> line 3 of power supply 2), and marks outputs with no circuit as SPARE.
+- **Riser - Config (SLC Riser tab):** sets the drawing settings (including the panel detail family drawn for the head end, the circuit label's offset from the start of the one-line, and the line end: text or a Generic Annotation) and the symbols used for each device type, and an
+  optional address callout symbol per Address Group subgroup (Auto Circuit Config) used instead of the 45 degree
+  address text, placed in a band below the line's address text with detail lines to the device (build callouts as
+  Generic Annotations with their origin at the top); the callout's parameters are filled from the device's same-named
+  parameters
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Riser.panel/NacRiser.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Riser.panel/NacRiser.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Riser - Configurable
+- Draws a one-line NAC riser diagram the same way as SLC Riser: pick the power supply and the first device, and each NAC circuit leaving the power supply is drawn as one row in order of connection, labeled with its circuit (N1-2) and each device with its NAC Address and candela (N1-1.2 / 30CD) as level text centred under the symbol. Circuit N lines up with reference line N of the panel detail (the family set on the NAC Riser tab of Riser - Config), filled in with the power supply's Panel #, Panel Model, Location (room or space name) and Power Supply #1-3 (the number in each, e.g. NACP-01 -> 1).
+- The power supply is chosen from a list (NAC / NCP / NACP in the family name, plus Head End in Auto Circuit Config or a Panel # parameter) or selected in the model.
+- **Riser - Config (NAC Riser tab):** its own drawing settings (including its own panel detail family) and symbols, kept apart from SLC Riser's
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeSwap.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeSwap.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Pipe Swap - Configurable
+- Changes the pipe type of a VESDA run without Revit's Change Type rebuilding it: pipes get the new type and keep their size, and elbows / tees (plus crosses, transitions, unions, caps) are swapped for the parts in the new type's Routing Preferences, in place and still connected.
+- Sampling point families are never changed. Pick a pipe, fitting or tag and choose Whole connected run (stops at equipment such as the detector) or Selected only. If the run has several pipe types you choose which to change.
+- Every connection is checked afterwards; any that came apart are rejoined, or listed and left selected with the choice to keep or undo the swap.
+- ADDRESS follows the new type's number (the last number in the type name): swapped pipes are set to `<Panel #>: PORT 1` from the Panel # of the detector (Fire Alarm Device) the run connects to, or `ASD-##: PORT 1` if it has none, and sampling points on a swapped pipe `P4:S0:H3` → `P1:S0:H3` (S# and H# are not changed).
+- **VESDA Pipe Swap - Config:** tick which Pipe Fitting / Pipe Accessory families are sampling points (saved per user by family name)
 
 ## Install
 
@@ -27,16 +71,17 @@ This repository is private, so pyRevit needs a GitHub personal access token to d
 
 ### Branches
 
-- `main` holds the released tools (Conduit, Clash, Addressing). Installs pull this branch by default.
+- `main` holds the released tools (Routing and Addressing, Clash, Riser, VESDA and their configs). Installs pull
+  this branch by default.
 - `dev` holds every tool, including ones still being tested. To test on your own machine, reinstall from it
-  (back up `lib\mounting_rules.json` first; it lives in the extension folder and is removed with it):
+  (your saved settings are in `%APPDATA%`, so they are kept):
 
   ```
   pyrevit extensions delete EWTestSuite
   pyrevit extend ui EWTestSuite https://github.com/WolfemanX2/ew-test-suite.git --branch=dev --username=<your GitHub user> --password=<token>
   ```
 
-  Put `mounting_rules.json` back in `lib`, then Reload. pyRevit **Update** then pulls `dev` on that machine.
+  Then Reload. pyRevit **Update** then pulls `dev` on that machine.
   When a tool is ready, merge `dev` into `main`.
 
 ### Updating
@@ -54,43 +99,107 @@ pyRevit Settings > Custom Extension Directories. Update later with `git pull` in
 
 ## Saved settings
 
+Every config tool saves each user's settings in `%APPDATA%\pyRevit\EWTestSuite\`, so pyRevit updates and
+reinstalls never overwrite or remove them. All of them are read and written by `lib/config_store.py`.
+
+**Office defaults:** put a default file in `config/` and a user with no settings file yet starts from a copy of
+it. Users who already have their own file keep it.
+
+| Config tool | User's file | Office default in `config/` |
+|---|---|---|
+| Auto Circuit Config | `circuit_config.json` | `circuit_config.default.json` |
+| Link Clash - Config | `clash_rules.json` | `clash_rules.default.json` |
+| Riser - Config, SLC Riser tab (symbols) | `riser_symbols.json` | `riser_symbols.default.json` |
+| Riser - Config, SLC Riser tab (drawing settings) | `riser_settings.json` | `riser_settings.default.json` |
+| Riser - Config, NAC Riser tab (symbols) | `nac_riser_symbols.json` | `nac_riser_symbols.default.json` |
+| Riser - Config, NAC Riser tab (drawing settings) | `nac_riser_settings.json` | `nac_riser_settings.default.json` |
+
+Auto Circuit Config replaced Routing Preferences (Auto Conduit) and NAC / Voice Types, and is read by the Auto
+Circuit tools. The first time it opens, it is filled from their saved settings (including an old
+`lib\mounting_rules.json`).
+
+To make everyone share one file instead, set the `*_PATH` setting at the top of that config's `lib` file to a
+network location (then no default is copied).
+
 ### Auto Fix rules: office default + each user's copy
 
 - `config/clash_rules.default.json` (in this repository) is the starting point. Edit it here on GitHub to
-  change what everyone starts with. Lengths are in inches; the settings are the ones in the Auto Fix Rules
+  change what everyone starts with. Lengths are in inches; the settings are the ones in the Link Clash - Config
   window. Valid choices for the text settings:
   - `elevation_mode`: `Never (jogs only)`, `Before trying jogs`, `After trying jogs`
   - `device_mode`: `Ask each time`, `Device remains in place`, `Adjust the device's elevation too`
   - `v_jog_min_angle` / `v_jog_max_angle`: multiples of 5 from 5 to 90
 - Each user's own copy is `%APPDATA%\pyRevit\EWTestSuite\clash_rules.json`. It is created from the default
-  the first time Link Clash or Auto Fix Rules needs it, and after that only the Auto Fix Rules tool changes it.
+  the first time Link Clash or Link Clash - Config needs it, and after that only the Link Clash - Config tool changes it.
   pyRevit updates never overwrite it.
 - Changing the default later does not change existing users' copies, except for settings their copy doesn't
   have yet (new settings in a later version are filled in from the default). Users can pick up the new default
-  with **Reset to office defaults** in Auto Fix Rules, then Save.
+  with **Reset to office defaults** in Link Clash - Config, then Save.
 - To make everyone share one rules file instead, set `RULES_PATH` in `lib/clash_rules.py` to a network location.
 
 ### Other settings
 
-- `lib/mounting_rules.json` (Routing Preferences). Not part of the repository, so updates never overwrite it.
-  To share it, set `RULES_PATH` in `lib/mounting_rules.py` to a network location.
-- NAC / Voice lookup table: `%APPDATA%\pyRevit\EWTestSuite\nac_voice_types.json` per user. pyRevit updates never
-  overwrite it. To share it, set `TABLE_PATH` in `lib/nac_voice_types.py` to a network location.
+- Conduit routing settings for Auto Circuit's Route Conduit (obstacle avoidance, stub and leg lengths, default
+  elevation, highlight color, prompt wording) are at the top of `lib/conduit_routing.py`.
+- Auto Circuit Config: `%APPDATA%\pyRevit\EWTestSuite\circuit_config.json` per user. To share it, set
+  `CONFIG_PATH` in `lib/circuit_config.py` to a network location. Its **Detect Types in Project** button fills Mounting,
+  Device Type and Conduit Type from each type's family / type name and parameters (asks blanks only or replace, then
+  shows the changes to tick before they go in the table). A type that matches more than one kind of device (Head End,
+  SLC or NAC - e.g. Panel # and SLC Address) is asked about first, once per family. The rules (keywords, required parameters, and the conduit
+  type name for each Device Type) are on its **Detection Rules** tab and saved in the same file; the starting rules
+  are in `lib/family_detection.py`.
+- Riser symbol table: `%APPDATA%\pyRevit\EWTestSuite\riser_symbols.json` per user. pyRevit updates never
+  overwrite it. To share it, set `TABLE_PATH` in `lib/slc_riser.py` to a network location.
+- Riser drawing settings (view scale, spacing, devices per line, text offset): `%APPDATA%\pyRevit\EWTestSuite\riser_settings.json`
+  per user, changed on the SLC Riser tab of Riser - Config. To share them, set `SETTINGS_PATH` in `lib/slc_riser.py` to a network location.
+- NAC Riser symbol table and drawing settings: `nac_riser_symbols.json` and `nac_riser_settings.json` in the same folder,
+  changed on the NAC Riser tab of Riser - Config. To share them, set `TABLE_PATH` / `SETTINGS_PATH` in `lib/nac_riser.py`.
 - Clash statuses: `%APPDATA%\pyRevit\LinkClash\` per model. To share them, set `STATUS_DIR` in the Link
   Clash script to a network location.
 
+
 ## Versions
 
-Each script has its version on line 2.
+Each script has its version on line 2, and each lib file lists its last five changes at the top. Tool names on
+`main` have no version number; the `dev` branch shows it in each name.
 
 | File | Version |
 |---|---|
-| Auto Conduit | v4 |
-| Routing Preferences | v1 |
-| Link Clash | v11 |
-| Auto Fix Rules | v5 |
-| lib/mounting_rules.py | v1 |
-| lib/clash_rules.py | v5 |
-| Address NAC / Voice | v2 |
-| NAC / Voice Types | v1 |
-| lib/nac_voice_types.py | v1 |
+| Link Clash | v14 |
+| NAC Riser | v36 |
+| SLC Riser | v66 |
+| Auto Circuit - NAC | v9 |
+| Auto Circuit - SLC | v10 |
+| Auto Circuit - Voice | v9 |
+| Auto Circuit Config | v14 |
+| Link Clash - Config | v6 |
+| Riser - Config | v22 |
+| VESDA Pipe Swap - Config | v1 |
+| VESDA Pipe Swap | v4 |
+| lib/addressing_ui.py | v4 |
+| lib/auto_circuit.py | v10 |
+| lib/circuit_config.py | v7 |
+| lib/circuit_config_editor.py | v14 |
+| lib/circuit_insert.py | v1 |
+| lib/circuit_rules.py | v2 |
+| lib/clash_rules.py | v6 |
+| lib/conduit_routing.py | v8 |
+| lib/conduit_trace.py | v9 |
+| lib/config_store.py | v2 |
+| lib/ew_common.py | v10 |
+| lib/family_detection.py | v4 |
+| lib/mounting_rules.py | v2 |
+| lib/nac_riser.py | v13 |
+| lib/nac_voice_addressing.py | v13 |
+| lib/nac_voice_config_editor.py | v1 |
+| lib/nac_voice_eol.py | v1 |
+| lib/nac_voice_types.py | v11 |
+| lib/riser_config_editor.py | v16 |
+| lib/riser_layout.py | v34 |
+| lib/riser_tool.py | v43 |
+| lib/slc_addressing.py | v8 |
+| lib/slc_config_editor.py | v4 |
+| lib/slc_riser.py | v27 |
+| lib/slc_session.py | v7 |
+| lib/vesda_pipe_swap.py | v4 |
+| lib/vesdanet_riser.py | v5 |

@@ -1,4 +1,6 @@
 layout:
-  - Conduit
+  - Routing and Addressing
   - Clash
-  - Addressing
+  - Riser
+  - VESDA
+  - Tool Configs
