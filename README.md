@@ -142,7 +142,8 @@ This repository is private, so pyRevit needs a GitHub personal access token to d
 
 ### Branches
 
-- `main` holds the released tools (Conduit, Clash, Addressing). Installs pull this branch by default.
+- `main` holds the released tools (Routing and Addressing, Clash, Riser, VESDA and their configs). Installs pull
+  this branch by default.
 - `dev` holds every tool, including ones still being tested. To test on your own machine, reinstall from it
   (your saved settings are in `%APPDATA%`, so they are kept):
 
