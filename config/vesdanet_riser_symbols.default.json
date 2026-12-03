@@ -1,0 +1,30 @@
+{
+  "NEX2-VESDA-VEP-A10-VPS-115-JBOXES : VEP-A00-1P (VEP1)": {
+    "role": "detector",
+    "symbol": "NEX2-SYMBOL-VESDA-VEP1 : NEX2-SYMBOL-VESDA-VEP1",
+    "symbols": [
+      "NEX2-SYMBOL-VESDA-VEP1 : NEX2-SYMBOL-VESDA-VEP1"
+    ]
+  },
+  "NEX2-VESDA-VEP-A10-VPS-115-JBOXES : VEP-A10-P (VEP4)": {
+    "role": "detector",
+    "symbol": "NEX2-SYMBOL-VESDA-VEP4 : NEX2-SYMBOL-VESDA-VEP4",
+    "symbols": [
+      "NEX2-SYMBOL-VESDA-VEP4 : NEX2-SYMBOL-VESDA-VEP4"
+    ]
+  },
+  "NEX2-VESDA-VEP-A10-VPS-115-JBOXES : VEU-A10": {
+    "role": "detector",
+    "symbol": "NEX2-SYMBOL-VESDA-VEU : NEX2-SYMBOL-VESDA-VEU",
+    "symbols": [
+      "NEX2-SYMBOL-VESDA-VEU : NEX2-SYMBOL-VESDA-VEU"
+    ]
+  },
+  "NEX2-XTRALIS-VPS-VEA-115UL : NEX2-XTRALIS-VPS-VEA-115UL": {
+    "role": "power_supply",
+    "symbol": "NEX2-SYMBOL-VESDA-VPS : NEX2-SYMBOL-VESDA-VPS",
+    "symbols": [
+      "NEX2-SYMBOL-VESDA-VPS : NEX2-SYMBOL-VESDA-VPS"
+    ]
+  }
+}

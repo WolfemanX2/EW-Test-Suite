@@ -174,7 +174,8 @@ Every config tool saves each user's settings in `%APPDATA%\pyRevit\EWTestSuite\`
 reinstalls never overwrite or remove them. All of them are read and written by `lib/config_store.py`.
 
 **Office defaults:** put a default file in `config/` and a user with no settings file yet starts from a copy of
-it. Users who already have their own file keep it.
+it. Users who already have their own file keep it. The default must use the name in the table below (ending `.default.json`): a file uploaded
+with the user's file name (e.g. `circuit_config.json`) is not read.
 
 | Config tool | User's file | Office default in `config/` |
 |---|---|---|
@@ -184,6 +185,7 @@ it. Users who already have their own file keep it.
 | Riser - Config, SLC Riser tab (drawing settings) | `riser_settings.json` | `riser_settings.default.json` |
 | Riser - Config, NAC Riser tab (symbols) | `nac_riser_symbols.json` | `nac_riser_symbols.default.json` |
 | Riser - Config, NAC Riser tab (drawing settings) | `nac_riser_settings.json` | `nac_riser_settings.default.json` |
+| VESDA Pipe Swap - Config | `vesda_pipe_swap.json` | `vesda_pipe_swap.default.json` |
 
 Auto Circuit Config replaced Auto Conduit - Config, Address SLC - Config and Address NAC / Voice - Config, and is
 read by the Auto Circuit tools (the tools in Obsolete still read those three files). The first time it opens, it is
@@ -241,7 +243,7 @@ share are in `lib/addressing_ui.py`.
 | Auto Circuit - SLC | v10 |
 | Auto Circuit - NAC | v9 |
 | Auto Circuit - Voice | v9 |
-| lib/auto_circuit.py | v9 |
+| lib/auto_circuit.py | v10 |
 | lib/circuit_rules.py | v2 |
 | lib/ew_common.py | v10 |
 | lib/addressing_ui.py | v4 |
@@ -255,7 +257,7 @@ share are in `lib/addressing_ui.py`.
 | Link Clash | v14 |
 | Link Clash - Config | v6 |
 | lib/mounting_rules.py | v2 |
-| lib/conduit_routing.py | v7 |
+| lib/conduit_routing.py | v8 |
 | lib/clash_rules.py | v6 |
 | Address SLC | v12 |
 | lib/slc_session.py | v7 |
@@ -267,7 +269,7 @@ share are in `lib/addressing_ui.py`.
 | lib/nac_voice_eol.py | v1 |
 | lib/nac_voice_config_editor.py | v1 |
 | lib/nac_voice_types.py | v11 |
-| lib/conduit_trace.py | v8 |
+| lib/conduit_trace.py | v9 |
 | SLC Riser | v66 |
 | NAC Riser | v36 |
 | VESDANET Riser | v8 |
@@ -285,9 +287,9 @@ share are in `lib/addressing_ui.py`.
 | Tag Shared Params | v1 |
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
-| VESDA Pipe Swap | v4 |
-| VESDA Pipe Swap - Config | v1 |
-| lib/vesda_pipe_swap.py | v4 |
+| VESDA Pipe Swap | v5 |
+| VESDA Pipe Swap - Config | v2 |
+| lib/vesda_pipe_swap.py | v5 |
 | Save Position | v1 |
 | Apply Position | v2 |
 | Sync Positions | v1 |
