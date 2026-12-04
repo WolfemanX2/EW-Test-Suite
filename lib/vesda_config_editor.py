@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v1
+# vesda_config_editor module - version v2
 # Change log (last change first):
+#   v2 - VESDA Pipe Swap - Config fix: reference System.Data (and the WPF assemblies) before importing them -
+#        the window failed to open with "No module named Data".
 #   v1 - VESDA Pipe Swap - Config v3: new - the families as a table (Family Name, Fitting Type, Exclude from
 #        Swapping Yes / No) with a search box and Set Selected to Yes / No, in place of the tick list.
 """The VESDA Pipe Swap - Config window: every Pipe Fitting and Pipe Accessory family in a table.
@@ -9,6 +11,9 @@ Exclude from Swapping = Yes marks a family as a sampling point: VESDA Pipe Swap 
 P# of its ADDRESS. One row per family (not per type). Families saved as Yes that aren't loaded in this project are
 listed too, so they're kept. show(doc) -> the family names set to Yes after Save, else None."""
 import clr
+clr.AddReference("System.Data")             # needed before System.Data can be imported
+clr.AddReference("PresentationCore")
+clr.AddReference("PresentationFramework")   # System.Windows.Controls (DataGridEditingUnit)
 from System import String
 from System.Data import DataTable
 from pyrevit import forms
