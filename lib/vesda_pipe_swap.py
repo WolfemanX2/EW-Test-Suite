@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v5
+# vesda_pipe_swap module - version v6
 # Change log (last change first):
+#   v6 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: sampling points reached through flex pipes (flex off a
+#        tee) get their P# renumbered too - flex pipes are never changed, nor fittings joined only to flex; Revit's
+#        "swapping MEP fittings may cause unexpected results" warning is dismissed (quiet_warning - the tool checks
+#        every connection itself); config_rows / fitting_kind_name for the config's table.
 #   v5 - VESDA Pipe Swap v5 / VESDA Pipe Swap - Config v2: a user with no settings file yet starts from the office
 #        default config/vesda_pipe_swap.default.json (the sampling families).
 #   v4 - Code audit (VESDA Pipe Swap v4, no change in use): the pipes' sizes are all read first, the pipes all take
@@ -10,9 +14,6 @@
 #        from the Fire Alarm Device (detector) the run connects to; "ASD-##" when it has none or none is found.
 #   v2 - VESDA Pipe Swap v2: ADDRESS follows the new pipe type's number - "...PORT #" on the swapped pipes and
 #        the P# of "P#:S#:H#" on the sampling points joined to them (S# and H# are left as they are).
-#   v1 - VESDA Pipe Swap v1 / VESDA Pipe Swap - Config v1: new. Sampling point families (the config), collecting a
-#        pipe run, and swapping pipe type plus elbows / tees from the new type's Routing Preferences while leaving
-#        the sampling point families untouched.
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -21,19 +22,23 @@ replaces the sampling point tees and can break the run. This instead:
   - swaps each ordinary fitting (elbow, tee, cross, transition, union, cap) for the part the new type's Routing
     Preferences gives for that fitting's kind and size, keeping it in place and connected,
   - never touches a fitting or accessory whose family is listed as a sampling point in VESDA Pipe Swap - Config,
+    nor flex pipes (sampling points on flex pipes off a tee) or fittings joined only to flex pipes,
   - checks every connection afterwards, rejoins any that came apart, and reports what it couldn't,
   - renumbers the ADDRESS parameter to the new type's number (port_number: the last number in the type name):
     pipes are written "<Panel #>: PORT 1" from the detector (Fire Alarm Device) the run connects to, or
-    "ASD-##: PORT 1" when it has no Panel #; sampling points joined to a swapped pipe "P4:S0:H3" -> "P1:S0:H3".
+    "ASD-##: PORT 1" when it has no Panel #; sampling points on a swapped pipe - on it, on a fitting of it, or at
+    the end of a flex pipe off one of its tees - "P4:S0:H3" -> "P1:S0:H3".
 
-Config        sampling_families() / save_sampling_families(names) / config_path()
+Config        sampling_families() / save_sampling_families(names) / config_path() / config_rows(doc)
 Run           is_run_part, is_sampling, collect_run(starts, follow_run)
 Swap          plan(...) -> Plan, Plan.apply(doc, target_type)  (call inside a transaction)"""
 from Autodesk.Revit.DB import (BuiltInCategory, BuiltInParameter, ConnectorType, FamilyInstance,
                                PartType, RoutingPreferenceRuleGroupType, PrimarySizeCriterion)
-from Autodesk.Revit.DB.Plumbing import Pipe
+from Autodesk.Revit.DB.Plumbing import Pipe, FlexPipe
 
 import re
+import System
+from Autodesk.Revit.DB import FilteredElementCollector, Family
 
 import ew_common as ec          # shared helpers (lib/ew_common.py)
 import conduit_trace as ct      # connector walk (lib/conduit_trace.py), used here with the piping domain
@@ -81,6 +86,41 @@ def sampling_families():
     return [n for n in data.get("sampling_families", []) if n]
 
 
+def fitting_kind_name(family):
+    """What kind of fitting a family is, for the config table: its Part Type ('Elbow', 'Tee', 'Multi Port' ...)
+    for a pipe fitting, 'Pipe Accessory' for an accessory."""
+    try:
+        if ec.eid_int(family.FamilyCategory.Id) == int(BuiltInCategory.OST_PipeAccessory):
+            return "Pipe Accessory"
+    except Exception:
+        pass
+    try:
+        value = family.get_Parameter(BuiltInParameter.FAMILY_CONTENT_PART_TYPE).AsInteger()
+        name = System.Enum.ToObject(PartType, value).ToString()
+    except Exception:
+        return "Pipe Fitting"
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)       # MultiPort -> Multi Port
+
+
+def config_rows(doc):
+    """[(family name, fitting kind or None if not loaded here, excluded)] for the config table: every Pipe Fitting
+    and Pipe Accessory family loaded in the project, plus families saved as excluded that aren't loaded here."""
+    saved = sampling_families()
+    saved_lower = set(n.lower() for n in saved)
+    cat_ids = set(int(c) for c in SAMPLING_CATEGORIES)
+    rows, seen = [], set()
+    for fam in FilteredElementCollector(doc).OfClass(Family):
+        try:
+            if fam.FamilyCategory is None or ec.eid_int(fam.FamilyCategory.Id) not in cat_ids:
+                continue
+        except Exception:
+            continue
+        rows.append((fam.Name, fitting_kind_name(fam), fam.Name.lower() in saved_lower))
+        seen.add(fam.Name.lower())
+    rows += [(n, None, True) for n in saved if n.lower() not in seen]
+    return sorted(rows, key=lambda r: r[0].lower())
+
+
 def save_sampling_families(names):
     data = cs.read_json(config_path(), {}) or {}
     data["sampling_families"] = sorted(set(n for n in names if n), key=lambda n: n.lower())
@@ -115,6 +155,31 @@ def family_name(el):
 def is_sampling(el, names_lower):
     """True for a fitting / accessory whose family is listed as a sampling point."""
     return isinstance(el, FamilyInstance) and family_name(el).lower() in names_lower
+
+
+def is_flex(el):
+    return isinstance(el, FlexPipe)
+
+
+def quiet_warning(text):
+    """The Revit warnings VESDA Pipe Swap dismisses: 'swapping MEP fittings may cause unexpected results'. The
+    tool checks every connection itself after the swap (rejoins, or lists and selects what broke)."""
+    t = text.lower()
+    return "fitting" in t and ("swap" in t or "unexpected" in t)
+
+
+def sampling_reached(pipes, sampling_lower):
+    """{id: sampling point} on these pipes: joined to one, or reached from one through fittings, accessories and
+    flex pipes (a sampling point at the end of a flex pipe off a tee) - never through another rigid pipe."""
+    out = {}
+    def enter(n):
+        return is_run_part(n) and not is_pipe(n)
+    for p in pipes:
+        parent, elements, order = ct.walk(p, enter, domain=ct.PIPING)
+        for i, el in elements.items():
+            if i != ec.eid(p) and is_sampling(el, sampling_lower):
+                out[i] = el
+    return out
 
 
 def is_fitting(el):
@@ -334,30 +399,30 @@ class Plan(object):
         self.pipes = [e for e in elements if is_pipe(e) and ec.eid_int(e.GetTypeId()) in swap_type_ids]
         self.sampling = [e for e in elements if is_sampling(e, sampling_lower)]
         pipe_ids = set(ec.eid(p) for p in self.pipes)
-        # Sampling points to renumber: those joined to a swapped pipe (picked or not).
-        joined = {}
-        for p in self.pipes:
-            for group in ct.connected_elements(p, ct.PIPING):
-                for n in group:
-                    if is_sampling(n, sampling_lower):
-                        joined[ec.eid(n)] = n
+        # Sampling points to renumber: those on a swapped pipe (picked or not), including ones at the end of a flex
+        # pipe off one of its tees.
+        joined = sampling_reached(self.pipes, sampling_lower)
         self.sampling_on_pipes = list(joined.values())
         known = set(ec.eid(e) for e in self.sampling)
         self.sampling += [e for i, e in joined.items() if i not in known]     # protect them too
-        self.fittings, self.kept_by_other_pipe = [], []
+        self.fittings, self.kept_by_other_pipe, self.kept_on_flex = [], [], []
         for e in elements:
             if not is_fitting(e) or is_sampling(e, sampling_lower):
                 continue
             if picked_fittings_only:
                 self.fittings.append(e)
                 continue
-            # A fitting is swapped when it joins a pipe being swapped and no pipe that is staying as it is.
-            joined_pipes = []
+            # A fitting is swapped when it joins a pipe being swapped and no pipe that is staying as it is. A fitting
+            # joined only to other fittings (an elbow on a tee) is part of the run and is swapped; one joined to flex
+            # pipe but no rigid pipe (out on a sampling branch) is left as it is. Flex pipes are never changed.
+            joined_pipes, on_flex = [], False
             for group in ct.connected_elements(e, ct.PIPING):
                 joined_pipes.extend(n for n in group if is_pipe(n))
-            # (A fitting joined only to other fittings, e.g. an elbow on a tee, is part of the run and is swapped.)
+                on_flex = on_flex or any(is_flex(n) for n in group)
             if any(ec.eid(n) not in pipe_ids for n in joined_pipes):
                 self.kept_by_other_pipe.append(e)
+            elif on_flex and not joined_pipes:
+                self.kept_on_flex.append(e)
             else:
                 self.fittings.append(e)
         # Results
@@ -504,6 +569,8 @@ class Plan(object):
         if self.kept_by_other_pipe:
             lines.append("  %d fitting(s) left as they were: they also join a pipe that isn't being swapped"
                          % len(self.kept_by_other_pipe))
+        if self.kept_on_flex:
+            lines.append("  %d fitting(s) on flex pipe left as they were" % len(self.kept_on_flex))
         if self.other_kind:
             lines.append("  %d fitting(s) of another kind left as they were" % self.other_kind)
         if self.no_rule:

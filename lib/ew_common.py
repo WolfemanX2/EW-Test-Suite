@@ -38,15 +38,20 @@ make_highlight / highlight                           colour picked elements in t
 
 Changing the model:
 commit               run a change in a transaction; None if Revit kept it, otherwise the reason it didn't
+                     (quiet=: dismiss the Revit warnings a rule picks, e.g. one the tool checks for itself)
 bend_fitting         the bend (elbow) fitting a conduit type uses, or None: without one Revit can't make a bend
 copy_matching_params fill an element's own parameters from the same-named ones of another element and its type
 named_value          text of the parameter with a given name (case ignored) on an element or its type, or ''
+
+Windows:
+like_text            text made safe inside a DataView LIKE filter (a table's search box)
 
 Messages:
 alert                pyRevit's message box (forms.alert, same arguments) without the warning icon and sound"""
 from Autodesk.Revit.DB import (BuiltInCategory, BuiltInParameter, IndependentTag, Transaction, TransactionStatus,
                                OverrideGraphicSettings, Color, FillPatternElement, FilteredElementCollector,
-                               StorageType, InternalDefinition)
+                               StorageType, InternalDefinition, IFailuresPreprocessor, FailureSeverity,
+                               FailureProcessingResult)
 from Autodesk.Revit.DB.Electrical import Conduit
 from Autodesk.Revit.UI.Selection import ISelectionFilter
 from System.Windows.Input import Keyboard, ModifierKeys
@@ -358,11 +363,32 @@ def highlight(doc, uidoc, ogs, ids, tool_name):
 
 
 # ---------- Changing the model ----------
-def commit(t, work):
+class _QuietWarnings(IFailuresPreprocessor):
+    """Dismisses the warnings (never errors) whose text the rule accepts, before Revit shows them."""
+    def __init__(self, rule):
+        self.rule = rule
+
+    def PreprocessFailures(self, accessor):
+        for f in list(accessor.GetFailureMessages()):
+            try:
+                if f.GetSeverity() == FailureSeverity.Warning and self.rule(f.GetDescriptionText() or ""):
+                    accessor.DeleteWarning(f)
+            except Exception:
+                pass
+        return FailureProcessingResult.Continue
+
+
+def commit(t, work, quiet=None):
     """Runs work() inside the transaction t (not started yet) and commits it.
     Returns None if Revit kept the change, otherwise the reason it didn't: the error, or "the change was rolled
-    back" (a warning the user cancels rolls the transaction back without an exception)."""
+    back" (a warning the user cancels rolls the transaction back without an exception).
+    quiet: optional rule(warning text) -> True for Revit warnings to dismiss without showing them - only for
+    warnings the tool checks for itself."""
     try:
+        if quiet is not None:
+            opts = t.GetFailureHandlingOptions()
+            opts.SetFailuresPreprocessor(_QuietWarnings(quiet))
+            t.SetFailureHandlingOptions(opts)
         t.Start()
         work()
         if t.Commit() != TransactionStatus.Committed:
@@ -496,6 +522,15 @@ def named_value(el, name):
             if text:
                 return text
     return ""
+
+
+# ---------- Windows ----------
+def like_text(text):
+    """Text made safe inside a DataView LIKE pattern (a table's search box)."""
+    out = []
+    for ch in text.replace("'", "''"):
+        out.append("[%s]" % ch if ch in "[]*%" else ch)
+    return "".join(out)
 
 
 # ---------- Messages ----------
