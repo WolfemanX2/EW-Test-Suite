@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# circuit_config_editor module - version v14
+# circuit_config_editor module - version v15
 # Change log (last change first):
+#   v15 - VESDA Pipe Swap - Config v3 (no change in use): _like now calls the shared copy, ec.like_text.
 #   v14 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
 #         AutoCircuitConfig.pushbutton); the window's title and messages say Auto Circuit Config.
 #   v13 - Family Defaults Config v13: Close wall devices box under Conduit Elevations (blank = 2'-0", 0 = never),
@@ -11,9 +12,6 @@
 #   v11 - Family Defaults Config v11 (cleanup, no change in use): the first match of each setting comes from
 #         family_detection.first_values (no copy here); _elevation_changed renamed _mark_dirty (it also tracks the
 #         Detection Rules tables); _unsaved removed (self._dirty is used directly).
-#   v10 - Family Defaults Config v10: a type matching Device Type rules of more than one group (Head End / SLC / NAC,
-#         e.g. Panel # and SLC Address, with or without an SLC keyword) is asked about - once per family and set of matches, with why each matched -
-#         before the review list (_resolve_device_conflicts).
 """The Auto Circuit Config window (lib/circuit_config.py holds the settings). show_editor(doc).
 
 Family Defaults tab: every Fire Alarm Device and Electrical Equipment family in the project (and any in the settings
@@ -81,11 +79,8 @@ def cell_text(v):
 
 
 def _like(text):
-    """Text made safe inside a DataView LIKE pattern."""
-    out = []
-    for ch in text.replace("'", "''"):
-        out.append("[%s]" % ch if ch in "[]*%" else ch)
-    return "".join(out)
+    """Text made safe inside a DataView LIKE pattern (ew_common)."""
+    return ec.like_text(text)
 
 
 def project_types(doc):

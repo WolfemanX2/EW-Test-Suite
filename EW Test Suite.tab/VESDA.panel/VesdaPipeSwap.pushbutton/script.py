@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v5
+# VESDA Pipe Swap script - version v6
+# v6 - sampling points at the end of flex pipes get their P# too (flex pipes never change); Revit's 'swapping MEP
+#      fittings may cause unexpected results' warning is no longer shown - the tool checks every connection itself
 # v4 - faster on long runs: one regenerate for all the pipes' new type (lib/vesda_pipe_swap.py v4)
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
@@ -8,14 +10,15 @@ __title__ = "VESDA\nPipe Swap"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
-           "accessories whose family is listed in VESDA Pipe Swap - Config as a sampling point are never changed.\n\n"
+           "accessories set to Exclude from Swapping in VESDA Pipe Swap - Config (the sampling points) are never "
+           "changed, nor flex pipes or fittings out on them.\n\n"
            "Select pipes, fittings or their tags first, or pick when asked. Choose 'Whole connected run' to follow "
            "the pipe from what you picked (it stops at equipment such as the detector) or 'Selected only'. "
            "Afterwards every connection is checked; any that came apart are rejoined, or left selected and listed.\n\n"
            "ADDRESS is renumbered to the new type's number (the last number in its name, e.g. 'VESDA Pipe 1' = 1): "
            "swapped pipes are set to '<Panel #>: PORT 1', Panel # taken from the detector (Fire Alarm Device) the run "
-           "connects to, or 'ASD-##: PORT 1' if it has none; sampling points on a swapped pipe 'P4:S0:H3' become "
-           "'P1:S0:H3' (S# and H# are not changed).")
+           "connects to, or 'ASD-##: PORT 1' if it has none; sampling points on a swapped pipe, including those at the end of a flex pipe off a tee, "
+           "'P4:S0:H3' become 'P1:S0:H3' (S# and H# are not changed).")
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import FilteredElementCollector, Transaction, ElementId
@@ -139,7 +142,7 @@ def main():
             if answer != KEEP:
                 raise _Undo("The swap was undone.")
 
-    error = ec.commit(Transaction(doc, TITLE), work)
+    error = ec.commit(Transaction(doc, TITLE), work, quiet=vps.quiet_warning)
     if error:
         ec.alert(error, title=TITLE)
         return
