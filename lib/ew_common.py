@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v10
+# ew_common module - version v11
 # Change log (last change first):
+#   v11 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: commit takes quiet= (a rule for Revit warnings to dismiss
+#         without showing them); like_text moved here from circuit_config_editor (filter boxes over a table).
 #   v10 - Sheet Positions - Config v2: format_length - a length in the project's units, for tables that show a length
 #         and read it back with parse_length.
 #   v9 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: picking marks the element together with its tags - root_element,
@@ -12,8 +14,6 @@
 #        bend_fitting (the bend a conduit type would use, for a clear message when it has none).
 #   v7 - VESDA Pipe Swap v3: named_value (text of a parameter by name, on the element or its type), moved here from
 #        riser_tool so VESDA Pipe Swap can read a detector's Panel #; riser_tool now uses this copy.
-#   v6 - SLC Riser v45: copy_matching_params matches names with case ignored and takes the type's value when the
-#        element's own is blank - the same rules as the riser's Panel # text, so a callout's Panel # always matches it.
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
