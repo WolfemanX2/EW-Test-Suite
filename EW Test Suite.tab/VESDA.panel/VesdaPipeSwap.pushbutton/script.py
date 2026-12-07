@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v7
+# VESDA Pipe Swap script - version v8
+# v8 - fittings keep their family (Revit refuses another family with the error 'Changing the family for a MEP
+#      fitting might cause unexpected results'): the new type is the Routing Preferences part in that family, else
+#      the family's type named for the new pipe ('90° - Pipe 4' -> '90° - Pipe 1')
 # v7 - fix: Revit's 'Changing the family for a MEP fitting might cause unexpected results' popup no longer shows
 #      (ew_common v12 - the v6 filter was attached before the transaction started, so it never ran)
 # v6 - sampling points at the end of flex pipes get their P# too (flex pipes never change); Revit's 'swapping MEP
@@ -8,7 +11,7 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v7"
+__title__ = "VESDA\nPipe Swap v8"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
