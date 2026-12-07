@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v7
+# vesda_pipe_swap module - version v8
 # Change log (last change first):
+#   v8 - VESDA Pipe Swap v8: a fitting is never changed to another family (Revit stops the whole swap with the
+#        error "Changing the family for a MEP fitting might cause unexpected results"). The new part comes from the
+#        fitting's own family: the first Routing Preferences rule in that family, else the family's type named like
+#        the current one with the pipe number changed ("90° - Pipe 4" -> "90° - Pipe 1"); otherwise it's left as
+#        it was and listed. replacement() -> candidates().
 #   v7 - VESDA Pipe Swap v7: quiet_warning names Revit's exact text ("Changing the family for a MEP fitting might
 #        cause unexpected results.").
 #   v6 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: sampling points reached through flex pipes (flex off a
@@ -12,15 +17,14 @@
 #   v4 - Code audit (VESDA Pipe Swap v4, no change in use): the pipes' sizes are all read first, the pipes all take
 #        the new type, then one regenerate (it was one per pipe) before any size Revit changed is put back - faster on
 #        long runs, and a size can no longer be read after a neighbouring pipe's change has already moved it.
-#   v3 - VESDA Pipe Swap v3: a swapped pipe's ADDRESS is written in full as "<Panel #>: PORT <n>", Panel # read
-#        from the Fire Alarm Device (detector) the run connects to; "ASD-##" when it has none or none is found.
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
 replaces the sampling point tees and can break the run. This instead:
   - changes each pipe's type and keeps its size,
-  - swaps each ordinary fitting (elbow, tee, cross, transition, union, cap) for the part the new type's Routing
-    Preferences gives for that fitting's kind and size, keeping it in place and connected,
+  - swaps each ordinary fitting (elbow, tee, cross, transition, union, cap) for a type of its own family: the
+    new type's Routing Preferences part when it's in that family, else the family's type named for the new pipe
+    ("90° - Pipe 4" -> "90° - Pipe 1"); Revit won't change an MEP fitting to another family,
   - never touches a fitting or accessory whose family is listed as a sampling point in VESDA Pipe Swap - Config,
     nor flex pipes (sampling points on flex pipes off a tee) or fittings joined only to flex pipes,
   - checks every connection afterwards, rejoins any that came apart, and reports what it couldn't,
@@ -31,7 +35,7 @@ replaces the sampling point tees and can break the run. This instead:
 
 Config        sampling_families() / save_sampling_families(names) / config_path() / config_rows(doc)
 Run           is_run_part, is_sampling, collect_run(starts, follow_run)
-Swap          plan(...) -> Plan, Plan.apply(doc, target_type)  (call inside a transaction)"""
+Swap          candidates / pick_part, Plan(...), Plan.apply(doc, target_type)  (call inside a transaction)"""
 from Autodesk.Revit.DB import (BuiltInCategory, BuiltInParameter, ConnectorType, FamilyInstance,
                                PartType, RoutingPreferenceRuleGroupType, PrimarySizeCriterion)
 from Autodesk.Revit.DB.Plumbing import Pipe, FlexPipe
@@ -301,15 +305,15 @@ def _size_ok(rule, size):
     return True
 
 
-def replacement(doc, pipe_type, kind, size, sampling_lower):
-    """The fitting type the pipe type's Routing Preferences give for this kind of fitting at this size, or None.
-    The first rule (in Routing Preferences order) whose size range fits and whose family is that kind of fitting.
-    Sampling point families are never picked."""
+def candidates(doc, pipe_type, kind, size, sampling_lower):
+    """The fitting types the pipe type's Routing Preferences give for this kind of fitting at this size, in rule
+    order: rules whose size range fits, families of that kind first (a tee only ever gets a tee - the Junctions
+    group also holds taps). Sampling point families are never included."""
     group = GROUPS.get(kind)
     if group is None:
-        return None
+        return []
     rpm = pipe_type.RoutingPreferenceManager
-    any_kind = []
+    same_kind, any_kind = [], []
     for i in range(rpm.GetNumberOfRules(group)):
         try:
             rule = rpm.GetRule(group, i)
@@ -323,13 +327,56 @@ def replacement(doc, pipe_type, kind, size, sampling_lower):
                 continue
         except Exception:
             pass
-        if _family_part_type(sym) == kind:
-            return sym
-        any_kind.append(sym)
-    # A tee must come back as a tee (the Junctions group also holds taps); other groups only hold their own kind.
+        (same_kind if _family_part_type(sym) == kind else any_kind).append(sym)
     if kind == int(PartType.Tee):
+        return same_kind
+    return same_kind + any_kind
+
+
+def _number_swapped(name, number):
+    """name with its last whole number changed to number ("90° - Pipe 4", 1 -> "90° - Pipe 1"), or None."""
+    found = list(re.finditer(r"\d+", name or ""))
+    if not found:
         return None
-    return any_kind[0] if any_kind else None
+    m = found[-1]
+    return name[:m.start()] + str(number) + name[m.end():]
+
+
+def same_family_type(doc, fitting, number):
+    """The type of the fitting's own family named like its current type with the last number changed to the new
+    pipe type's number ("90° - Pipe 4" -> "90° - Pipe 1"), or None."""
+    if number is None:
+        return None
+    try:
+        current = fitting.Symbol
+        wanted = _number_swapped(ec.type_name(current), number)
+        if not wanted or wanted == ec.type_name(current):
+            return None
+        for sid in current.Family.GetFamilySymbolIds():
+            sym = doc.GetElement(sid)
+            if sym is not None and ec.type_name(sym).strip().lower() == wanted.strip().lower():
+                return sym
+    except Exception:
+        pass
+    return None
+
+
+def pick_part(doc, fitting, target_type, kind, size, number, sampling_lower):
+    """(the type to change the fitting to, or None; the other families Routing Preferences named, if that's why
+    None). Only a type of the fitting's own family is ever returned: Revit refuses to change an MEP fitting to
+    another family ("Changing the family for a MEP fitting might cause unexpected results" is an error)."""
+    found = candidates(doc, target_type, kind, size, sampling_lower)
+    try:
+        family_id = fitting.Symbol.Family.Id
+    except Exception:
+        return None, []
+    for sym in found:
+        if sym.Family.Id == family_id:
+            return sym, []
+    sym = same_family_type(doc, fitting, number)
+    if sym is not None:
+        return sym, []
+    return None, sorted(set(c.Family.Name for c in found))
 
 
 # ---------------- ADDRESS ----------------
@@ -431,6 +478,7 @@ class Plan(object):
         self.fittings_changed = 0
         self.size_problems = []         # pipes whose size the new type couldn't keep
         self.no_rule = {}               # "kind at size" -> count, fittings left as they were
+        self.other_family = {}          # "kind (family): Routing Preferences families" -> count, left as they were
         self.other_kind = 0             # fittings of a kind with no Routing Preferences group (left as they were)
         self.broken = []                # (id, id) connections that came apart and couldn't be rejoined
         self.sampling_changed = []      # sampling points Revit changed or removed (the swap is undone)
@@ -488,17 +536,24 @@ class Plan(object):
         if resized:
             doc.Regenerate()    # the fittings below read their sizes after the pipes are back to theirs
 
-        # 2. Fittings: the new type's part for the same kind and size.
+        # 2. Fittings: the new type's part for the same kind and size, from the fitting's own family (Revit won't
+        #    change an MEP fitting to another family).
+        number = port_number(target_type)
         for f in self.fittings:
             kind = part_type(f)
             if kind not in GROUPS:
                 self.other_kind += 1
                 continue
             size = _fitting_size(f)
-            sym = replacement(doc, target_type, kind, size, self.sampling_lower)
+            sym, others = pick_part(doc, f, target_type, kind, size, number, self.sampling_lower)
             if sym is None:
-                label = "%s at %s" % (KIND_NAMES.get(kind, "fitting"), _size_text(size))
-                self.no_rule[label] = self.no_rule.get(label, 0) + 1
+                if others:
+                    label = "%s (%s): Routing Preferences use %s" % (KIND_NAMES.get(kind, "fitting"), family_name(f),
+                                                                    ", ".join(others))
+                    self.other_family[label] = self.other_family.get(label, 0) + 1
+                else:
+                    label = "%s at %s" % (KIND_NAMES.get(kind, "fitting"), _size_text(size))
+                    self.no_rule[label] = self.no_rule.get(label, 0) + 1
                 continue
             if f.GetTypeId() == sym.Id:
                 continue
@@ -579,6 +634,12 @@ class Plan(object):
             lines.append("No Routing Preferences part in %s for (left as they were):" % target_name)
             for label in sorted(self.no_rule):
                 lines.append("  %d x %s" % (self.no_rule[label], label))
+        if self.other_family:
+            lines.append("")
+            lines.append("Left as they were - no type for %s in their own family, and Revit can't change a fitting "
+                         "to another family:" % target_name)
+            for label in sorted(self.other_family):
+                lines.append("  %d x %s" % (self.other_family[label], label))
         if self.size_problems:
             lines.append("")
             lines.append("%d pipe(s) couldn't keep their size in %s (check its pipe segment sizes)."
