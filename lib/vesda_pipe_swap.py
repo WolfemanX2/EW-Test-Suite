@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v6
+# vesda_pipe_swap module - version v7
 # Change log (last change first):
+#   v7 - VESDA Pipe Swap v7: quiet_warning names Revit's exact text ("Changing the family for a MEP fitting might
+#        cause unexpected results.").
 #   v6 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: sampling points reached through flex pipes (flex off a
 #        tee) get their P# renumbered too - flex pipes are never changed, nor fittings joined only to flex; Revit's
 #        "swapping MEP fittings may cause unexpected results" warning is dismissed (quiet_warning - the tool checks
@@ -12,8 +14,6 @@
 #        long runs, and a size can no longer be read after a neighbouring pipe's change has already moved it.
 #   v3 - VESDA Pipe Swap v3: a swapped pipe's ADDRESS is written in full as "<Panel #>: PORT <n>", Panel # read
 #        from the Fire Alarm Device (detector) the run connects to; "ASD-##" when it has none or none is found.
-#   v2 - VESDA Pipe Swap v2: ADDRESS follows the new pipe type's number - "...PORT #" on the swapped pipes and
-#        the P# of "P#:S#:H#" on the sampling points joined to them (S# and H# are left as they are).
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -162,10 +162,11 @@ def is_flex(el):
 
 
 def quiet_warning(text):
-    """The Revit warnings VESDA Pipe Swap dismisses: 'swapping MEP fittings may cause unexpected results'. The
-    tool checks every connection itself after the swap (rejoins, or lists and selects what broke)."""
+    """The Revit message VESDA Pipe Swap dismisses: "Changing the family for a MEP fitting might cause unexpected
+    results." (shown when a fitting is swapped to another family). The tool checks every connection itself after the
+    swap (rejoins, or lists and selects what broke)."""
     t = text.lower()
-    return "fitting" in t and ("swap" in t or "unexpected" in t)
+    return "fitting" in t and ("unexpected" in t or "swap" in t)
 
 
 def sampling_reached(pipes, sampling_lower):

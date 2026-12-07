@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v11
+# ew_common module - version v12
 # Change log (last change first):
+#   v12 - VESDA Pipe Swap v7: commit(quiet=) works - the warning rule is attached after the transaction starts (Revit
+#         resets failure options on Start, so it never ran) and passed to Commit; the same rule also answers OK to a
+#         Revit dialog box whose text it accepts while the change runs.
 #   v11 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: commit takes quiet= (a rule for Revit warnings to dismiss
 #         without showing them); like_text moved here from circuit_config_editor (filter boxes over a table).
 #   v10 - Sheet Positions - Config v2: format_length - a length in the project's units, for tables that show a length
@@ -12,8 +15,6 @@
 #        Revit version, replacing Link Clash's make_id), parse_length (a length typed in project units, moved
 #        here from conduit_routing so Family Defaults Config no longer loads the routing engine to read one) and
 #        bend_fitting (the bend a conduit type would use, for a clear message when it has none).
-#   v7 - VESDA Pipe Swap v3: named_value (text of a parameter by name, on the element or its type), moved here from
-#        riser_tool so VESDA Pipe Swap can read a detector's Panel #; riser_tool now uses this copy.
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -38,7 +39,8 @@ make_highlight / highlight                           colour picked elements in t
 
 Changing the model:
 commit               run a change in a transaction; None if Revit kept it, otherwise the reason it didn't
-                     (quiet=: dismiss the Revit warnings a rule picks, e.g. one the tool checks for itself)
+                     (quiet=: dismiss the Revit warnings / answer OK to the dialogs a rule picks, e.g. one
+                     the tool checks for itself)
 bend_fitting         the bend (elbow) fitting a conduit type uses, or None: without one Revit can't make a bend
 copy_matching_params fill an element's own parameters from the same-named ones of another element and its type
 named_value          text of the parameter with a given name (case ignored) on an element or its type, or ''
@@ -378,20 +380,48 @@ class _QuietWarnings(IFailuresPreprocessor):
         return FailureProcessingResult.Continue
 
 
+def _quiet_options(t, preprocessor):
+    """The transaction's failure options with the preprocessor set (call after t.Start(): Start resets them)."""
+    opts = t.GetFailureHandlingOptions()
+    opts.SetFailuresPreprocessor(preprocessor)
+    t.SetFailureHandlingOptions(opts)
+    return opts
+
+
+def _dialog_answerer(rule):
+    """A DialogBoxShowing handler that answers OK to a Revit message / task dialog whose text the rule accepts."""
+    def handler(sender, args):
+        try:
+            text = getattr(args, "Message", None)
+            if text and rule(text):
+                args.OverrideResult(1)      # IDOK / TaskDialogResult.Ok
+        except Exception:
+            pass
+    return handler
+
+
 def commit(t, work, quiet=None):
     """Runs work() inside the transaction t (not started yet) and commits it.
     Returns None if Revit kept the change, otherwise the reason it didn't: the error, or "the change was rolled
     back" (a warning the user cancels rolls the transaction back without an exception).
-    quiet: optional rule(warning text) -> True for Revit warnings to dismiss without showing them - only for
-    warnings the tool checks for itself."""
+    quiet: optional rule(text) -> True for Revit warnings to dismiss without showing them (and Revit dialog boxes
+    to answer OK) - only for messages the tool checks for itself."""
+    uiapp, answerer, preprocessor = None, None, None
+    if quiet is not None:
+        preprocessor = _QuietWarnings(quiet)
+        try:
+            from pyrevit import HOST_APP
+            uiapp = HOST_APP.uiapp
+            answerer = _dialog_answerer(quiet)
+            uiapp.DialogBoxShowing += answerer
+        except Exception:
+            uiapp, answerer = None, None
     try:
-        if quiet is not None:
-            opts = t.GetFailureHandlingOptions()
-            opts.SetFailuresPreprocessor(_QuietWarnings(quiet))
-            t.SetFailureHandlingOptions(opts)
         t.Start()
+        opts = _quiet_options(t, preprocessor) if preprocessor is not None else None
         work()
-        if t.Commit() != TransactionStatus.Committed:
+        status = t.Commit(opts) if opts is not None else t.Commit()
+        if status != TransactionStatus.Committed:
             return "the change was rolled back"
         return None
     except Exception as ex:
@@ -401,6 +431,12 @@ def commit(t, work, quiet=None):
         except Exception:
             pass
         return str(ex)
+    finally:
+        if answerer is not None:
+            try:
+                uiapp.DialogBoxShowing -= answerer
+            except Exception:
+                pass
 
 
 # ---------- Conduit fittings ----------
