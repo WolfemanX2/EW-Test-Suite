@@ -2,7 +2,7 @@
 # vesda_pipe_swap module - version v7
 # Change log (last change first):
 #   v7 - VESDA Pipe Swap v7: quiet_warning names Revit's exact text ("Changing the family for a MEP fitting might
-#        cause unexpected results.") and also accepts it worded with 'family'.
+#        cause unexpected results.").
 #   v6 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: sampling points reached through flex pipes (flex off a
 #        tee) get their P# renumbered too - flex pipes are never changed, nor fittings joined only to flex; Revit's
 #        "swapping MEP fittings may cause unexpected results" warning is dismissed (quiet_warning - the tool checks
