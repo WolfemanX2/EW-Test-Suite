@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v6
+# VESDA Pipe Swap script - version v7
+# v7 - fix: Revit's 'Changing the family for a MEP fitting might cause unexpected results' popup no longer shows
+#      (ew_common v12 - the v6 filter was attached before the transaction started, so it never ran)
 # v6 - sampling points at the end of flex pipes get their P# too (flex pipes never change); Revit's 'swapping MEP
 #      fittings may cause unexpected results' warning is no longer shown - the tool checks every connection itself
 # v4 - faster on long runs: one regenerate for all the pipes' new type (lib/vesda_pipe_swap.py v4)
