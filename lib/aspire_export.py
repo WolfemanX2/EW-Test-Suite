@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v4
+# aspire_export module - version v5
 # Change log (last change first):
+#   v5 - Auto-Aspire v5: ASPIRE's full list of NFPA-UL268 7th Edition limits (from its General tab); VEWFD and EWFD
+#        first (UL268_MAIN), the rest under Other (UL268_OTHER); the High Airflow guess removed.
 #   v4 - Auto-Aspire v4: VEWFD and EWFD written as ASPIRE stores them (UL7_NFPA 76 - VEWFD / EWFD).
 #   v3 - Auto-Aspire v3: VEWFD and EWFD added to the NFPA-UL268 7th Edition limits.
 #   v2 - Auto-Aspire v2: hole size from the end of the type name (INSERT 5/64" -> 5/64"); a VP-ELB-45 elbow whose
@@ -35,14 +37,14 @@ import re
 DETECTOR_TYPES = ["VEP-1", "VEU", "VEP", "VES"]          # checked in this order (VEP-1 before VEP)
 ASPIRATOR_SPEED = {"VEU": 8, "VEP": 4, "VEP-1": 4, "VES": 8}   # 80% of each type's maximum (10 / 5 / 5 / 10)
 ENDCAP_USAGE = "Create a Balanced Design"
-# NFPA-UL268 7th Edition limits: (what the user picks, what ASPIRE stores). Open Area, VEWFD and EWFD are ASPIRE's
-# own text; High Airflow is not confirmed yet.
-UL268_LIMITS = [
-    ("Open Area (Below 300 fpm)", "UL7_OA Open Area (Below 300fpm)"),
-    ("High Airflow (300 - 4000 fpm)", "UL7_HA High Airflow (300-4000fpm)"),
-    ("NFPA 76 - VEWFD", "UL7_NFPA 76 - VEWFD"),
-    ("NFPA 76 - EWFD", "UL7_NFPA 76 - EWFD"),
-]
+# NFPA-UL268 7th Edition limits, as ASPIRE lists and stores them. Auto-Aspire offers VEWFD, EWFD and Other first
+# (UL268_MAIN: what the user picks -> what ASPIRE stores); Other opens UL268_OTHER.
+UL268_MAIN = [("VEWFD", "UL7_NFPA 76 - VEWFD"), ("EWFD", "UL7_NFPA 76 - EWFD")]
+UL268_OTHER_LABEL = "Other"
+UL268_OTHER = ["UL7_SA High Sens (Below 300fpm)", "UL7_SA High Sens (Above 300fpm)",
+               "UL7_SA Low Sens (Below 300fpm)", "UL7_SA Low Sens (Above 300fpm)",
+               "UL7_OA Open Area (Below 300fpm)", "UL7_OA Open Area (Above 300fpm)",
+               "UL7_DUCT", "Custom-Limits not enforced"]
 HOLE_SIZES = ['5/64"', '1/8"', '9/64"', '5/32"', '11/64"', '3/16"', '13/64"', '1/4"']
 DEFAULT_HOLE = '1/8"'
 INSTALLER = "Nexus"

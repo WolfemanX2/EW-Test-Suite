@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v4
+# Auto-Aspire script - version v5
+# v5 - NFPA-UL268 limit: VEWFD, EWFD or Other (Other lists the rest of ASPIRE's limits)
 # v4 - VEWFD / EWFD written as ASPIRE's own text (UL7_NFPA 76 - VEWFD / EWFD)
 # v3 - VEWFD and EWFD in the NFPA-UL268 7th Edition limit choices
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v4"
+__title__ = "Auto-Aspire v5"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked, then tick the pipe "
@@ -16,7 +17,7 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "A VP-ELB-45 elbow whose Angle isn't 90 degrees is a 45 degree bend; other elbows are 90 degree bends.\n\n"
            "Project = the Revit file name, Installer = Nexus, Date = today. General: Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the detector's family or "
            "type name (asked if not found); End Cap Usage = Create a Balanced Design; NFPA-UL268 7th Edition limit = "
-           "asked; Aspirator Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fire 1 and "
+           "asked (VEWFD, EWFD, or Other for the rest of ASPIRE's list); Aspirator Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fire 1 and "
            "Fire 2 shown, safety factor 0%. ASPIRE recalculates flows, pressures and transport times when the file "
            "is opened.\n\n"
            "Not exported yet: branches off the main run, and the sampling point at the end of a flex drop (the hole "
@@ -48,9 +49,12 @@ def detector_type(device):
 
 
 def ul268_limit():
-    labels = [label for label, _ in ax.UL268_LIMITS]
+    """VEWFD, EWFD, or Other (the rest of ASPIRE's limits); None if cancelled."""
+    labels = [label for label, _ in ax.UL268_MAIN] + [ax.UL268_OTHER_LABEL]
     picked = forms.CommandSwitchWindow.show(labels, message="%s: NFPA-UL268 7th Edition limit?" % TITLE)
-    return dict(ax.UL268_LIMITS).get(picked) if picked else None
+    if picked == ax.UL268_OTHER_LABEL:
+        return forms.CommandSwitchWindow.show(ax.UL268_OTHER, message="%s: NFPA-UL268 7th Edition limit:" % TITLE)
+    return dict(ax.UL268_MAIN).get(picked) if picked else None
 
 
 def main():
