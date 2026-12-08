@@ -96,7 +96,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Saves a CSV of the fittings on a VESDA detector's pipe runs (elbows, tees, sampling points, caps ...) in order of connection, each with the pipe before it: Distance from Previous, back to the previous fitting (the detector for the first, the tee for the first fitting on a branch, the flex for a flex drop), each pipe rounded up to the next 1/2" (5/8" → 1"). A run ending in a bare pipe gets an Open End row; each run ends with a total row of all its pipe.
 - Pick the detector (or its tag; it's selected with its tags) and tick the pipe types to follow (those joined to the detector come ticked). A pipe of a type not ticked, equipment or another device ends the run.
 - Each pipe joined to the detector is a run. At a tee the run carries on along the side with the most pipe beyond it (S0); each branch is listed after it as its own section (S1, S2 ...). A flex drop to a sampling point (or a sampling point straight on a tee) stays in the section it's on.
-- Kind is the fitting's Part Type (Elbow, Tee, Cap ...), Sample Point / Test Port (VESDA Tools - Config), or Accessory. Direction (elbows and tees): the way the run leaves the fitting relative to the detector family's own Front, Back, Left, Right (as Auto Circuit reads a device's front), Up, Down, or two of them for an angle (Front-Left); a tee also lists its branches: `Front (branch Left)`.
+- Kind is the fitting's Part Type (Elbow, Tee, Cap ...), Sample Point / Test Port (VESDA Tools - Config), or Accessory. Direction (elbows and tees): the way the run leaves the fitting relative to the detector family's own Front and Back (as Auto Circuit reads a device's front), Left and Right as seen standing in front of the detector, Up, Down, or two of them for an angle (Front-Left); a tee also lists its branches: `Front (branch Left)`.
 - Columns: Run, Section, Order, Kind, Name, Direction, Distance from Previous, Distance from Previous (ft), ADDRESS, Element ID.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Sampling Address - Configurable
@@ -304,9 +304,9 @@ share are in `lib/addressing_ui.py`.
 | VESDA Pipe Swap | v5 |
 | VESDA Tools - Config | v6 |
 | lib/vesda_pipe_swap.py | v11 |
-| VESDA Pipe Lengths | v7 |
+| VESDA Pipe Lengths | v8 |
 | VESDA Sampling Address | v4 |
-| lib/vesda_pipe_lengths.py | v9 |
+| lib/vesda_pipe_lengths.py | v10 |
 | lib/vesda_config_editor.py | v5 |
 | lib/device_tags.py | v1 |
 | Save Position | v1 |

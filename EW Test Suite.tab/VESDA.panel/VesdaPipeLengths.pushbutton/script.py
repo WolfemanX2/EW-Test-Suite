@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Lengths script - version v7
+# VESDA Pipe Lengths script - version v8
+# v8 - Left and Right swapped: they're now as seen standing in front of the detector
 # v7 - fittings only, each with Distance from Previous (the pipe back to the previous fitting); Open End rows;
 #      Branch From column removed
 # v6 - Kind names the fitting: Elbow, Tee, Cap ... (its Part Type), Sample Point / Test Port (VESDA Tools - Config)
@@ -10,7 +11,7 @@
 # v2 - lengths round up to the next 1/2" (5/8" -> 1"); Length (ft) column replaces Length (in); Size column removed
 # v1 - new: CSV of a detector's pipe runs in order of connection - each pipe's length (nearest 1/2") with the
 #      fittings between the pipes, main run first then its branches, only the pipe types ticked
-__title__ = "VESDA\nPipe Lengths v7"
+__title__ = "VESDA\nPipe Lengths v8"
 __doc__ = ("Saves a CSV file of the fittings on a VESDA detector's pipe runs (elbows, tees, sampling points, caps "
            "...) in order of connection, each with the length of pipe before it.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked; it is selected with its "
@@ -26,8 +27,8 @@ __doc__ = ("Saves a CSV file of the fittings on a VESDA detector's pipe runs (el
            "Kind: the fitting's Part Type (Elbow, Tee, Cap ...), Sample Point or Test Port for the "
            "families set so in VESDA Tools - Config, or Accessory.\n\n"
            "Direction (elbows and tees): the way the run leaves the fitting, relative to the detector family's "
-           "own Front, Back, Left and Right (as defined in the family, the same way the Auto Circuit tools find a "
-           "device's front), Up, Down, or two of them for an angle (e.g. "
+           "own Front and Back (as defined in the family, the same way the Auto Circuit tools find a device's "
+           "front), Left and Right as seen standing in front of the detector, Up, Down, or two of them for an angle (e.g. "
            "Front-Left, Up-Right; the larger part first). A tee also lists the direction of each branch off it: "
            "Front (branch Left).")
 
