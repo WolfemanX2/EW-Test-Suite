@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v1
+# VESDA Sampling Address script - version v2
+# v2 - a sampling point joined by flex pipe to a sampling point on the run copies that one's ADDRESS (not a hole of
+#      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v1"
+__title__ = "VESDA\nSampling Address v2"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families set to Sampling Point = Yes in Tool Configs > VESDA Tools - Config are changed.\n\n"
            "P# - the pipe number, read the way VESDA Pipe Swap reads it: the last number in the pipe type's name "
@@ -11,7 +13,9 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "branch teed off it is the next section (S1, S2 ...), then branches off a branch. A flex drop to a "
            "sampling point stays in the section it tees off.\n"
            "H# - the hole: counts the sampling points of each section in order of connection from the detector, "
-           "starting again at H1 on each section.\n\n"
+           "starting again at H1 on each section.\n"
+           "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "
+           "sampling tee) gets the same ADDRESS as that one and isn't counted as a hole of its own.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked, then tick the pipe "
            "types to follow. Sections and holes are numbered the same way VESDA Pipe Lengths lists them.")
 

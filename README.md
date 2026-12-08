@@ -98,7 +98,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Sampling Address - Configurable
 - Fills ADDRESS on a detector's sampling points as `P#:S#:H#`, only for families set to Sampling Point = Yes in VESDA Tools - Config. Pick the detector (or its tag) and tick the pipe types to follow, as in VESDA Pipe Lengths.
-- **P#** pipe number, read as VESDA Pipe Swap does (last number in the pipe type name) from the pipe the sampling point is on. **S#** section: S0 is the main run (the side of each tee with the most pipe), each branch the next number, in the same order as VESDA Pipe Lengths; flex drops stay in their section. **H#** hole: the section's sampling points in order of connection from the detector, from H1 on every section.
+- **P#** pipe number, read as VESDA Pipe Swap does (last number in the pipe type name) from the pipe the sampling point is on. **S#** section: S0 is the main run (the side of each tee with the most pipe), each branch the next number, in the same order as VESDA Pipe Lengths; flex drops stay in their section. **H#** hole: the section's sampling points in order of connection from the detector, from H1 on every section. A sampling point joined by flex pipe to a sampling point on the run copies that one's address (it isn't a hole of its own).
 - **VESDA Tools - Config:** Sampling Point column
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
@@ -301,8 +301,8 @@ share are in `lib/addressing_ui.py`.
 | VESDA Tools - Config | v4 |
 | lib/vesda_pipe_swap.py | v9 |
 | VESDA Pipe Lengths | v3 |
-| VESDA Sampling Address | v1 |
-| lib/vesda_pipe_lengths.py | v3 |
+| VESDA Sampling Address | v2 |
+| lib/vesda_pipe_lengths.py | v4 |
 | lib/vesda_config_editor.py | v3 |
 | Save Position | v1 |
 | Apply Position | v2 |

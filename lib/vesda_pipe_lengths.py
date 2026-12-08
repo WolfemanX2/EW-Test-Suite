@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v3
+# vesda_pipe_lengths module - version v4
 # Change log (last change first):
+#   v4 - VESDA Sampling Address v2: a sampling point joined by flex pipe to a sampling point on the run takes the
+#        same ADDRESS as that one and isn't counted as a hole of its own (sampling_addresses copy_of=,
+#        flex_source in address_plan).
 #   v3 - VESDA Sampling Address v1 / VESDA Pipe Lengths v3: a side of a tee with no rigid pipe (a flex drop to a
 #        sampling point, or a sampling point straight on the tee) stays in the section it tees off, listed in place,
 #        instead of becoming a new section; trace_runs (shared by both tools), sampling_addresses (P#:S#:H#), and
@@ -145,19 +148,29 @@ def ordered_run(start, came_from, neighbors, kind, length, sort_key=None):
     return out
 
 
-def sampling_addresses(order, is_sampling, port_of):
+def sampling_addresses(order, is_sampling, port_of, copy_of=None):
     """{id: "P#:S#:H#"} for the sampling points in order (ordered_run's list). H# counts the sampling points of
     each section in order, from 1; port_of(id, index in order) -> the pipe number (P#) or None (then "P#" is
-    left out: the address isn't written)."""
+    left out: the address isn't written). copy_of(id) -> another sampling point's id, or None: the sampling point
+    takes that one's address and isn't counted as a hole (one at the end of a flex pipe off a sampling tee)."""
+    copy_of = copy_of or (lambda i: None)
     holes = {}
     out = {}
+    copies = {}
     for n, (i, section, _) in enumerate(order):
         if not is_sampling(i):
+            continue
+        source = copy_of(i)
+        if source is not None and source != i:
+            copies[i] = source
             continue
         holes[section] = holes.get(section, 0) + 1
         port = port_of(i, n)
         if port is not None:
             out[i] = u"P%d:S%d:H%d" % (port, section, holes[section])
+    for i, source in copies.items():
+        if source in out:
+            out[i] = out[source]
     return out
 
 
@@ -431,7 +444,42 @@ def address_plan(doc, device, allowed_type_ids, sampling_lower):
                         return number(j)
             return before[n] if before[n] is not None else first
 
-        addresses = sampling_addresses(run.order, is_sampling, port_of)
+        def on_run(i):
+            """True for an element joined to a rigid pipe of the run."""
+            import conduit_trace as ct
+            for group in ct.connected_elements(els[i], ct.PIPING):
+                for o in group:
+                    if ec.eid_int(o.Id) in els and kind(ec.eid_int(o.Id)) == PIPE:
+                        return True
+            return False
+
+        def flex_source(i):
+            """The sampling point on the run that i is joined to by flex pipe (through flex pipes and plain fittings
+            only), or None."""
+            import conduit_trace as ct
+            if on_run(i):
+                return None
+            seen, todo, via_flex = set([i]), [(i, False)], False
+            while todo:
+                cur, flexed = todo.pop()
+                for group in ct.connected_elements(els[cur], ct.PIPING):
+                    for o in group:
+                        j = ec.eid_int(o.Id)
+                        if j in seen or j not in els:
+                            continue
+                        seen.add(j)
+                        k = kind(j)
+                        if k == FLEX:
+                            todo.append((j, True))
+                        elif k in (FITTING, ACCESSORY):
+                            if is_sampling(j):
+                                if flexed and on_run(j):
+                                    return j
+                            else:
+                                todo.append((j, flexed))
+            return None
+
+        addresses = sampling_addresses(run.order, is_sampling, port_of, flex_source)
         for i, section, _ in run.order:
             if is_sampling(i):
                 plan.append((run.number, els[i], addresses.get(i)))

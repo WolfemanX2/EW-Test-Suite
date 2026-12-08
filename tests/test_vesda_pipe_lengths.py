@@ -110,6 +110,13 @@ class Addresses(unittest.TestCase):
         self.assertEqual(out, {"S1": "P3:S0:H1", "S2": "P3:S0:H2", "S3": "P3:S1:H1", "S5": "P3:S1:H2",
                                "S6": "P3:S2:H1"})
 
+    def test_flex_end_copies_its_tee_and_is_not_a_hole(self):
+        order = [("P1", 0, None), ("S1", 0, None), ("Q1", 0, None), ("Sx", 0, None), ("P2", 0, None),
+                 ("S2", 0, None)]
+        out = vpl.sampling_addresses(order, lambda i: i.startswith("S"), lambda i, n: 1,
+                                     lambda i: "S1" if i == "Sx" else None)
+        self.assertEqual(out, {"S1": "P1:S0:H1", "Sx": "P1:S0:H1", "S2": "P1:S0:H2"})
+
     def test_no_pipe_number_leaves_it_out(self):
         out = vpl.sampling_addresses([("S1", 0, None)], lambda i: True, lambda i, n: None)
         self.assertEqual(out, {})
