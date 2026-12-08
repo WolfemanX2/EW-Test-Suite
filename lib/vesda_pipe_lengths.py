@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v13
+# vesda_pipe_lengths module - version v14
 # Change log (last change first):
+#   v14 - VESDA Pipe Lengths v11 / Auto-Aspire v7: Kind of a sampling family is its Address Type from VESDA Tools -
+#         Config (End Cap, Test Port, In Pipe, Barb, Capillary); kind_label takes {family lower: Address Type}.
 #   v13 - Auto-Aspire v6 / VESDA Pipe Lengths v10 / VESDA Sampling Address v5: detectors picked by Select from List
 #         (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in
 #         Model, one or several (pick_detectors, vesda_detectors, is_vesda_name); choose_pipe_types takes several.
@@ -9,9 +11,6 @@
 #   v11 - VESDA Pipe Lengths v9: feet and inches written without the hyphen: 25'10" (was 25' - 10").
 #   v10 - VESDA Pipe Lengths v8: Left / Right swapped - Right is now the right as seen standing in front of the
 #         detector (opposite its HandOrientation), as checked in Revit.
-#   v9 - VESDA Pipe Lengths v7: the CSV lists fittings only, each with Distance from Previous (the pipe back to the
-#        previous fitting or the detector, fitting_steps), Open End rows for a run ending in a bare pipe; Branch
-#        From removed; rows_for_device also returns the traced elements.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -471,21 +470,28 @@ def trace_runs(doc, device, allowed_type_ids):
     return runs
 
 
-SAMPLE_POINT = u"Sample Point"
-TEST_PORT = u"Test Port"
 TOTAL = u"TOTAL"
 
 
-def kind_label(el, kind, points_lower=(), ports_lower=()):
-    """The Kind cell: Pipe / Flex Pipe; Sample Point or Test Port for families set so in VESDA Tools - Config;
-    a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe accessories."""
+def address_types_lower():
+    """{family name lower: Address Type} from VESDA Tools - Config."""
+    import vesda_pipe_swap as vps
+    return dict((low, kind) for low, (_, kind) in vps.address_types().items())
+
+
+def kind_label(el, kind, types_lower=None):
+    """The Kind cell: Pipe / Flex Pipe; the family's Address Type in VESDA Tools - Config (End Cap, Test Port, In
+    Pipe, Barb, Capillary); a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe
+    accessories."""
     import vesda_pipe_swap as vps
     if kind in (PIPE, FLEX):
         return kind
-    if vps.is_sampling(el, ports_lower):
-        return TEST_PORT
-    if vps.is_sampling(el, points_lower):
-        return SAMPLE_POINT
+    try:
+        typed = (types_lower or {}).get(vps.family_name(el).lower())
+    except Exception:
+        typed = None
+    if typed:
+        return typed
     if kind == ACCESSORY:
         return ACCESSORY
     try:
@@ -503,8 +509,7 @@ def rows_for_device(doc, device, allowed_type_ids):
     import vesda_pipe_swap as vps
     traced = trace_runs(doc, device, allowed_type_ids)
     axes = detector_axes(device)
-    points_lower = set(n.lower() for n in vps.sampling_point_families())
-    ports_lower = set(n.lower() for n in vps.test_port_families())
+    types_lower = address_types_lower()
 
     def direction(run, i, el):
         main, branches = bend_direction(run, i, el, axes)
@@ -524,7 +529,7 @@ def rows_for_device(doc, device, allowed_type_ids):
             if open_end:
                 cells += [OPEN_END, element_name(doc, el), u""]
             else:
-                cells += [kind_label(el, kind(i), points_lower, ports_lower), element_name(doc, el),
+                cells += [kind_label(el, kind(i), types_lower), element_name(doc, el),
                           direction(run, i, el)]
             rows.append(cells + [feet_inches(distance), feet_text(distance),
                                  u"" if open_end else ec.named_value(el, ADDRESS_PARAM), ec.eid_int(el.Id)])

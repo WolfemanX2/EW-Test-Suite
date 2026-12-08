@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v11
+# vesda_pipe_swap module - version v12
 # Change log (last change first):
+#   v12 - VESDA Tools - Config v7: the Sampling Point column is now Address Type - End Cap, Test Port, In Pipe, Barb
+#         or Capillary (blank = not addressed), saved as address_types; older settings carry over (Yes -> In Pipe).
 #   v11 - VESDA Tools - Config v6 / VESDA Sampling Address v4: "tags" in the settings - the tag type for Pipe
 #         Fitting and for Pipe Accessory sampling points, offered after addressing (sampling_tags, save_tags,
 #         save_tag).
@@ -16,8 +18,6 @@
 #        fitting's own family: the first Routing Preferences rule in that family, else the family's type named like
 #        the current one with the pipe number changed ("90° - Pipe 4" -> "90° - Pipe 1"); otherwise it's left as
 #        it was and listed. replacement() -> candidates().
-#   v7 - VESDA Pipe Swap v7: quiet_warning names Revit's exact text ("Changing the family for a MEP fitting might
-#        cause unexpected results.").
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -34,8 +34,9 @@ replaces the sampling point tees and can break the run. This instead:
     "ASD-##: PORT 1" when it has no Panel #; sampling points on a swapped pipe - on it, on a fitting of it, or at
     the end of a flex pipe off one of its tees - "P4:S0:H3" -> "P1:S0:H3".
 
-Config        sampling_families() (Exclude from Swapping) / sampling_point_families() (Sampling Point = Yes) /
-              test_port_families() (= Test Port) / save_families(excluded, points, test_ports) / config_rows(doc)
+Config        sampling_families() (Exclude from Swapping) / address_types() / address_type(family) (End Cap, Test
+              Port, In Pipe, Barb, Capillary) / sampling_point_families() (all but Test Port) /
+              test_port_families() / save_families(excluded, types) / config_rows(doc)
               sampling_tags() / save_tags(tags) / save_tag(category id, label): tags offered after addressing
 Run           is_run_part, is_sampling, collect_run(starts, follow_run)
 Swap          candidates / pick_part, Plan(...), Plan.apply(doc, target_type)  (call inside a transaction)"""
@@ -93,23 +94,50 @@ def sampling_families():
     return [n for n in data.get("sampling_families", []) if n]
 
 
-def sampling_point_families():
-    """Family names (as saved) set to Sampling Point = Yes: VESDA Sampling Address writes their ADDRESS. A settings
-    file saved before the column existed starts from the Exclude from Swapping list (those were the sampling
-    points)."""
+END_CAP, TEST_PORT, IN_PIPE, BARB, CAPILLARY = "End Cap", "Test Port", "In Pipe", "Barb", "Capillary"
+ADDRESS_TYPES = [END_CAP, TEST_PORT, IN_PIPE, BARB, CAPILLARY]   # the Address Type column; blank = not addressed
+
+
+def address_types():
+    """{family name lower: (family name as saved, Address Type)}. A settings file from before the Address Type
+    column keeps its families: Sampling Point = Yes -> In Pipe, Test Port -> Test Port (and a file older than that:
+    the Exclude from Swapping list -> In Pipe)."""
     data = cs.read_json(config_path(), {}) or {}
-    if "sampling_point_families" not in data:
-        return [n for n in data.get("sampling_families", []) if n]
-    return [n for n in data.get("sampling_point_families", []) if n]
+    out = {}
+    saved = data.get("address_types")
+    if isinstance(saved, dict):
+        for name, kind in saved.items():
+            if name and kind in ADDRESS_TYPES:
+                out[name.lower()] = (name, kind)
+        return out
+    points = data.get("sampling_point_families")
+    if points is None:
+        points = data.get("sampling_families", [])
+    for name in points:
+        if name:
+            out[name.lower()] = (name, IN_PIPE)
+    for name in data.get("test_port_families", []):
+        if name:
+            out[name.lower()] = (name, TEST_PORT)
+    return out
+
+
+def address_type(family_name):
+    """The family's Address Type, or None."""
+    found = address_types().get((family_name or u"").lower())
+    return found[1] if found else None
+
+
+def sampling_point_families():
+    """Family names with an Address Type that is addressed P#:S#:H# (all but Test Port)."""
+    return [n for n, kind in address_types().values() if kind != TEST_PORT]
 
 
 def test_port_families():
-    """Family names (as saved) set to Sampling Point = Test Port: addressed P#:S#:TP by VESDA Sampling Address."""
-    data = cs.read_json(config_path(), {}) or {}
-    return [n for n in data.get("test_port_families", []) if n]
+    """Family names with Address Type Test Port: addressed P#:S#:TP."""
+    return [n for n, kind in address_types().values() if kind == TEST_PORT]
 
 
-SAMPLING_YES, SAMPLING_NO, SAMPLING_TEST_PORT = "Yes", "No", "Test Port"
 TAG_KEYS = {int(BuiltInCategory.OST_PipeFitting): "Pipe Fitting", int(BuiltInCategory.OST_PipeAccessory): "Pipe Accessory"}
 
 
@@ -152,19 +180,18 @@ def fitting_kind_name(family):
 
 
 def config_rows(doc):
-    """[(family name, fitting kind or None if not loaded here, excluded, "Yes" / "No" / "Test Port")] for the table:
-    every Pipe Fitting and Pipe Accessory family loaded in the project, plus families saved as Yes in either column
-    that aren't loaded here."""
+    """[(family name, fitting kind or None if not loaded here, excluded, Address Type or "")] for the table: every
+    Pipe Fitting and Pipe Accessory family loaded in the project, plus families saved as excluded or with an Address
+    Type that aren't loaded here."""
     excluded = set(n.lower() for n in sampling_families())
-    points = set(n.lower() for n in sampling_point_families())
-    ports = set(n.lower() for n in test_port_families())
+    types = address_types()
 
-    def sampling(low):
-        return SAMPLING_TEST_PORT if low in ports else (SAMPLING_YES if low in points else SAMPLING_NO)
+    def kind_of(low):
+        return types[low][1] if low in types else u""
 
-    saved = {}
-    for n in sampling_families() + sampling_point_families() + test_port_families():
-        saved.setdefault(n.lower(), n)
+    saved = dict((n.lower(), n) for n in sampling_families())
+    for low, (name, _) in types.items():
+        saved.setdefault(low, name)
     cat_ids = set(int(c) for c in SAMPLING_CATEGORIES)
     rows, seen = [], set()
     for fam in FilteredElementCollector(doc).OfClass(Family):
@@ -174,27 +201,27 @@ def config_rows(doc):
         except Exception:
             continue
         low = fam.Name.lower()
-        rows.append((fam.Name, fitting_kind_name(fam), low in excluded, sampling(low)))
+        rows.append((fam.Name, fitting_kind_name(fam), low in excluded, kind_of(low)))
         seen.add(low)
-    rows += [(n, None, low in excluded, sampling(low)) for low, n in saved.items() if low not in seen]
+    rows += [(n, None, low in excluded, kind_of(low)) for low, n in saved.items() if low not in seen]
     return sorted(rows, key=lambda r: r[0].lower())
 
 
-def save_families(excluded, sampling_points, test_ports=None):
-    """Save the lists: Exclude from Swapping, Sampling Point = Yes and = Test Port family names (test_ports None
-    keeps the saved ones)."""
-    if test_ports is None:
-        test_ports = test_port_families()
+def save_families(excluded, types=None):
+    """Save Exclude from Swapping (family names) and the Address Types ({family name: type}; None keeps them)."""
+    if types is None:
+        types = dict(address_types().values())
     data = cs.read_json(config_path(), {}) or {}
     data["sampling_families"] = sorted(set(n for n in excluded if n), key=lambda n: n.lower())
-    data["sampling_point_families"] = sorted(set(n for n in sampling_points if n), key=lambda n: n.lower())
-    data["test_port_families"] = sorted(set(n for n in test_ports if n), key=lambda n: n.lower())
+    data["address_types"] = dict((n, k) for n, k in types.items() if n and k in ADDRESS_TYPES)
+    for old in ("sampling_point_families", "test_port_families"):
+        data.pop(old, None)
     cs.write_json(config_path(), data)
 
 
 def save_sampling_families(names):
-    """Save the Exclude from Swapping list only (the Sampling Point list is kept)."""
-    save_families(names, sampling_point_families())
+    """Save the Exclude from Swapping list only (the Address Types are kept)."""
+    save_families(names)
 
 
 # ---------------- What's in a run ----------------

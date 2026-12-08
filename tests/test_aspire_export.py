@@ -55,18 +55,39 @@ class Matching(unittest.TestCase):
 class RunItems(unittest.TestCase):
     def test_items_rel_and_distance(self):
         entries = [E("Elbow", "E", "Front", 180.0, 0), E("Coupling", "C", "", 300.0, 0),
-                   E("Sample Point", "INSERT 5/64", "", 360.0, 0, "P1:S0:H1"),
-                   E("Sample Point", "Ceiling Insert", "", 400.0, 0, "P1:S0:H1"),     # flex end: same address
-                   E("Sample Point", "INSERT 5/64", "", 528.0, 0, "P1:S0:H2"),
+                   E("In Pipe", "INSERT 5/64", "", 360.0, 0, "P1:S0:H1"),
+                   E("In Pipe", "Ceiling Insert", "", 400.0, 0, "P1:S0:H1"),     # flex end: same address
+                   E("In Pipe", "INSERT 5/64", "", 528.0, 0, "P1:S0:H2"),
                    E("Test Port", "Test Point", "", 600.0, 0, "P1:S0:TP")]
         items, length, holes, notes = ax.run_items(entries, 1)
-        self.assertEqual([i["type"] for i in items], ["Bend", "Hole", "Hole", "Testpoint"])
-        self.assertEqual([i["rel"] for i in items], [180.0, 180.0, 168.0, 72.0])   # coupling's pipe carried on
-        self.assertEqual([i["distance"] for i in items], [180.0, 360.0, 528.0, 600.0])
-        self.assertEqual([i.get("spname") for i in items[1:]], ["1:Section0-1", "1:Section0-2", "1:Section0-3"])
-        self.assertEqual(items[1]["hole"], '5/64"')
+        self.assertEqual([i["type"] for i in items], ["Bend", "Union", "Hole", "Hole", "Testpoint"])
+        self.assertEqual([i["rel"] for i in items], [180.0, 120.0, 60.0, 168.0, 72.0])
+        self.assertEqual([i["distance"] for i in items], [180.0, 300.0, 360.0, 528.0, 600.0])
+        self.assertEqual([i.get("spname") for i in items[2:]], ["1:Section0-1", "1:Section0-2", "1:Section0-3"])
+        self.assertEqual(items[2]["hole"], '5/64"')
         self.assertEqual((length, holes), (528.0, 2))      # a pipe's length is to its last hole
         self.assertEqual(notes, [])
+
+    def test_address_types_and_couplings(self):
+        entries = [E("Coupling", "C", "", 120.0, 0),
+                   E("Barb", "Barb : 1/8\"", "Down", 240.0, 0, "P1:S0:H1", key=7),
+                   E("Capillary", "Ceiling : 5/64\"", "Down", 240.0, 0, "P1:S0:H1", key=7),     # same drop: one item
+                   E("Capillary", "Ceiling : 5/64\"", "Down", 300.0, 0, "", key=9),             # off a plain tee
+                   E("End Cap", "Cap : 1/8\"", "", 400.0, 0, "P1:S0:H3")]
+        items, length, holes, _ = ax.run_items(entries, 1)
+        self.assertEqual([i["type"] for i in items], ["Union", "Capillary", "Capillary", "Endcap"])
+        self.assertEqual([i["rel"] for i in items], [120.0, 120.0, 60.0, 100.0])
+        self.assertEqual(items[1]["direction"], "D")
+        self.assertEqual((length, holes), (400.0, 3))
+        root = ET.fromstring(ax.project_xml("Job", "2026-12-08", [ax.Detector("A", "VEU", "UL7_DUCT",
+                                                                              [(1, items, length, holes)])])
+                             .encode("iso-8859-1"))
+        union, cap, _, cap_end = list(root.iter("item"))
+        self.assertEqual((union.get("typedesc"), union.get("bompartid"), union.get("id")),
+                         ("Socket Union", "VP-UNION", "UNION"))
+        self.assertEqual((cap.get("tubelength"), cap.get("bompartid"), cap.get("holediameter")),
+                         ("15'", "E700-CAP-KIT", '1/8"'))
+        self.assertEqual((cap_end.get("type"), cap_end.get("id"), cap_end.get("spname")), ("Endcap", "ENDCAP", "1:Section0-3"))
 
     def test_branches_are_noted_not_exported(self):
         items, _, _, notes = ax.run_items([E("Elbow", "E", "Up", 12.0, 0), E("Elbow", "E", "Left", 30.0, 1)], 2)
@@ -78,7 +99,7 @@ class Project(unittest.TestCase):
     def test_project_file(self):
         items, length, holes, _ = ax.run_items([E("Elbow", "E", "Right", 180.0, 0),
                                                 E("Elbow", "E45", "Right", 180.0, 0, angle=45),
-                                                E("Sample Point", "INSERT 5/64", "", 360.0, 0, "P3:S0:H1")], 3)
+                                                E("In Pipe", "INSERT 5/64", "", 360.0, 0, "P3:S0:H1")], 3)
         text = ax.project_xml("Job", "2026-12-08", [
             ax.Detector("ASD-1", "VEP", "UL7_OA Open Area (Below 300fpm)", [(3, items, length, holes)]),
             ax.Detector("ASD-2", "VEU", "UL7_NFPA 76 - VEWFD", [(1, items, length, holes)])])

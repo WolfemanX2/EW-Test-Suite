@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v6
+# Auto-Aspire script - version v7
+# v7 - exports by Address Type (In Pipe -> Hole, End Cap -> End Cap, Test Port -> Test Point, Barb / Capillary ->
+#      Capillary, 15' tube); Coupling fittings -> Socket Union
 # v6 - several detectors in one ASPIRE file; detectors chosen by Select from List (Panel # and VEP / VES / VEU in the
 #      name) or Select in Model
 # v5 - NFPA-UL268 limit: VEWFD, EWFD or Other (Other lists the rest of ASPIRE's limits)
@@ -8,23 +10,25 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v6"
+__title__ = "Auto-Aspire v7"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
            "Devices with a Panel # parameter and VEP, VES or VEU in the family or type name) or Select in Model. "
            "Every detector goes into one ASPIRE file. Then tick the pipe types to follow (as VESDA Pipe Lengths). Each run is a pipe (PORT #, the pipe type's number): its elbows "
-           "become bends with their direction relative to the detector (F / B / L / R / U / D), sample points become "
-           "holes (size from the end of the type name, e.g. INSERT 5/64\" = 5/64\"), test ports become test points, each with its "
-           "distance from the previous item, rounded up to the next 1/2\".\n\n"
+           "become bends with their direction relative to the detector (F / B / L / R / U / D) and couplings become "
+           "socket unions. Sampling families go by their Address Type in VESDA Tools - Config: In Pipe -> Hole, "
+           "End Cap -> End Cap, Test Port -> Test Point, Barb / Capillary -> Capillary (at the point on the run the "
+           "drop leaves from, in the drop's direction, 15' of tube; a barb and the capillary off it are one). Hole "
+           "size comes from the end of the type name (INSERT 5/64\" = 5/64\"). Each item has its distance from the "
+           "previous one, rounded up to the next 1/2\".\n\n"
            "A VP-ELB-45 elbow whose Angle isn't 90 degrees is a 45 degree bend; other elbows are 90 degree bends.\n\n"
            "Project = the Revit file name, Installer = Nexus, Date = today. General: Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the detector's family or "
            "type name (asked if not found); End Cap Usage = Create a Balanced Design; NFPA-UL268 7th Edition limit = "
            "asked (VEWFD, EWFD, or Other for the rest of ASPIRE's list); Aspirator Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fire 1 and "
            "Fire 2 shown, safety factor 0%. ASPIRE recalculates flows, pressures and transport times when the file "
            "is opened.\n\n"
-           "Not exported yet: branches off the main run, and the sampling point at the end of a flex drop (the hole "
-           "it drops from is exported).")
+           "Not exported yet: branches off the main run.")
 
 from pyrevit import revit, forms
 import System

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Lengths script - version v10
+# VESDA Pipe Lengths script - version v11
+# v11 - Kind of a sampling family is its Address Type (End Cap, Test Port, In Pipe, Barb, Capillary)
 # v10 - the detector chosen by Select from List (Panel # and VEP / VES / VEU in the name) or Select in Model
 # v9 - distances written 25'10" (no hyphen between feet and inches)
 # v8 - Left and Right swapped: they're now as seen standing in front of the detector
@@ -13,7 +14,7 @@
 # v2 - lengths round up to the next 1/2" (5/8" -> 1"); Length (ft) column replaces Length (in); Size column removed
 # v1 - new: CSV of a detector's pipe runs in order of connection - each pipe's length (nearest 1/2") with the
 #      fittings between the pipes, main run first then its branches, only the pipe types ticked
-__title__ = "VESDA\nPipe Lengths v10"
+__title__ = "VESDA\nPipe Lengths v11"
 __doc__ = ("Saves a CSV file of the fittings on a VESDA detector's pipe runs (elbows, tees, sampling points, caps "
            "...) in order of connection, each with the length of pipe before it.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or choose it when asked: Select from List "
@@ -27,8 +28,8 @@ __doc__ = ("Saves a CSV file of the fittings on a VESDA detector's pipe runs (el
            "the tee for the first fitting on a branch, the flex for a flex drop), each pipe rounded up to the next "
            "1/2\" (5/8\" becomes 1\"). A run ending in a pipe with no fitting on its end gets an Open End row; each "
            "run ends with a total row of all its pipe.\n\n"
-           "Kind: the fitting's Part Type (Elbow, Tee, Cap ...), Sample Point or Test Port for the "
-           "families set so in VESDA Tools - Config, or Accessory.\n\n"
+           "Kind: the family's Address Type in VESDA Tools - Config (End Cap, Test Port, In Pipe, Barb, Capillary), "
+           "else the fitting's Part Type (Elbow, Tee, Cap ...), or Accessory.\n\n"
            "Direction (elbows and tees): the way the run leaves the fitting, relative to the detector family's "
            "own Front and Back (as defined in the family, the same way the Auto Circuit tools find a device's "
            "front), Left and Right as seen standing in front of the detector, Up, Down, or two of them for an angle (e.g. "

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v5
+# VESDA Sampling Address script - version v6
+# v6 - families picked by Address Type (End Cap, In Pipe, Barb, Capillary: P#:S#:H#; Test Port: P#:S#:TP); a
+#      Capillary joined by flex to an addressed point on the run copies its address, else gets its own H#
 # v5 - the detector chosen by Select from List (Panel # and VEP / VES / VEU in the name) or Select in Model
 # v4 - asks whether to tag the sampling points addressed (tags set in VESDA Tools - Config; ones that already have
 #      the tag in the view are skipped)
@@ -8,9 +10,10 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v5"
+__title__ = "VESDA\nSampling Address v6"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
-           "families set to Sampling Point = Yes in Tool Configs > VESDA Tools - Config are changed.\n\n"
+           "families with an Address Type in Tool Configs > VESDA Tools - Config are changed (End Cap, In Pipe, Barb, "
+           "Capillary: P#:S#:H#; Test Port: P#:S#:TP).\n\n"
            "P# - the pipe number, read the way VESDA Pipe Swap reads it: the last number in the pipe type's name "
            "('VESDA Pipe 1' = 1), from the pipe the sampling point is on.\n"
            "S# - the section: S0 is the main run, carrying on along the side of each tee with the most pipe; each "
@@ -18,7 +21,8 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "sampling point stays in the section it tees off.\n"
            "H# - the hole: counts the sampling points of each section in order of connection from the detector, "
            "starting again at H1 on each section.\n"
-           "Families set to Sampling Point = Test Port get P#:S#:TP instead, and aren't counted as holes.\n"
+           "Test Ports get P#:S#:TP instead, and aren't counted as holes. A Capillary joined by flex pipe to an "
+           "addressed point on the run (e.g. its Barb) copies that address; otherwise it gets its own H#.\n"
            "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "
            "sampling tee) gets the same ADDRESS as that one and isn't counted as a hole of its own.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or choose it when asked (Select from List: "
@@ -46,7 +50,7 @@ def main():
     points = vps.sampling_point_families()
     ports = vps.test_port_families()
     if not points and not ports:
-        ec.alert("No families are set as Sampling Point (Yes or Test Port) yet. Set them in Tool Configs > VESDA Tools - Config.",
+        ec.alert("No families have an Address Type yet. Set them in Tool Configs > VESDA Tools - Config.",
                  title=TITLE)
         return
     points_lower = set(n.lower() for n in points)
@@ -64,7 +68,7 @@ def main():
 
     plan = vpl.address_plan(doc, device, allowed, points_lower, set(n.lower() for n in ports))
     if not plan:
-        ec.alert("No sampling points (families set to Sampling Point = Yes or Test Port) were found on this detector's runs of "
+        ec.alert("No sampling points (families with an Address Type) were found on this detector's runs of "
                  "the ticked pipe types.", title=TITLE)
         return
 

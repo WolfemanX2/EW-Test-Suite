@@ -1,23 +1,28 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v6
+# aspire_export module - version v7
 # Change log (last change first):
+#   v7 - Auto-Aspire v7: Address Types from VESDA Tools - Config - In Pipe -> Hole, End Cap -> End Cap, Test Port ->
+#        Test Point, Barb / Capillary -> Capillary (at the point on the run, the drop's direction, 15' tube, one
+#        per run point); Coupling fittings -> Socket Union.
 #   v6 - Auto-Aspire v6: several detectors in one project file - one <detectorinstallation> each (project_xml takes
 #        a list of Detector).
 #   v5 - Auto-Aspire v5: ASPIRE's full list of NFPA-UL268 7th Edition limits (from its General tab); VEWFD and EWFD
 #        first (UL268_MAIN), the rest under Other (UL268_OTHER); the High Airflow guess removed.
 #   v4 - Auto-Aspire v4: VEWFD and EWFD written as ASPIRE stores them (UL7_NFPA 76 - VEWFD / EWFD).
 #   v3 - Auto-Aspire v3: VEWFD and EWFD added to the NFPA-UL268 7th Edition limits.
-#   v2 - Auto-Aspire v2: hole size from the end of the type name (INSERT 5/64" -> 5/64"); a VP-ELB-45 elbow whose
-#        Angle isn't 90 degrees is a Bend 45; Project = the Revit file name, Installer = Nexus.
-#   v1 - Auto-Aspire v1: new - writes a VESDA detector's pipe runs as an Xtralis ASPIRE project file (.aspire).
 """Writes a VESDA detector's pipe runs as an ASPIRE project (.aspire, an XML file), modelled on a project made by
 hand in ASPIRE from VESDA Pipe Lengths' CSV.
 
 One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads it), its main run (S0) as Section0:
-    Elbow         -> Bend  (Bend 90, VP-ELB-90; a VP-ELB-45 family whose Angle isn't 90 degrees: Bend 45,
-                     VP-ELB-45; the direction relative to the detector as F / B / L / R / U / D)
-    Sample Point  -> Hole  (hole size from the end of the type name, e.g. INSERT 5/64" -> 5/64")
-    Test Port     -> Testpoint (VSP-TP-KIT-US)
+    Elbow           -> Bend  (Bend 90, VP-ELB-90; a VP-ELB-45 family whose Angle isn't 90 degrees: Bend 45,
+                       VP-ELB-45; the direction relative to the detector as F / B / L / R / U / D)
+    Coupling        -> Union (Socket Union, VP-UNION)
+    and by Address Type (VESDA Tools - Config); hole size from the end of the type name (INSERT 5/64" -> 5/64"):
+    In Pipe         -> Hole
+    End Cap         -> Endcap
+    Test Port       -> Testpoint (VSP-TP-KIT-US)
+    Barb, Capillary -> Capillary (E700-CAP-KIT) at the point on the run the drop leaves from, in the drop's
+                       direction, 15' of 0.375" tube; a Barb and the Capillary dropping from it are one item
 each with rel (the pipe since the item before it) and distance (from the detector). Other fittings (couplings,
 caps ...) are passed over, their pipe counted in the next item's rel. A pipe's length is to its last sample hole.
 
@@ -27,8 +32,7 @@ Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fi
 factor 0% for all. ASPIRE's own results (flows, pressures, transport times ...) are written as 0 with the
 calculation marked not valid, so ASPIRE recalculates them.
 
-Not exported yet (listed after export): branches off the main run (S1, S2 ...) and the sampling point at the end of a
-flex drop (its address is the same as the hole it drops from, which is exported).
+Not exported yet (listed after export): branches off the main run (S1, S2 ...).
 
 Pure (no Revit, tested):  aspire_length, match_detector_type, match_hole_size, direction_letter, run_items,
                           project_xml
@@ -59,8 +63,13 @@ TESTPOINT_NOTES = ("A Test Point is not a Sample hole, and does not form part of
                    "Test Points are used only during commissioning to measure transport time and then only one at a "
                    "time.\nThe Test Point must be blocked during normal operation.")
 
-BEND, HOLE, TESTPOINT = "Bend", "Hole", "Testpoint"
-SAMPLE_POINT, TEST_PORT, ELBOW = u"Sample Point", u"Test Port", u"Elbow"
+BEND, HOLE, TESTPOINT, ENDCAP, CAPILLARY_ITEM, UNION = "Bend", "Hole", "Testpoint", "Endcap", "Capillary", "Union"
+IN_PIPE, END_CAP, TEST_PORT, BARB, CAPILLARY = u"In Pipe", u"End Cap", u"Test Port", u"Barb", u"Capillary"
+ELBOW, COUPLING = u"Elbow", u"Coupling"
+ITEM_FOR = {IN_PIPE: HOLE, END_CAP: ENDCAP, TEST_PORT: TESTPOINT, BARB: CAPILLARY_ITEM, CAPILLARY: CAPILLARY_ITEM}
+SAMPLE_ITEMS = (HOLE, ENDCAP, CAPILLARY_ITEM)      # counted as sample points (a test point isn't)
+CAPILLARY_TUBE = 180.0                             # inches: every capillary is 15' of tube
+CAPILLARY_TUBE_DIAMETER = "0.375"
 
 
 # ---------------- Text ----------------
@@ -122,17 +131,18 @@ def direction_letter(direction):
 # ---------------- One run ----------------
 class Entry(object):
     """One fitting on a run, as runs_for_device reads it from the model."""
-    def __init__(self, kind, name, direction, cum, section, address=u"", element_id=None, angle=90):
+    def __init__(self, kind, name, direction, cum, section, address=u"", element_id=None, angle=90, key=None):
         self.kind, self.name, self.direction, self.cum = kind, name, direction, cum
         self.section, self.address, self.element_id, self.angle = section, address, element_id, angle
+        self.key = key          # Barb / Capillary: the point on the run they stand for (one item each)
 
 
 def run_items(entries, port):
     """(items, pipe length inches, holes, notes) for one run: items are dicts in order with type, rel and distance
     (inches) and their type's details. Only section S0; a sample point with the same address as one already
-    exported (the end of a flex drop) is left out."""
+    exported (the end of a flex drop), or a Barb / Capillary on a run point already exported, is left out."""
     items, notes = [], []
-    last, seen, holes, sp = 0.0, set(), 0, 0
+    last, seen, keys, holes, sp = 0.0, set(), set(), 0, 0
     pipe_length = 0.0
     for e in entries:
         if e.section != 0:
@@ -144,22 +154,29 @@ def run_items(entries, port):
                 notes.append(u"PORT %s: elbow %s has no direction, so it was left out." % (port, e.element_id))
                 continue
             item = {"type": BEND, "direction": letter, "angle": 45 if e.angle == 45 else 90}
-        elif e.kind in (SAMPLE_POINT, TEST_PORT):
+        elif e.kind == COUPLING:
+            item = {"type": UNION}
+        elif e.kind in ITEM_FOR:
             if e.address and e.address in seen:
+                continue
+            if e.key is not None and e.key in keys:
                 continue
             if e.address:
                 seen.add(e.address)
+            if e.key is not None:
+                keys.add(e.key)
             sp += 1
-            item = {"type": TESTPOINT if e.kind == TEST_PORT else HOLE, "hole": match_hole_size(e.name),
-                    "spname": u"%s:Section0-%d" % (port, sp)}
-            if e.kind == SAMPLE_POINT:
+            item = {"type": ITEM_FOR[e.kind], "hole": match_hole_size(e.name), "spname": u"%s:Section0-%d" % (port, sp)}
+            if item["type"] == CAPILLARY_ITEM:
+                item["direction"] = direction_letter(e.direction) or "D"
+            if item["type"] in SAMPLE_ITEMS:
                 holes += 1
         if item is None:
             continue
         item["rel"] = e.cum - last
         item["distance"] = e.cum
         last = e.cum
-        if item["type"] == HOLE:
+        if item["type"] in SAMPLE_ITEMS:
             pipe_length = e.cum
         items.append(item)
     if any(e.section != 0 for e in entries):
@@ -176,6 +193,25 @@ def _item_xml(item):
             ("typedesc", "Bend %d" % angle), ("direction", d), ("localtransform", IDENTITY), ("rel", rel),
             ("bendradius", '0"'), ("coupling", "0"), ("id", "BEND"), ("diameter", DIAMETER), ("distance", dist),
             ("notes", ""), ("primaryangle", angle)])
+    if item["type"] == UNION:
+        return _element("item", [
+            ("type", UNION), ("bompartid", "VP-UNION"), ("rel", rel), ("coupling", "0"), ("id", "UNION"),
+            ("typedesc", "Socket Union"), ("diameter", DIAMETER), ("distance", dist), ("notes", "")])
+    if item["type"] == CAPILLARY_ITEM:
+        return _element("item", [
+            ("type", CAPILLARY_ITEM), ("holediameter", item["hole"]), ("sensitivitypc", "0"), ("typedesc", "Capillary"),
+            ("direction", item["direction"]), ("transporttime", "0"), ("thresholdname", ""), ("flowpc", "0.0"),
+            ("coupling", "0"), ("diameter", DIAMETER), ("distance", dist), ("notes", ""), ("bompartid", "E700-CAP-KIT"),
+            ("spname", item["spname"]), ("pressure", "0"), ("flow", "0.0"), ("tubediameter", CAPILLARY_TUBE_DIAMETER),
+            ("tubelength", aspire_length(CAPILLARY_TUBE)), ("dilution", "0"), ("groupname", "[Default Group]"),
+            ("rel", rel), ("capillaryintersectionpressure", "0"), ("id", "CAP_KIT")])
+    if item["type"] == ENDCAP:
+        return _element("item", [
+            ("type", ENDCAP), ("holediameter", item["hole"]), ("bompartid", ""), ("sensitivitypc", "0"),
+            ("spname", item["spname"]), ("typedesc", "Endcap"), ("pressure", "0"), ("transporttime", "0"),
+            ("thresholdname", ""), ("flow", "0.0"), ("dilution", "0"), ("groupname", "[Default Group]"),
+            ("flowpc", "0.0"), ("rel", rel), ("coupling", "0"), ("id", "ENDCAP"), ("diameter", DIAMETER),
+            ("distance", dist), ("notes", "")])
     test = item["type"] == TESTPOINT
     return _element("item", [
         ("type", item["type"]), ("holediameter", item["hole"]), ("bompartid", "VSP-TP-KIT-US" if test else "HOLE"),
@@ -304,8 +340,7 @@ def runs_for_device(doc, device, allowed_type_ids):
     import vesda_pipe_lengths as vpl
     traced = vpl.trace_runs(doc, device, allowed_type_ids)
     axes = vpl.detector_axes(device)
-    points = set(n.lower() for n in vps.sampling_point_families())
-    ports = set(n.lower() for n in vps.test_port_families())
+    types_lower = vpl.address_types_lower()
     out, elements = [], []
     for run in traced:
         els, kind = run.elements, run.kind
@@ -324,13 +359,45 @@ def runs_for_device(doc, device, allowed_type_ids):
                     port = None
                 if port is not None:
                     break
+        parent = vpl.parents(run.links)
+
+        def drop_from(i, label):
+            """(run point id, inches from the detector, direction of the drop) for a Barb / Capillary: a Capillary
+            stands for the point its flex leaves the run; a Barb is that point."""
+            point, child = i, None
+            if label == CAPILLARY:
+                child, point = i, parent.get(i)
+                while point is not None and kind(point) == vpl.FLEX:
+                    child, point = point, parent.get(point)
+                if point is None:
+                    return i, cum.get(i, 0.0), u""
+            else:
+                branches = run.links.get(i, (None, []))[1]
+                child = branches[0] if branches else None
+            v = vpl.leaving_direction(els[point], child) if child is not None else None
+            return point, cum.get(point, 0.0), (vpl.direction_name(v, *axes) if v is not None else u"")
+
+        def in_drop(i):
+            """True when the element is beyond a flex pipe (on a drop, not on the run)."""
+            cur = parent.get(i)
+            while cur is not None:
+                if kind(cur) == vpl.FLEX:
+                    return True
+                cur = parent.get(cur)
+            return False
+
         entries = []
         for i, section, _ in run.order:
             if is_pipe(i):
                 continue
             el = els[i]
-            label = vpl.kind_label(el, kind(i), points, ports)
+            label = vpl.kind_label(el, kind(i), types_lower)
+            if label not in ITEM_FOR and in_drop(i):
+                continue            # a plain fitting on a flex drop isn't on the ASPIRE pipe
             main, _branches = vpl.bend_direction(run, i, el, axes)
+            key, at = None, cum.get(i, 0.0)
+            if label in (BARB, CAPILLARY):
+                key, at, main = drop_from(i, label)
             angle = 90
             if label == ELBOW:
                 try:
@@ -338,7 +405,7 @@ def runs_for_device(doc, device, allowed_type_ids):
                 except Exception:
                     family = u""
                 angle = 45 if is_bend_45(family, angle_degrees(el)) else 90
-            entries.append(Entry(label, vpl.element_name(doc, el), main, cum.get(i, 0.0), section,
-                                 ec.named_value(el, vpl.ADDRESS_PARAM), ec.eid_int(el.Id), angle))
+            entries.append(Entry(label, vpl.element_name(doc, el), main, at, section,
+                                 ec.named_value(el, vpl.ADDRESS_PARAM), ec.eid_int(el.Id), angle, key))
         out.append(AspireRun(port if port is not None else run.number, entries))
     return out, elements
