@@ -117,6 +117,12 @@ class Addresses(unittest.TestCase):
                                      lambda i: "S1" if i == "Sx" else None)
         self.assertEqual(out, {"S1": "P1:S0:H1", "Sx": "P1:S0:H1", "S2": "P1:S0:H2"})
 
+    def test_test_port_is_tp_and_not_a_hole(self):
+        order = [("S1", 0, None), ("T1", 0, None), ("S2", 0, None), ("T2", 1, "FT")]
+        out = vpl.sampling_addresses(order, lambda i: i[0] in "ST", lambda i, n: 2, None,
+                                     lambda i: i.startswith("T"))
+        self.assertEqual(out, {"S1": "P2:S0:H1", "T1": "P2:S0:TP", "S2": "P2:S0:H2", "T2": "P2:S1:TP"})
+
     def test_no_pipe_number_leaves_it_out(self):
         out = vpl.sampling_addresses([("S1", 0, None)], lambda i: True, lambda i, n: None)
         self.assertEqual(out, {})

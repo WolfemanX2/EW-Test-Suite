@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v4
+# vesda_pipe_lengths module - version v5
 # Change log (last change first):
+#   v5 - VESDA Sampling Address v3: test ports (Sampling Point = Test Port) are addressed P#:S#:TP and not counted
+#        as holes (sampling_addresses is_test_port=, address_plan test_port_lower=).
 #   v4 - VESDA Sampling Address v2: a sampling point joined by flex pipe to a sampling point on the run takes the
 #        same ADDRESS as that one and isn't counted as a hole of its own (sampling_addresses copy_of=,
 #        flex_source in address_plan).
@@ -148,12 +150,14 @@ def ordered_run(start, came_from, neighbors, kind, length, sort_key=None):
     return out
 
 
-def sampling_addresses(order, is_sampling, port_of, copy_of=None):
+def sampling_addresses(order, is_sampling, port_of, copy_of=None, is_test_port=None):
     """{id: "P#:S#:H#"} for the sampling points in order (ordered_run's list). H# counts the sampling points of
     each section in order, from 1; port_of(id, index in order) -> the pipe number (P#) or None (then "P#" is
     left out: the address isn't written). copy_of(id) -> another sampling point's id, or None: the sampling point
-    takes that one's address and isn't counted as a hole (one at the end of a flex pipe off a sampling tee)."""
+    takes that one's address and isn't counted as a hole (one at the end of a flex pipe off a sampling tee).
+    is_test_port(id) -> True: addressed "P#:S#:TP" and not counted as a hole."""
     copy_of = copy_of or (lambda i: None)
+    is_test_port = is_test_port or (lambda i: False)
     holes = {}
     out = {}
     copies = {}
@@ -163,6 +167,11 @@ def sampling_addresses(order, is_sampling, port_of, copy_of=None):
         source = copy_of(i)
         if source is not None and source != i:
             copies[i] = source
+            continue
+        if is_test_port(i):
+            port = port_of(i, n)
+            if port is not None:
+                out[i] = u"P%d:S%d:TP" % (port, section)
             continue
         holes[section] = holes.get(section, 0) + 1
         port = port_of(i, n)
@@ -403,13 +412,15 @@ def choose_pipe_types(doc, device, title):
 
 
 # ---------------- Sampling point ADDRESS (VESDA Sampling Address) ----------------
-def address_plan(doc, device, allowed_type_ids, sampling_lower):
-    """[(run number, element, "P#:S#:H#" or None)] for every sampling point (family name in sampling_lower) on the
-    detector's runs, in order. P# is the pipe type's number, as VESDA Pipe Swap reads it (the last number in the
+def address_plan(doc, device, allowed_type_ids, sampling_lower, test_port_lower=()):
+    """[(run number, element, "P#:S#:H#" / "P#:S#:TP" or None)] for every sampling point (family name in
+    sampling_lower) or test port (in test_port_lower) on the detector's runs, in order. P# is the pipe type's number, as VESDA Pipe Swap reads it (the last number in the
     type name): of a rigid pipe joined to the sampling point, else the last rigid pipe before it in its section,
     else the run's first rigid pipe. None when no pipe type number is found."""
     import vesda_pipe_swap as vps
     import ew_common as ec
+    test_port_lower = set(test_port_lower)
+    every_lower = set(sampling_lower) | test_port_lower
     plan = []
     for run in trace_runs(doc, device, allowed_type_ids):
         els, kind = run.elements, run.kind
@@ -433,7 +444,10 @@ def address_plan(doc, device, allowed_type_ids, sampling_lower):
                         first = n
 
         def is_sampling(i):
-            return kind(i) in (FITTING, ACCESSORY) and vps.is_sampling(els[i], sampling_lower)
+            return kind(i) in (FITTING, ACCESSORY) and vps.is_sampling(els[i], every_lower)
+
+        def is_test_port(i):
+            return vps.is_sampling(els[i], test_port_lower)
 
         def port_of(i, n):
             import conduit_trace as ct
@@ -479,7 +493,7 @@ def address_plan(doc, device, allowed_type_ids, sampling_lower):
                                 todo.append((j, flexed))
             return None
 
-        addresses = sampling_addresses(run.order, is_sampling, port_of, flex_source)
+        addresses = sampling_addresses(run.order, is_sampling, port_of, flex_source, is_test_port)
         for i, section, _ in run.order:
             if is_sampling(i):
                 plan.append((run.number, els[i], addresses.get(i)))

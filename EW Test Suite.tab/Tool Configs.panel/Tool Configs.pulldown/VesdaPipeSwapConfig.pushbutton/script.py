@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v4
+# VESDA Tools - Config script - version v5
+# v5 - Sampling Point can be Yes, No or Test Port (Test Port addressed P#:S#:TP) (lib/vesda_config_editor v4)
 # v4 - renamed from VESDA Pipe Swap - Config; new Sampling Point column (Yes / No): the families VESDA Sampling
 #      Address writes P#:S#:H# to (lib/vesda_config_editor v3)
 # v3 - the families as a table: Family Name, Fitting Type, Exclude from Swapping (Yes / No) (lib/vesda_config_editor)
 # v2 - a new user starts from the office default (config/vesda_pipe_swap.default.json)
 # v1 - new: tick which pipe fitting / pipe accessory families are VESDA sampling points
-__title__ = "VESDA Tools - Config v4"
+__title__ = "VESDA Tools - Config v5"
 __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this project (one row per family) with their "
            "Fitting Type. Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family and updates the P# "
-           "of its ADDRESS. Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to its ADDRESS. Families "
+           "of its ADDRESS. Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to its ADDRESS; Test Port: P#:S#:TP. Families "
            "saved as Yes that aren't loaded here are listed too so they're kept. Saved per user, by family name, so "
            "it works in every project.")
 
@@ -29,15 +30,16 @@ def main():
         return
     if result is None:
         return
-    excluded, points = result
+    excluded, points, ports = result
     try:
-        vps.save_families(excluded, points)
+        vps.save_families(excluded, points, ports)
     except Exception as ex:
         ec.alert("Could not save the settings:\n%s\n\nPath: %s" % (ex, vps.config_path()), title=TITLE)
         return
-    ec.alert("Saved: %d famil%s excluded from swapping, %d sampling point famil%s."
-             % (len(excluded), "y" if len(excluded) == 1 else "ies", len(points), "y" if len(points) == 1 else "ies"),
-             title=TITLE)
+    def fams(n):
+        return "%d famil%s" % (n, "y" if n == 1 else "ies")
+    ec.alert("Saved: %s excluded from swapping, %s sampling points, %s test ports."
+             % (fams(len(excluded)), fams(len(points)), fams(len(ports))), title=TITLE)
 
 
 main()

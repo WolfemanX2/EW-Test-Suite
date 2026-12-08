@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v2
+# VESDA Sampling Address script - version v3
+# v3 - families set to Sampling Point = Test Port are addressed P#:S#:TP (not counted as holes)
 # v2 - a sampling point joined by flex pipe to a sampling point on the run copies that one's ADDRESS (not a hole of
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v2"
+__title__ = "VESDA\nSampling Address v3"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families set to Sampling Point = Yes in Tool Configs > VESDA Tools - Config are changed.\n\n"
            "P# - the pipe number, read the way VESDA Pipe Swap reads it: the last number in the pipe type's name "
@@ -14,6 +15,7 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "sampling point stays in the section it tees off.\n"
            "H# - the hole: counts the sampling points of each section in order of connection from the detector, "
            "starting again at H1 on each section.\n"
+           "Families set to Sampling Point = Test Port get P#:S#:TP instead, and aren't counted as holes.\n"
            "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "
            "sampling tee) gets the same ADDRESS as that one and isn't counted as a hole of its own.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked, then tick the pipe "
@@ -34,8 +36,9 @@ uidoc = revit.uidoc
 
 def main():
     points = vps.sampling_point_families()
-    if not points:
-        ec.alert("No families are set as Sampling Point yet. Set them in Tool Configs > VESDA Tools - Config.",
+    ports = vps.test_port_families()
+    if not points and not ports:
+        ec.alert("No families are set as Sampling Point (Yes or Test Port) yet. Set them in Tool Configs > VESDA Tools - Config.",
                  title=TITLE)
         return
     points_lower = set(n.lower() for n in points)
@@ -51,9 +54,9 @@ def main():
     if not allowed:
         return
 
-    plan = vpl.address_plan(doc, device, allowed, points_lower)
+    plan = vpl.address_plan(doc, device, allowed, points_lower, set(n.lower() for n in ports))
     if not plan:
-        ec.alert("No sampling points (families set to Sampling Point = Yes) were found on this detector's runs of "
+        ec.alert("No sampling points (families set to Sampling Point = Yes or Test Port) were found on this detector's runs of "
                  "the ticked pipe types.", title=TITLE)
         return
 

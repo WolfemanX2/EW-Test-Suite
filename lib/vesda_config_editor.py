@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v3
+# vesda_config_editor module - version v4
 # Change log (last change first):
+#   v4 - VESDA Tools - Config v5: Sampling Point can be Yes, No or Test Port (Set Selected to Test Port button, Show
+#        Test Ports); show() returns (excluded, sampling points, test ports).
 #   v3 - VESDA Tools - Config v4: renamed from VESDA Pipe Swap - Config; new Sampling Point column (Yes / No - the
 #        families VESDA Sampling Address writes P#:S#:H# to); Set Selected works on the column chosen beside it;
 #        Show can list the sampling points. show() returns (excluded, sampling points).
@@ -13,7 +15,8 @@
 Exclude from Swapping = Yes marks a family as a sampling point: VESDA Pipe Swap never changes it, and renumbers the
 P# of its ADDRESS. Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to its ADDRESS. One row per family
 (not per type). Families saved as Yes that aren't loaded in this project are listed too, so they're kept.
-show(doc) -> (Exclude from Swapping names, Sampling Point names) after Save, else None."""
+Sampling Point = Test Port: addressed P#:S#:TP. show(doc) -> (Exclude from Swapping names, Sampling Point = Yes
+names, Test Port names) after Save, else None."""
 import clr
 clr.AddReference("System.Data")             # needed before System.Data can be imported
 clr.AddReference("PresentationCore")
@@ -26,13 +29,13 @@ import ew_common as ec              # shared helpers (lib/ew_common.py)
 import vesda_pipe_swap as vps       # the settings (lib/vesda_pipe_swap.py)
 
 TITLE = "VESDA Tools - Config"
-YES, NO = "Yes", "No"
+YES, NO, TEST_PORT = "Yes", "No", "Test Port"
 NOT_LOADED = "(not loaded in this project)"
 
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="VESDA Tools - Config" Width="860" Height="560" WindowStartupLocation="CenterScreen"
+        Title="VESDA Tools - Config" Width="1000" Height="560" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
     <Grid Margin="10">
         <Grid.RowDefinitions>
@@ -42,7 +45,7 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family's type, and updates the P# of its ADDRESS (other fittings are swapped for the new pipe type's Routing Preferences parts). Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to the family's ADDRESS."/>
+                   Text="Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family's type, and updates the P# of its ADDRESS (other fittings are swapped for the new pipe type's Routing Preferences parts). Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to the family's ADDRESS; Test Port: P#:S#:TP (not counted as a hole)."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <ComboBox x:Name="show_box" Width="150" Margin="10,0,0,0" DockPanel.Dock="Right"
@@ -67,7 +70,9 @@ WINDOW_XAML = """
             <TextBlock Text="Set selected rows' " VerticalAlignment="Center" DockPanel.Dock="Left"/>
             <ComboBox x:Name="column_box" Width="150" Margin="0,0,8,0" DockPanel.Dock="Left"/>
             <Button Content="Set Selected to Yes" Width="130" Margin="0,0,8,0" Click="yes_click" DockPanel.Dock="Left"/>
-            <Button Content="Set Selected to No" Width="130" Click="no_click" DockPanel.Dock="Left"/>
+            <Button Content="Set Selected to No" Width="130" Margin="0,0,8,0" Click="no_click" DockPanel.Dock="Left"/>
+            <Button x:Name="tp_button" Content="Set Selected to Test Port" Width="160" Click="tp_click"
+                    DockPanel.Dock="Left"/>
             <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
             <Button Content="Save" Width="80" Margin="0,0,8,0" IsDefault="True" Click="save_click"
                     DockPanel.Dock="Right"/>
@@ -78,6 +83,7 @@ WINDOW_XAML = """
 """
 
 SHOW_ALL, SHOW_YES, SHOW_NO, SHOW_POINTS = "All families", "Excluded (Yes)", "Swapped (No)", "Sampling Points (Yes)"
+SHOW_PORTS = "Test Ports"
 COL_EXCLUDE, COL_SAMPLING = "Exclude from Swapping", "Sampling Point"
 COLUMNS = {COL_EXCLUDE: "Exclude", COL_SAMPLING: "Sampling"}
 
@@ -92,16 +98,16 @@ class VesdaConfigWindow(forms.WPFWindow):
         for name, kind, excluded, sampling in rows:
             row = self.table.NewRow()
             row["Family"], row["Kind"] = name, kind or NOT_LOADED
-            row["Exclude"], row["Sampling"] = YES if excluded else NO, YES if sampling else NO
+            row["Exclude"], row["Sampling"] = YES if excluded else NO, sampling or NO
             self.table.Rows.Add(row)
         self.table.AcceptChanges()
         self.view = self.table.DefaultView
         self.view.Sort = "Family ASC"
         self.grid.Columns[2].ItemsSource = [YES, NO]
-        self.grid.Columns[3].ItemsSource = [YES, NO]
+        self.grid.Columns[3].ItemsSource = [YES, NO, TEST_PORT]
         self.column_box.ItemsSource = [COL_EXCLUDE, COL_SAMPLING]
         self.column_box.SelectedIndex = 0
-        self.show_box.ItemsSource = [SHOW_ALL, SHOW_YES, SHOW_NO, SHOW_POINTS]
+        self.show_box.ItemsSource = [SHOW_ALL, SHOW_YES, SHOW_NO, SHOW_POINTS, SHOW_PORTS]
         self.show_box.SelectedIndex = 0
         self.grid.ItemsSource = self.view
         self._status()
@@ -117,7 +123,9 @@ class VesdaConfigWindow(forms.WPFWindow):
     def _status(self):
         yes = sum(1 for r in self.table.Rows if str(r["Exclude"]) == YES)
         points = sum(1 for r in self.table.Rows if str(r["Sampling"]) == YES)
-        self.status_text.Text = "%d families, %d excluded, %d sampling points" % (self.table.Rows.Count, yes, points)
+        ports = sum(1 for r in self.table.Rows if str(r["Sampling"]) == TEST_PORT)
+        self.status_text.Text = "%d families, %d excluded, %d sampling points, %d test ports" % (
+            self.table.Rows.Count, yes, points, ports)
 
     def filter_changed(self, sender, args):
         rules = []
@@ -131,12 +139,14 @@ class VesdaConfigWindow(forms.WPFWindow):
             rules.append("Exclude = '%s'" % NO)
         elif show == SHOW_POINTS:
             rules.append("Sampling = '%s'" % YES)
+        elif show == SHOW_PORTS:
+            rules.append("Sampling = '%s'" % TEST_PORT)
         self._commit_edits()
         self.view.RowFilter = " AND ".join(rules)
 
-    def _set_selected(self, value):
+    def _set_selected(self, value, column=None):
         self._commit_edits()
-        column = COLUMNS.get(self.column_box.SelectedItem, "Exclude")
+        column = column or COLUMNS.get(self.column_box.SelectedItem, "Exclude")
         for item in list(self.grid.SelectedItems):
             item.Row[column] = value
         self._status()
@@ -147,10 +157,14 @@ class VesdaConfigWindow(forms.WPFWindow):
     def no_click(self, sender, args):
         self._set_selected(NO)
 
+    def tp_click(self, sender, args):
+        self._set_selected(TEST_PORT, "Sampling")      # Test Port is only a Sampling Point value
+
     def save_click(self, sender, args):
         self._commit_edits()
         self.result = ([str(r["Family"]) for r in self.table.Rows if str(r["Exclude"]) == YES],
-                       [str(r["Family"]) for r in self.table.Rows if str(r["Sampling"]) == YES])
+                       [str(r["Family"]) for r in self.table.Rows if str(r["Sampling"]) == YES],
+                       [str(r["Family"]) for r in self.table.Rows if str(r["Sampling"]) == TEST_PORT])
         self.Close()
 
     def cancel_click(self, sender, args):
@@ -158,7 +172,7 @@ class VesdaConfigWindow(forms.WPFWindow):
 
 
 def show(doc):
-    """Shows the window; (Exclude from Swapping names, Sampling Point names) after Save, else None."""
+    """Shows the window; (Exclude from Swapping, Sampling Point = Yes, Test Port names) after Save, else None."""
     rows = vps.config_rows(doc)
     if not rows:
         ec.alert("No Pipe Fitting or Pipe Accessory families are loaded in this project.", title=TITLE)

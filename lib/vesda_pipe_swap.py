@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v9
+# vesda_pipe_swap module - version v10
 # Change log (last change first):
+#   v10 - VESDA Tools - Config v5 / VESDA Sampling Address v3: Sampling Point can also be Test Port - a third list,
+#         test_port_families (addressed P#:S#:TP); config_rows gives the column's text (Yes / No / Test Port);
+#         save_families takes the test ports.
 #   v9 - VESDA Tools - Config v4 / VESDA Sampling Address v1: a second list in the settings, sampling_point_families
 #        (the config's Sampling Point column: the families VESDA Sampling Address writes P#:S#:H# to); a settings
 #        file without it starts from the Exclude from Swapping list. config_rows gives both; save_families saves
@@ -16,8 +19,6 @@
 #        tee) get their P# renumbered too - flex pipes are never changed, nor fittings joined only to flex; Revit's
 #        "swapping MEP fittings may cause unexpected results" warning is dismissed (quiet_warning - the tool checks
 #        every connection itself); config_rows / fitting_kind_name for the config's table.
-#   v5 - VESDA Pipe Swap v5 / VESDA Pipe Swap - Config v2: a user with no settings file yet starts from the office
-#        default config/vesda_pipe_swap.default.json (the sampling families).
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -34,8 +35,8 @@ replaces the sampling point tees and can break the run. This instead:
     "ASD-##: PORT 1" when it has no Panel #; sampling points on a swapped pipe - on it, on a fitting of it, or at
     the end of a flex pipe off one of its tees - "P4:S0:H3" -> "P1:S0:H3".
 
-Config        sampling_families() (Exclude from Swapping) / sampling_point_families() (Sampling Point) /
-              save_families(excluded, sampling_points) / config_path() / config_rows(doc)
+Config        sampling_families() (Exclude from Swapping) / sampling_point_families() (Sampling Point = Yes) /
+              test_port_families() (= Test Port) / save_families(excluded, points, test_ports) / config_rows(doc)
 Run           is_run_part, is_sampling, collect_run(starts, follow_run)
 Swap          candidates / pick_part, Plan(...), Plan.apply(doc, target_type)  (call inside a transaction)"""
 from Autodesk.Revit.DB import (BuiltInCategory, BuiltInParameter, ConnectorType, FamilyInstance,
@@ -102,6 +103,15 @@ def sampling_point_families():
     return [n for n in data.get("sampling_point_families", []) if n]
 
 
+def test_port_families():
+    """Family names (as saved) set to Sampling Point = Test Port: addressed P#:S#:TP by VESDA Sampling Address."""
+    data = cs.read_json(config_path(), {}) or {}
+    return [n for n in data.get("test_port_families", []) if n]
+
+
+SAMPLING_YES, SAMPLING_NO, SAMPLING_TEST_PORT = "Yes", "No", "Test Port"
+
+
 def fitting_kind_name(family):
     """What kind of fitting a family is, for the config table: its Part Type ('Elbow', 'Tee', 'Multi Port' ...)
     for a pipe fitting, 'Pipe Accessory' for an accessory."""
@@ -119,13 +129,18 @@ def fitting_kind_name(family):
 
 
 def config_rows(doc):
-    """[(family name, fitting kind or None if not loaded here, excluded, sampling point)] for the config table:
+    """[(family name, fitting kind or None if not loaded here, excluded, "Yes" / "No" / "Test Port")] for the table:
     every Pipe Fitting and Pipe Accessory family loaded in the project, plus families saved as Yes in either column
     that aren't loaded here."""
     excluded = set(n.lower() for n in sampling_families())
     points = set(n.lower() for n in sampling_point_families())
+    ports = set(n.lower() for n in test_port_families())
+
+    def sampling(low):
+        return SAMPLING_TEST_PORT if low in ports else (SAMPLING_YES if low in points else SAMPLING_NO)
+
     saved = {}
-    for n in sampling_families() + sampling_point_families():
+    for n in sampling_families() + sampling_point_families() + test_port_families():
         saved.setdefault(n.lower(), n)
     cat_ids = set(int(c) for c in SAMPLING_CATEGORIES)
     rows, seen = [], set()
@@ -136,17 +151,21 @@ def config_rows(doc):
         except Exception:
             continue
         low = fam.Name.lower()
-        rows.append((fam.Name, fitting_kind_name(fam), low in excluded, low in points))
+        rows.append((fam.Name, fitting_kind_name(fam), low in excluded, sampling(low)))
         seen.add(low)
-    rows += [(n, None, low in excluded, low in points) for low, n in saved.items() if low not in seen]
+    rows += [(n, None, low in excluded, sampling(low)) for low, n in saved.items() if low not in seen]
     return sorted(rows, key=lambda r: r[0].lower())
 
 
-def save_families(excluded, sampling_points):
-    """Save both lists: Exclude from Swapping and Sampling Point family names."""
+def save_families(excluded, sampling_points, test_ports=None):
+    """Save the lists: Exclude from Swapping, Sampling Point = Yes and = Test Port family names (test_ports None
+    keeps the saved ones)."""
+    if test_ports is None:
+        test_ports = test_port_families()
     data = cs.read_json(config_path(), {}) or {}
     data["sampling_families"] = sorted(set(n for n in excluded if n), key=lambda n: n.lower())
     data["sampling_point_families"] = sorted(set(n for n in sampling_points if n), key=lambda n: n.lower())
+    data["test_port_families"] = sorted(set(n for n in test_ports if n), key=lambda n: n.lower())
     cs.write_json(config_path(), data)
 
 
