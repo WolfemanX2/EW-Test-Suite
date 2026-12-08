@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v3
+# aspire_export module - version v4
 # Change log (last change first):
+#   v4 - Auto-Aspire v4: VEWFD and EWFD written as ASPIRE stores them (UL7_NFPA 76 - VEWFD / EWFD).
 #   v3 - Auto-Aspire v3: VEWFD and EWFD added to the NFPA-UL268 7th Edition limits.
 #   v2 - Auto-Aspire v2: hole size from the end of the type name (INSERT 5/64" -> 5/64"); a VP-ELB-45 elbow whose
 #        Angle isn't 90 degrees is a Bend 45; Project = the Revit file name, Installer = Nexus.
@@ -34,13 +35,13 @@ import re
 DETECTOR_TYPES = ["VEP-1", "VEU", "VEP", "VES"]          # checked in this order (VEP-1 before VEP)
 ASPIRATOR_SPEED = {"VEU": 8, "VEP": 4, "VEP-1": 4, "VES": 8}   # 80% of each type's maximum (10 / 5 / 5 / 10)
 ENDCAP_USAGE = "Create a Balanced Design"
-# NFPA-UL268 7th Edition limits: (what the user picks, what ASPIRE stores). Only the Open Area text has been seen in
-# an ASPIRE file so far; the others follow its pattern and should be checked against a file saved with each.
+# NFPA-UL268 7th Edition limits: (what the user picks, what ASPIRE stores). Open Area, VEWFD and EWFD are ASPIRE's
+# own text; High Airflow is not confirmed yet.
 UL268_LIMITS = [
     ("Open Area (Below 300 fpm)", "UL7_OA Open Area (Below 300fpm)"),
     ("High Airflow (300 - 4000 fpm)", "UL7_HA High Airflow (300-4000fpm)"),
-    ("VEWFD - Very Early Warning Fire Detection", "UL7_VEWFD Very Early Warning Fire Detection"),
-    ("EWFD - Early Warning Fire Detection", "UL7_EWFD Early Warning Fire Detection"),
+    ("NFPA 76 - VEWFD", "UL7_NFPA 76 - VEWFD"),
+    ("NFPA 76 - EWFD", "UL7_NFPA 76 - EWFD"),
 ]
 HOLE_SIZES = ['5/64"', '1/8"', '9/64"', '5/32"', '11/64"', '3/16"', '13/64"', '1/4"']
 DEFAULT_HOLE = '1/8"'

@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v3
+# Auto-Aspire script - version v4
+# v4 - VEWFD / EWFD written as ASPIRE's own text (UL7_NFPA 76 - VEWFD / EWFD)
 # v3 - VEWFD and EWFD in the NFPA-UL268 7th Edition limit choices
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v3"
+__title__ = "Auto-Aspire v4"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked, then tick the pipe "
