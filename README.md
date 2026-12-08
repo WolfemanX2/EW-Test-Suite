@@ -91,6 +91,11 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - ADDRESS follows the new type's number (the last number in the type name): swapped pipes are set to `<Panel #>: PORT 1` from the Panel # of the detector (Fire Alarm Device) the run connects to, or `ASD-##: PORT 1` if it has none, and sampling points on a swapped pipe (including those at the end of a flex pipe off a tee) `P4:S0:H3` → `P1:S0:H3` (S# and H# are not changed).
 - **VESDA Pipe Swap - Config:** a table of the Pipe Fitting / Pipe Accessory families (Family Name, Fitting Type, Exclude from Swapping Yes / No); set the sampling point families to Yes (saved per user by family name)
 
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Pipe Lengths
+- Saves a CSV of a VESDA detector's pipe runs in order of connection: each pipe's length rounded to the nearest 1/2", with the name of every fitting (elbows, tees, sampling points, caps) between the pipes.
+- Pick the detector (or its tag; it's selected with its tags) and tick the pipe types to follow (those joined to the detector come ticked). A pipe of a type not ticked, equipment or another device ends the run.
+- Each pipe joined to the detector is a run. At a tee the run carries on along the side with the most pipe beyond it (S0); each branch is listed after it as its own section (S1, S2 ...) with the row it tees off from. Columns: Run, Section, Order, Branch From, Kind, Name, Size, Length, Length (in), ADDRESS, Element ID; each run ends with a total row.
+
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
 - Saved view positions on sheets, like Revit 2026's Saved Positions, for Revit 2022-2025 (Sheet Tools panel).
 - **Save Position:** select one viewport (or the view in the Project Browser), give the position a name and an anchor: **Model Origin** (where the model's internal origin lands on the sheet, so plans of different levels line up even when their crops differ) or the viewport box's Center / Top Left / Top Right / Bottom Left / Bottom Right. Choosing an existing name updates it and offers to move every other view that uses it - nudge one view into place, save it again, and the rest follow.
@@ -245,7 +250,7 @@ share are in `lib/addressing_ui.py`.
 | Auto Circuit - Voice | v9 |
 | lib/auto_circuit.py | v10 |
 | lib/circuit_rules.py | v2 |
-| lib/ew_common.py | v10 |
+| lib/ew_common.py | v13 |
 | lib/addressing_ui.py | v4 |
 | lib/config_store.py | v2 |
 | Auto Circuit Config | v14 |
@@ -290,6 +295,8 @@ share are in `lib/addressing_ui.py`.
 | VESDA Pipe Swap | v5 |
 | VESDA Pipe Swap - Config | v2 |
 | lib/vesda_pipe_swap.py | v5 |
+| VESDA Pipe Lengths | v1 |
+| lib/vesda_pipe_lengths.py | v1 |
 | Save Position | v1 |
 | Apply Position | v2 |
 | Sync Positions | v1 |
