@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - Voice script - version v9
-__title__ = "Auto Circuit\nVoice v9"
+# Auto Circuit - Voice script - version v10
+# v10 - asks whether to tag the devices addressed (tag set in Auto Circuit Config > Device Tags; devices
+#      that already have it in the view are skipped)
+__title__ = "Auto Circuit\nVoice v10"
 __doc__ = ("Voice addresses and circuits (V#-#.# / V#-#), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"
@@ -18,7 +20,8 @@ __doc__ = ("Voice addresses and circuits (V#-#.# / V#-#), and the conduit betwee
            "Reroute and Readdress - New Conduit Route: choose the loop / circuit as Readdress does, then pick the "
            "devices in order; continuing from a selected device starts the route there.\n\n"
            "A run is one Undo (Ctrl+Z undoes the whole run).\n\n"
-           "Settings: Auto Circuit Config (Shift+Click opens it).")
+           "Settings: Auto Circuit Config (Shift+Click opens it)." "\n\n"
+           "Tagging: after addressing, the tool asks whether to tag the devices it addressed in the active view with the tag set for it in Auto Circuit Config (Address and Routing Defaults > Device Tags; if none is set you choose one, and it is saved there). Devices that already have that tag in the view are skipped.")
 
 import auto_circuit     # the Auto Circuit tools (lib/auto_circuit.py)
 

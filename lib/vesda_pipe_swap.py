@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v10
+# vesda_pipe_swap module - version v11
 # Change log (last change first):
+#   v11 - VESDA Tools - Config v6 / VESDA Sampling Address v4: "tags" in the settings - the tag type for Pipe
+#         Fitting and for Pipe Accessory sampling points, offered after addressing (sampling_tags, save_tags,
+#         save_tag).
 #   v10 - VESDA Tools - Config v5 / VESDA Sampling Address v3: Sampling Point can also be Test Port - a third list,
 #         test_port_families (addressed P#:S#:TP); config_rows gives the column's text (Yes / No / Test Port);
 #         save_families takes the test ports.
@@ -15,10 +18,6 @@
 #        it was and listed. replacement() -> candidates().
 #   v7 - VESDA Pipe Swap v7: quiet_warning names Revit's exact text ("Changing the family for a MEP fitting might
 #        cause unexpected results.").
-#   v6 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: sampling points reached through flex pipes (flex off a
-#        tee) get their P# renumbered too - flex pipes are never changed, nor fittings joined only to flex; Revit's
-#        "swapping MEP fittings may cause unexpected results" warning is dismissed (quiet_warning - the tool checks
-#        every connection itself); config_rows / fitting_kind_name for the config's table.
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -37,6 +36,7 @@ replaces the sampling point tees and can break the run. This instead:
 
 Config        sampling_families() (Exclude from Swapping) / sampling_point_families() (Sampling Point = Yes) /
               test_port_families() (= Test Port) / save_families(excluded, points, test_ports) / config_rows(doc)
+              sampling_tags() / save_tags(tags) / save_tag(category id, label): tags offered after addressing
 Run           is_run_part, is_sampling, collect_run(starts, follow_run)
 Swap          candidates / pick_part, Plan(...), Plan.apply(doc, target_type)  (call inside a transaction)"""
 from Autodesk.Revit.DB import (BuiltInCategory, BuiltInParameter, ConnectorType, FamilyInstance,
@@ -110,6 +110,29 @@ def test_port_families():
 
 
 SAMPLING_YES, SAMPLING_NO, SAMPLING_TEST_PORT = "Yes", "No", "Test Port"
+TAG_KEYS = {int(BuiltInCategory.OST_PipeFitting): "Pipe Fitting", int(BuiltInCategory.OST_PipeAccessory): "Pipe Accessory"}
+
+
+def sampling_tags():
+    """{category id (Pipe Fitting / Pipe Accessory): tag type label 'Family : Type'} - the tags VESDA Sampling
+    Address offers to place on the sampling points it addressed."""
+    data = cs.read_json(config_path(), {}) or {}
+    saved = data.get("tags") or {}
+    return dict((cat, saved.get(name)) for cat, name in TAG_KEYS.items() if saved.get(name))
+
+
+def save_tags(tags):
+    """Save {category id: label} (blank or missing = none)."""
+    data = cs.read_json(config_path(), {}) or {}
+    data["tags"] = dict((TAG_KEYS[cat], label) for cat, label in tags.items() if cat in TAG_KEYS and label)
+    cs.write_json(config_path(), data)
+
+
+def save_tag(cat, label):
+    """Save one category's tag (picked while tagging), keeping the other."""
+    tags = sampling_tags()
+    tags[cat] = label
+    save_tags(tags)
 
 
 def fitting_kind_name(family):

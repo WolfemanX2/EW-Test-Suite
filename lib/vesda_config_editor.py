@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v4
+# vesda_config_editor module - version v5
 # Change log (last change first):
+#   v5 - VESDA Tools - Config v6: Sampling Point Tags - the Pipe Fitting and Pipe Accessory tag VESDA Sampling
+#        Address offers to place after addressing; show() returns the tags too.
 #   v4 - VESDA Tools - Config v5: Sampling Point can be Yes, No or Test Port (Set Selected to Test Port button, Show
 #        Test Ports); show() returns (excluded, sampling points, test ports).
 #   v3 - VESDA Tools - Config v4: renamed from VESDA Pipe Swap - Config; new Sampling Point column (Yes / No - the
@@ -8,15 +10,14 @@
 #        Show can list the sampling points. show() returns (excluded, sampling points).
 #   v2 - VESDA Pipe Swap - Config fix: reference System.Data (and the WPF assemblies) before importing them -
 #        the window failed to open with "No module named Data".
-#   v1 - VESDA Pipe Swap - Config v3: new - the families as a table (Family Name, Fitting Type, Exclude from
-#        Swapping Yes / No) with a search box and Set Selected to Yes / No, in place of the tick list.
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table.
 
 Exclude from Swapping = Yes marks a family as a sampling point: VESDA Pipe Swap never changes it, and renumbers the
 P# of its ADDRESS. Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to its ADDRESS. One row per family
 (not per type). Families saved as Yes that aren't loaded in this project are listed too, so they're kept.
-Sampling Point = Test Port: addressed P#:S#:TP. show(doc) -> (Exclude from Swapping names, Sampling Point = Yes
-names, Test Port names) after Save, else None."""
+Sampling Point = Test Port: addressed P#:S#:TP. Sampling Point Tags: the tags offered after addressing.
+show(doc) -> (Exclude from Swapping names, Sampling Point = Yes names, Test Port names, {category id: tag label})
+after Save, else None."""
 import clr
 clr.AddReference("System.Data")             # needed before System.Data can be imported
 clr.AddReference("PresentationCore")
@@ -35,13 +36,14 @@ NOT_LOADED = "(not loaded in this project)"
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="VESDA Tools - Config" Width="1000" Height="560" WindowStartupLocation="CenterScreen"
+        Title="VESDA Tools - Config" Width="1000" Height="620" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
@@ -66,7 +68,15 @@ WINDOW_XAML = """
                                         Width="120"/>
             </DataGrid.Columns>
         </DataGrid>
-        <DockPanel Grid.Row="3" Margin="0,10,0,0" LastChildFill="False">
+        <GroupBox Grid.Row="3" Header="Sampling Point Tags (offered after VESDA Sampling Address; skipped where already tagged)" Margin="0,10,0,0">
+            <StackPanel Orientation="Horizontal" Margin="6">
+                <TextBlock Text="Pipe Fitting tag:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox x:Name="tag_fitting_box" Width="300" Margin="0,0,16,0"/>
+                <TextBlock Text="Pipe Accessory tag:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox x:Name="tag_accessory_box" Width="300"/>
+            </StackPanel>
+        </GroupBox>
+        <DockPanel Grid.Row="4" Margin="0,10,0,0" LastChildFill="False">
             <TextBlock Text="Set selected rows' " VerticalAlignment="Center" DockPanel.Dock="Left"/>
             <ComboBox x:Name="column_box" Width="150" Margin="0,0,8,0" DockPanel.Dock="Left"/>
             <Button Content="Set Selected to Yes" Width="130" Margin="0,0,8,0" Click="yes_click" DockPanel.Dock="Left"/>
@@ -89,7 +99,7 @@ COLUMNS = {COL_EXCLUDE: "Exclude", COL_SAMPLING: "Sampling"}
 
 
 class VesdaConfigWindow(forms.WPFWindow):
-    def __init__(self, rows):
+    def __init__(self, rows, doc=None):
         forms.WPFWindow.__init__(self, WINDOW_XAML, literal_string=True)
         self.result = None
         self.table = DataTable("families")
@@ -111,6 +121,26 @@ class VesdaConfigWindow(forms.WPFWindow):
         self.show_box.SelectedIndex = 0
         self.grid.ItemsSource = self.view
         self._status()
+        self._show_tags(doc)
+
+    def _tag_boxes(self):
+        import device_tags as dt
+        return {dt.PIPE_FITTING: self.tag_fitting_box, dt.PIPE_ACCESSORY: self.tag_accessory_box}
+
+    def _show_tags(self, doc):
+        import device_tags as dt
+        saved = vps.sampling_tags()
+        for cat, box in self._tag_boxes().items():
+            items = [dt.NONE_LABEL] + (dt.tag_labels(doc, [cat]) if doc is not None else [])
+            if saved.get(cat) and saved[cat] not in items:
+                items.append(saved[cat])        # kept even when it isn't loaded in this project
+            box.ItemsSource = items
+            box.SelectedItem = saved.get(cat) or dt.NONE_LABEL
+
+    def _tags(self):
+        import device_tags as dt
+        return dict((cat, u"%s" % box.SelectedItem) for cat, box in self._tag_boxes().items()
+                    if box.SelectedItem and box.SelectedItem != dt.NONE_LABEL)
 
     def _commit_edits(self):
         try:
@@ -164,7 +194,8 @@ class VesdaConfigWindow(forms.WPFWindow):
         self._commit_edits()
         self.result = ([str(r["Family"]) for r in self.table.Rows if str(r["Exclude"]) == YES],
                        [str(r["Family"]) for r in self.table.Rows if str(r["Sampling"]) == YES],
-                       [str(r["Family"]) for r in self.table.Rows if str(r["Sampling"]) == TEST_PORT])
+                       [str(r["Family"]) for r in self.table.Rows if str(r["Sampling"]) == TEST_PORT],
+                       self._tags())
         self.Close()
 
     def cancel_click(self, sender, args):
@@ -172,11 +203,12 @@ class VesdaConfigWindow(forms.WPFWindow):
 
 
 def show(doc):
-    """Shows the window; (Exclude from Swapping, Sampling Point = Yes, Test Port names) after Save, else None."""
+    """Shows the window; (Exclude from Swapping, Sampling Point = Yes, Test Port names, {category id: tag}) after
+    Save, else None."""
     rows = vps.config_rows(doc)
     if not rows:
         ec.alert("No Pipe Fitting or Pipe Accessory families are loaded in this project.", title=TITLE)
         return None
-    w = VesdaConfigWindow(rows)
+    w = VesdaConfigWindow(rows, doc)
     w.ShowDialog()
     return w.result

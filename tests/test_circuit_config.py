@@ -51,3 +51,18 @@ class Entries(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeviceTags(unittest.TestCase):
+    def test_tags_are_kept_per_tool_through_a_save(self):
+        cfg = cc.empty()
+        cfg["tags"] = {"SLC": u"FA Tag : SLC Address", "N": u"FA Tag : NAC"}
+        again = cc.normalize(cc.to_data(cfg))
+        self.assertEqual(again["tags"], {"SLC": u"FA Tag : SLC Address", "N": u"FA Tag : NAC"})
+
+    def test_unknown_tools_and_blank_tags_are_dropped(self):
+        cfg = cc.normalize({"tags": {"SLC": "  ", "X": "Tag : A", "V": "Tag : Voice"}})
+        self.assertEqual(cfg["tags"], {"V": "Tag : Voice"})
+
+    def test_a_file_without_tags_has_none(self):
+        self.assertEqual(cc.normalize({})["tags"], {})

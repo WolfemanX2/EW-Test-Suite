@@ -20,7 +20,8 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - SLC - Configurable
 - Readdresses SLC devices manually or automatically along the conduit, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), using each device type's mounting and conduit type and each conduit type's elevation (close wall devices are joined by the shortest route). Add to Existing Circuit puts new devices after a device on the circuit, or into a run of conduit, rerouting the conduit through them. Reroute and Readdress does the same and also addresses the devices: a new route in order of selection, or new devices after the highest address or with the full circuit readdressed from the device they follow.
-- **Auto Circuit Config:** Device Type, Address Group and rounding for each family and type
+- **Tagging:** after addressing, asks whether to tag the devices it addressed in the active view with the tag set in Auto Circuit Config > Device Tags (chosen then and saved if none is set); devices that already have that tag in the view are skipped. The same applies to Auto Circuit - NAC and Voice.
+- **Auto Circuit Config:** Device Type, Address Group and rounding for each family and type; Device Tags (SLC / NAC / Voice)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitNac.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - NAC - Configurable
 - Readdresses NAC devices manually or automatically along the conduit, then marks the EOL device and fills the circuit totals, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), as Auto Circuit - SLC does, along with Add to Existing Circuit and Reroute and Readdress.
@@ -99,7 +100,8 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Sampling Address - Configurable
 - Fills ADDRESS on a detector's sampling points as `P#:S#:H#`, only for families set to Sampling Point = Yes in VESDA Tools - Config. Pick the detector (or its tag) and tick the pipe types to follow, as in VESDA Pipe Lengths.
 - **P#** pipe number, read as VESDA Pipe Swap does (last number in the pipe type name) from the pipe the sampling point is on. **S#** section: S0 is the main run (the side of each tee with the most pipe), each branch the next number, in the same order as VESDA Pipe Lengths; flex drops stay in their section. **H#** hole: the section's sampling points in order of connection from the detector, from H1 on every section. A sampling point joined by flex pipe to a sampling point on the run copies that one's address (it isn't a hole of its own). Families set to Test Port get `P#:S#:TP` and aren't counted as holes.
-- **VESDA Tools - Config:** Sampling Point column
+- **Tagging:** afterwards asks whether to tag the addressed sampling points in the active view with the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (chosen then and saved if none is set); ones already tagged with it in the view are skipped.
+- **VESDA Tools - Config:** Sampling Point column, Sampling Point Tags
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
 - Saved view positions on sheets, like Revit 2026's Saved Positions, for Revit 2022-2025 (Sheet Tools panel).
@@ -250,17 +252,17 @@ share are in `lib/addressing_ui.py`.
 
 | File | Version |
 |---|---|
-| Auto Circuit - SLC | v10 |
-| Auto Circuit - NAC | v9 |
-| Auto Circuit - Voice | v9 |
-| lib/auto_circuit.py | v10 |
+| Auto Circuit - SLC | v11 |
+| Auto Circuit - NAC | v10 |
+| Auto Circuit - Voice | v10 |
+| lib/auto_circuit.py | v11 |
 | lib/circuit_rules.py | v2 |
 | lib/ew_common.py | v13 |
 | lib/addressing_ui.py | v4 |
 | lib/config_store.py | v2 |
-| Auto Circuit Config | v14 |
-| lib/circuit_config.py | v7 |
-| lib/circuit_config_editor.py | v14 |
+| Auto Circuit Config | v15 |
+| lib/circuit_config.py | v8 |
+| lib/circuit_config_editor.py | v16 |
 | lib/family_detection.py | v4 |
 | Auto Conduit | v6 |
 | Auto-Circuit | v12 |
@@ -298,12 +300,13 @@ share are in `lib/addressing_ui.py`.
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
 | VESDA Pipe Swap | v5 |
-| VESDA Tools - Config | v5 |
-| lib/vesda_pipe_swap.py | v10 |
+| VESDA Tools - Config | v6 |
+| lib/vesda_pipe_swap.py | v11 |
 | VESDA Pipe Lengths | v3 |
-| VESDA Sampling Address | v3 |
+| VESDA Sampling Address | v4 |
 | lib/vesda_pipe_lengths.py | v5 |
-| lib/vesda_config_editor.py | v4 |
+| lib/vesda_config_editor.py | v5 |
+| lib/device_tags.py | v1 |
 | Save Position | v1 |
 | Apply Position | v2 |
 | Sync Positions | v1 |

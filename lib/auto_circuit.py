@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v10
+# auto_circuit module - version v11
 # Change log (last change first):
+#   v11 - Auto Circuit - SLC v11 / NAC v10 / Voice v10: after Readdress and Reroute and Readdress, asks whether to tag
+#         the devices addressed with the tag set in Auto Circuit Config's Device Tags (offer_tags, lib/device_tags);
+#         devices that already have that tag in the view are skipped.
 #   v10 - Auto Circuit - SLC v10 / NAC v9 / Voice v9: Route Conduit - Add to Existing Circuit, Reroute and Readdress
 #        - New Conduit Route and - Add to Existing Circuit (Address after the highest address / Readdress full
 #        circuit) replace the 'next update' message; route_new's steps are route_devices (shared by all four).
@@ -14,10 +17,6 @@
 #        points are within Family Defaults Config's Close wall devices (default 2'-0", 0 = never) are joined by the
 #        shortest route from any connector at any height (close_wall_links, device_point); they need no top connector
 #        for that link.
-#   v6 - Auto Circuit - SLC v6: Route Conduit - New Conduit Route (route_new): pick devices in order; conduit planned
-#        and created by conduit_routing with Family Defaults Config's mounting and conduit type per device type and
-#        each conduit type's elevation (asked for when it has none); conduit types without a Bend are named before
-#        routing; one run is one Undo. NAC / Voice keep the 'next update' message (ROUTE_KINDS).
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
 main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Auto Circuit Config.
 
@@ -42,7 +41,10 @@ device on the circuit, or into a run of conduit. The conduit between that device
 new conduit runs through the new devices back to it (or on from the device, at the end of a run); if the route
 can't reach the next device, nothing is changed. Route Conduit stops there; Reroute and Readdress then addresses
 the new devices after the highest address on the circuit, or readdresses the full circuit from the device they
-follow. Each run is one Undo."""
+follow. Each run is one Undo.
+
+After any run that addressed devices, the tool asks whether to tag them in the active view with the tag set for it
+in Auto Circuit Config's Device Tags (offer_tags; devices already carrying that tag in the view are skipped)."""
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 import re
@@ -284,14 +286,33 @@ def readdress(kind, cfg, automatic):
     title = TITLES[kind]
     group = TransactionGroup(revit.doc, title)
     group.Start()
+    session = None
     try:
         bind_session(kind, title)
         if kind == "SLC":
-            SlcReaddress(cfg, automatic, title).run()
+            session = SlcReaddress(cfg, automatic, title)
         else:
-            NacReaddress(kind, cfg, automatic, title).run()
+            session = NacReaddress(kind, cfg, automatic, title)
+        session.run()
     finally:
         keep_run(group)
+    offer_tags(kind, cfg, session)
+
+
+def offer_tags(kind, cfg, session):
+    """Ask whether to tag the devices this run addressed (lib/device_tags.py), with the tag set for this tool in
+    Auto Circuit Config's Device Tags; a tag picked here is saved there."""
+    if session is None or not getattr(session, "addressed", None):
+        return
+    import device_tags as dt
+    doc = revit.doc
+    elements = [doc.GetElement(ec.element_id(i)) for i in session.addressed]
+    label = (cfg.get("tags") or {}).get(kind)
+    try:
+        dt.offer(doc, revit.uidoc, elements, {dt.FIRE_ALARM: label}, TITLES[kind], CONFIG_NAME,
+                 save_label=lambda cat, picked: cc.save_tag(kind, picked))
+    except Exception as ex:
+        ec.alert("Tagging stopped by an unexpected error: %s" % ex, title=TITLES[kind])
 
 
 def bind_session(kind, title):
@@ -629,6 +650,7 @@ def reroute_new(kind, cfg):
         ec.alert(result["problem"], title=title)
     if result is not None:
         session.report()
+        offer_tags(kind, cfg, session)
 
 
 # ---------- Add to Existing Circuit (Route Conduit, and Reroute and Readdress) ----------
@@ -674,6 +696,7 @@ def add_to_circuit(kind, cfg, numbering=None):
             drop_run(group)
     if result is not None:
         insert_report(kind, title, what, insert, result, session)
+        offer_tags(kind, cfg, session)
 
 
 def numbering_session(kind, cfg, title, insert, numbering):

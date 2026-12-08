@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v3
+# VESDA Sampling Address script - version v4
+# v4 - asks whether to tag the sampling points addressed (tags set in VESDA Tools - Config; ones that already have
+#      the tag in the view are skipped)
 # v3 - families set to Sampling Point = Test Port are addressed P#:S#:TP (not counted as holes)
 # v2 - a sampling point joined by flex pipe to a sampling point on the run copies that one's ADDRESS (not a hole of
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v3"
+__title__ = "VESDA\nSampling Address v4"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families set to Sampling Point = Yes in Tool Configs > VESDA Tools - Config are changed.\n\n"
            "P# - the pipe number, read the way VESDA Pipe Swap reads it: the last number in the pipe type's name "
@@ -19,7 +21,10 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "
            "sampling tee) gets the same ADDRESS as that one and isn't counted as a hole of its own.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked, then tick the pipe "
-           "types to follow. Sections and holes are numbered the same way VESDA Pipe Lengths lists them.")
+           "types to follow. Sections and holes are numbered the same way VESDA Pipe Lengths lists them.\n\n"
+           "Tagging: afterwards the tool asks whether to tag the addressed sampling points in the active view with "
+           "the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (if none is set you choose one, and it "
+           "is saved there). Sampling points that already have that tag in the view are skipped.")
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import Transaction
@@ -27,6 +32,7 @@ from Autodesk.Revit.DB import Transaction
 import ew_common as ec                  # shared helpers (lib/ew_common.py)
 import vesda_pipe_swap as vps           # Sampling Point families, ADDRESS (lib/vesda_pipe_swap.py)
 import vesda_pipe_lengths as vpl        # the trace, picking and address order (lib/vesda_pipe_lengths.py)
+import device_tags as dt                # tagging after addressing (lib/device_tags.py)
 
 TITLE = "VESDA Sampling Address"
 
@@ -87,6 +93,9 @@ def main():
         lines.append("  %d not changed - no number in the pipe type's name for P#: %s"
                      % (len(result["no_port"]), ", ".join(str(ec.eid_int(e.Id)) for e in result["no_port"][:20])))
     ec.alert("\n".join(lines), title=TITLE)
+
+    addressed = [el for _, el, address in plan if address is not None and el not in result["skipped"]]
+    dt.offer(doc, uidoc, addressed, vps.sampling_tags(), TITLE, "VESDA Tools - Config", save_label=vps.save_tag)
 
 
 main()

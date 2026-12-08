@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit Config script - version v14 (was Family Defaults Config v13)
-__title__ = "Auto Circuit Config v14"
+# Auto Circuit Config script - version v15 (was Family Defaults Config v13)
+# v15 - Device Tags (Address and Routing Defaults tab): the tag Auto Circuit - SLC / NAC / Voice offers to place
+#       on the devices they address
+__title__ = "Auto Circuit Config v15"
 __doc__ = ("One settings window for routing and addressing, used by Auto Circuit - SLC, NAC and Voice.\n\n"
            "Family Defaults: every Fire Alarm Device and Electrical Equipment family in the project, with its "
            "types under it (double-click a family). Set Mounting (Wall / Ceiling), Device Type (NAC Only, Voice "
@@ -24,7 +26,8 @@ __doc__ = ("One settings window for routing and addressing, used by Auto Circuit
            "Head End, SLC (Module / Detector) or NAC - e.g. Panel # and SLC Address, is asked about (once per family) "
            "before the list.\n\n"
            "The first time, it is filled from Auto Conduit - Config, Address SLC - Config and Address NAC / Voice - "
-           "Config (their files are only read).")
+           "Config (their files are only read)." "\n\n"
+           "Device Tags (Address and Routing Defaults tab): the tag each Auto Circuit tool offers to place on the devices it addressed (Fire Alarm Device or multi-category tags).")
 
 from pyrevit import revit
 

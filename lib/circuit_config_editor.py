@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# circuit_config_editor module - version v15
+# circuit_config_editor module - version v16
 # Change log (last change first):
+#   v16 - Auto Circuit Config v15: Device Tags on the Address and Routing Defaults tab - the tag each of Auto Circuit
+#         - SLC / NAC / Voice offers to place on the devices it addressed (Fire Alarm Device and multi-category tags
+#         loaded in the project, or a saved one that isn't loaded here).
 #   v15 - VESDA Pipe Swap - Config v3 (no change in use): _like now calls the shared copy, ec.like_text.
 #   v14 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
 #         AutoCircuitConfig.pushbutton); the window's title and messages say Auto Circuit Config.
@@ -9,9 +12,6 @@
 #   v12 - Code audit (Family Defaults Config v12): message boxes without the warning icon and its sound (ec.alert);
 #         Conduit Elevations are read with ew_common.parse_length, so the routing engine (conduit_routing) is no
 #         longer loaded with this window.
-#   v11 - Family Defaults Config v11 (cleanup, no change in use): the first match of each setting comes from
-#         family_detection.first_values (no copy here); _elevation_changed renamed _mark_dirty (it also tracks the
-#         Detection Rules tables); _unsaved removed (self._dirty is used directly).
 """The Auto Circuit Config window (lib/circuit_config.py holds the settings). show_editor(doc).
 
 Family Defaults tab: every Fire Alarm Device and Electrical Equipment family in the project (and any in the settings
@@ -20,7 +20,8 @@ sets it on all its types; a family whose types differ shows <varies>. A blank va
 selected and edited together (a cell edited in a selected row sets that column on every selected row); the list can be filtered and sorted (families keep their types under them). The Circuit
 column: SLC = the family has SLC Address parameters, NAC = it has a Notification Circuit parameter (families that
 aren't placed are opened in the background to check, the first time Circuit Type is filtered or sorted on).
-Address and Routing Defaults tab: conduit elevations per conduit type and the Address Groups with their subgroups.
+Address and Routing Defaults tab: conduit elevations per conduit type, the Address Groups with their subgroups, and
+the Device Tags each Auto Circuit tool offers to place after addressing.
 Detection Rules tab: the rules Detect Types in Project uses (lib/family_detection.py) and the default conduit type for
 each Device Type."""
 import os
@@ -233,6 +234,10 @@ EDITOR_XAML = """
             </TabItem>
             <TabItem Header="Address and Routing Defaults">
                 <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="16"/>
@@ -288,6 +293,20 @@ EDITOR_XAML = """
                             <Button Grid.Row="2" Content="Delete Selected Rows" Width="160" Margin="0,6,0,0"
                                     HorizontalAlignment="Left" Click="delete_group_click"/>
                         </Grid>
+                    </GroupBox>
+                    <GroupBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Header="Device Tags" Margin="0,10,0,0">
+                        <StackPanel Margin="6">
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"
+                                       Text="After addressing, each Auto Circuit tool asks whether to tag the devices it addressed in the active view with this tag. Devices that already have this tag in the view are skipped. (none) = choose the tag when tagging (it is then saved here)."/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="SLC:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="tag_slc_box" Width="260" Margin="0,0,16,0" SelectionChanged="tag_changed"/>
+                                <TextBlock Text="NAC:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="tag_nac_box" Width="260" Margin="0,0,16,0" SelectionChanged="tag_changed"/>
+                                <TextBlock Text="Voice:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="tag_voice_box" Width="260" SelectionChanged="tag_changed"/>
+                            </StackPanel>
+                        </StackPanel>
                     </GroupBox>
                 </Grid>
             </TabItem>
@@ -469,6 +488,7 @@ class ConfigEditor(forms.WPFWindow):
                 self.dt_elev.Rows.Add(row)
             self._show_detection(cfg.get("detection") or fd.default_detection())
             self.close_wall_box.Text = cfg.get("close_wall_distance") or cc.CLOSE_WALL_DEFAULT
+            self._show_tags(cfg.get("tags") or {})
             self.notes = list(cfg["notes"])
             for table in (self.dt, self.dt_elev, self.dt_groups, self.dt_rules, self.dt_conduit_rules):
                 table.AcceptChanges()
@@ -785,6 +805,34 @@ class ConfigEditor(forms.WPFWindow):
         if self._ready:
             self._mark_dirty(sender, args)
 
+    # ---------- Device Tags ----------
+    def _tag_boxes(self):
+        return {"SLC": self.tag_slc_box, "N": self.tag_nac_box, "V": self.tag_voice_box}
+
+    def _show_tags(self, tags):
+        import device_tags as dt
+        loaded = dt.tag_labels(self.doc, [dt.FIRE_ALARM])
+        for kind, box in self._tag_boxes().items():
+            saved = tags.get(kind)
+            items = [dt.NONE_LABEL] + loaded
+            if saved and saved not in loaded:
+                items.append(saved)         # kept even when it isn't loaded in this project
+            box.ItemsSource = items
+            box.SelectedItem = saved if saved else dt.NONE_LABEL
+
+    def tag_changed(self, sender, args):
+        if self._ready:
+            self._mark_dirty(sender, args)
+
+    def _tags(self):
+        import device_tags as dt
+        out = {}
+        for kind, box in self._tag_boxes().items():
+            value = box.SelectedItem
+            if value and value != dt.NONE_LABEL:
+                out[kind] = u"%s" % value
+        return out
+
     # ---------- Showing types ----------
     def _expand(self, family, expanded):
         frow = self.family_rows[family]
@@ -887,6 +935,7 @@ class ConfigEditor(forms.WPFWindow):
         else:
             cfg["close_wall_distance"] = close
         cfg["detection"] = self._detection(errors)
+        cfg["tags"] = self._tags()
 
         for family in sorted(self.family_rows, key=lambda f: f.lower()):
             frow, trows = self.family_rows[family], self.type_rows[family]

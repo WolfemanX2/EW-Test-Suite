@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_config module - version v7
+# circuit_config module - version v8
 # Change log (last change first):
+#   v8 - Auto Circuit Config v15 / Auto Circuit - SLC v11 / NAC v10 / Voice v10: "tags" - the tag type ('Family :
+#        Type') each Auto Circuit tool offers to place on the devices it addressed (SLC / N / V); save_tag.
 #   v7 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
 #        AutoCircuitConfig.pushbutton); no change to the settings file.
 #   v6 - Family Defaults Config v13 / Auto Circuit - SLC v7: close_wall_distance (CLOSE_WALL_DEFAULT 2'-0"), the
@@ -8,7 +10,6 @@
 #   v5 - Family Defaults Config v11 (cleanup): the unused FIELDS list removed.
 #   v4 - Family Defaults Config v8: "detection" - the Detect Types in Project rules and the default conduit type per
 #        Device Type (lib/family_detection.py); a file without them gets the starting rules.
-#   v3 - Family Defaults Config v3: the window was renamed from Auto Circuit - Config (no change to the file).
 """The Auto Circuit settings: one file, %APPDATA%\\pyRevit\\EWTestSuite\\circuit_config.json, edited with
 Auto Circuit Config.
 
@@ -26,6 +27,7 @@ Address and Routing Defaults:
     elevations     {conduit type label: elevation text, e.g. 15'-0"}; a type without one is asked for
     close_wall_distance  text, e.g. 2'-0": two wall devices next to each other in a route and at most this far apart
                    are joined by the shortest route, from any connector at any height (0 = never)
+    tags           {"SLC" / "N" / "V": tag type label 'Family : Type'}: offered after addressing (lib/device_tags.py)
 Detection Rules (Detect Types in Project, lib/family_detection.py):
     detection      {"rules": [{"setting", "value", "keywords", "parameters"}], "conduits": {device type: name text}}
 
@@ -53,6 +55,7 @@ SLC_TYPES = [MODULE, DETECTOR]
 MAX_ADDRESSES = 24
 FORMAT = 2              # the file's layout; a file without it is the v1 layout and is converted when read
 _V1_CHOOSE_GROUP = "Choose a group"
+TAG_KINDS = ("SLC", "N", "V")   # the Auto Circuit tools, each with its own tag
 DETECTION_VALUES = {fd.MOUNTING: MOUNTINGS, fd.DEVICE_TYPE: DEVICE_TYPES}   # what a detection rule can set
 
 try:
@@ -67,7 +70,7 @@ def config_path():
 
 def empty():
     return {"families": {}, "types": {}, "address_groups": [], "elevations": {}, "notes": [],
-            "detection": fd.default_detection(), "close_wall_distance": CLOSE_WALL_DEFAULT}
+            "detection": fd.default_detection(), "close_wall_distance": CLOSE_WALL_DEFAULT, "tags": {}}
 
 
 def family_of(key):
@@ -162,6 +165,10 @@ def normalize(data):
         if text:
             cfg["elevations"][label] = text
     cfg["close_wall_distance"] = _text(data.get("close_wall_distance")) or CLOSE_WALL_DEFAULT
+    for kind, label in (data.get("tags") or {}).items():
+        label = _text(label)
+        if kind in TAG_KINDS and label:
+            cfg["tags"][kind] = label
     cfg["notes"] = [u"%s" % n for n in data.get("notes") or [] if isinstance(n, _TEXT)]
     cfg["detection"] = fd.normalize(data.get("detection"), DETECTION_VALUES)
     return cfg
@@ -173,7 +180,8 @@ def to_data(cfg):
                                for name, subs in cfg["address_groups"]],
             "elevations": cfg["elevations"], "notes": list(cfg["notes"]),
             "close_wall_distance": cfg.get("close_wall_distance") or CLOSE_WALL_DEFAULT,
-            "detection": cfg.get("detection") or fd.default_detection()}
+            "detection": cfg.get("detection") or fd.default_detection(),
+            "tags": dict(cfg.get("tags") or {})}
 
 
 def read(path):
@@ -234,6 +242,13 @@ def load():
 
 def save(cfg):
     write(config_path(), cfg)
+
+
+def save_tag(kind, label):
+    """Save the tag one Auto Circuit tool uses (picked while tagging), leaving the rest of the file as it is."""
+    cfg = load()
+    cfg.setdefault("tags", {})[kind] = label
+    save(cfg)
 
 
 # ---------- The first time: from the configs this one replaces ----------

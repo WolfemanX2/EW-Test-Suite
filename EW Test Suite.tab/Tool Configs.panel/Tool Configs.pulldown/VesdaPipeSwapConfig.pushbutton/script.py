@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v5
+# VESDA Tools - Config script - version v6
+# v6 - Sampling Point Tags: the Pipe Fitting / Pipe Accessory tag VESDA Sampling Address offers after addressing
 # v5 - Sampling Point can be Yes, No or Test Port (Test Port addressed P#:S#:TP) (lib/vesda_config_editor v4)
 # v4 - renamed from VESDA Pipe Swap - Config; new Sampling Point column (Yes / No): the families VESDA Sampling
 #      Address writes P#:S#:H# to (lib/vesda_config_editor v3)
 # v3 - the families as a table: Family Name, Fitting Type, Exclude from Swapping (Yes / No) (lib/vesda_config_editor)
 # v2 - a new user starts from the office default (config/vesda_pipe_swap.default.json)
 # v1 - new: tick which pipe fitting / pipe accessory families are VESDA sampling points
-__title__ = "VESDA Tools - Config v5"
+__title__ = "VESDA Tools - Config v6"
 __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this project (one row per family) with their "
            "Fitting Type. Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family and updates the P# "
-           "of its ADDRESS. Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to its ADDRESS; Test Port: P#:S#:TP. Families "
+           "of its ADDRESS. Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to its ADDRESS; Test Port: P#:S#:TP. Sampling Point Tags: the tag (Pipe Fitting / Pipe Accessory) VESDA "
+           "Sampling Address offers to place on the sampling points it addressed. Families "
            "saved as Yes that aren't loaded here are listed too so they're kept. Saved per user, by family name, so "
            "it works in every project.")
 
@@ -30,9 +32,10 @@ def main():
         return
     if result is None:
         return
-    excluded, points, ports = result
+    excluded, points, ports, tags = result
     try:
         vps.save_families(excluded, points, ports)
+        vps.save_tags(tags)
     except Exception as ex:
         ec.alert("Could not save the settings:\n%s\n\nPath: %s" % (ex, vps.config_path()), title=TITLE)
         return
