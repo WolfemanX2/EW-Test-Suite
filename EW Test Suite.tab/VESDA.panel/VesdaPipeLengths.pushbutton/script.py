@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Lengths script - version v8
+# VESDA Pipe Lengths script - version v9
+# v9 - distances written 25'10" (no hyphen between feet and inches)
 # v8 - Left and Right swapped: they're now as seen standing in front of the detector
 # v7 - fittings only, each with Distance from Previous (the pipe back to the previous fitting); Open End rows;
 #      Branch From column removed
@@ -11,7 +12,7 @@
 # v2 - lengths round up to the next 1/2" (5/8" -> 1"); Length (ft) column replaces Length (in); Size column removed
 # v1 - new: CSV of a detector's pipe runs in order of connection - each pipe's length (nearest 1/2") with the
 #      fittings between the pipes, main run first then its branches, only the pipe types ticked
-__title__ = "VESDA\nPipe Lengths v8"
+__title__ = "VESDA\nPipe Lengths v9"
 __doc__ = ("Saves a CSV file of the fittings on a VESDA detector's pipe runs (elbows, tees, sampling points, caps "
            "...) in order of connection, each with the length of pipe before it.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked; it is selected with its "

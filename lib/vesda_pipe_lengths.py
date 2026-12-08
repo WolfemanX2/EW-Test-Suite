@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v10
+# vesda_pipe_lengths module - version v11
 # Change log (last change first):
+#   v11 - VESDA Pipe Lengths v9: feet and inches written without the hyphen: 25'10" (was 25' - 10").
 #   v10 - VESDA Pipe Lengths v8: Left / Right swapped - Right is now the right as seen standing in front of the
 #         detector (opposite its HandOrientation), as checked in Revit.
 #   v9 - VESDA Pipe Lengths v7: the CSV lists fittings only, each with Distance from Previous (the pipe back to the
@@ -10,9 +11,6 @@
 #        for families set so in VESDA Tools - Config, Accessory for other pipe accessories (kind_label).
 #   v7 - VESDA Pipe Lengths v5: Direction uses the detector family's own Front / Back / Left / Right (as the Auto
 #        Circuit tools do - conduit_routing.WALL_FRONT_SIGN), not the way it faces as placed.
-#   v6 - VESDA Pipe Lengths v4: Direction column for elbows and tees - the way the run leaves the fitting relative to
-#        the detector (Front / Back / Left / Right / Up / Down, or two of them for an angle); a tee also lists its
-#        branches. ordered_run links= records each element's main next element and its branches.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -29,7 +27,7 @@ Pure order     ordered_run(start, came_from, neighbors, kind, length, sort_key, 
 Direction      direction_name(vector, front, right, up) -> 'Front', 'Front-Left' ...; direction_text (a tee's branches)
 Addresses      sampling_addresses(order, is_sampling, port_of) -> {id: "P#:S#:H#"}  (no Revit),
                address_plan(doc, device, allowed, sampling_lower) -> [(run, element, address)]
-Lengths        round_half_inch(feet) -> inches (rounded up), feet_inches(inches) -> 12' - 3 1/2", feet_text
+Lengths        round_half_inch(feet) -> inches (rounded up), feet_inches(inches) -> 12'3 1/2", feet_text
 Revit          run_starts, connected_pipe_types, trace_runs(doc, device, allowed), rows_for_device(...)
 Picking        pick_detector(doc, uidoc), choose_pipe_types(doc, device, title), select_with_tags(doc, uidoc, els)"""
 import math
@@ -54,14 +52,14 @@ def round_half_inch(feet):
 
 
 def feet_inches(inches):
-    """12' - 3 1/2" from 147.5 (inches already rounded to 1/2")."""
+    """12'3 1/2" from 147.5 (inches already rounded to 1/2"); 2'0" from 24."""
     halves = int(math.floor(inches * 2 + 0.5))
     ft, rem = divmod(halves, 24)
     whole, half = divmod(rem, 2)
     text = u"%d" % whole
     if half:
         text = u"%d 1/2" % whole if whole else u"1/2"
-    return u"%d' - %s\"" % (ft, text)
+    return u"%d'%s\"" % (ft, text)
 
 
 def feet_text(inches):

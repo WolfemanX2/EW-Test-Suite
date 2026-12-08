@@ -304,9 +304,9 @@ share are in `lib/addressing_ui.py`.
 | VESDA Pipe Swap | v5 |
 | VESDA Tools - Config | v6 |
 | lib/vesda_pipe_swap.py | v11 |
-| VESDA Pipe Lengths | v8 |
+| VESDA Pipe Lengths | v9 |
 | VESDA Sampling Address | v4 |
-| lib/vesda_pipe_lengths.py | v10 |
+| lib/vesda_pipe_lengths.py | v11 |
 | lib/vesda_config_editor.py | v5 |
 | lib/device_tags.py | v1 |
 | Save Position | v1 |

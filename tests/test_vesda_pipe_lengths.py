@@ -44,9 +44,9 @@ class Rounding(unittest.TestCase):
         self.assertEqual(vpl.round_half_inch(12.51 / 12), 13.0)
 
     def test_feet_inches_text(self):
-        self.assertEqual(vpl.feet_inches(147.5), u"12' - 3 1/2\"")
-        self.assertEqual(vpl.feet_inches(24.0), u"2' - 0\"")
-        self.assertEqual(vpl.feet_inches(0.5), u"0' - 1/2\"")
+        self.assertEqual(vpl.feet_inches(147.5), u"12'3 1/2\"")
+        self.assertEqual(vpl.feet_inches(24.0), u"2'0\"")
+        self.assertEqual(vpl.feet_inches(0.5), u"0'1/2\"")
         self.assertEqual(vpl.feet_text(147.5), u"12.2917")
         self.assertEqual(vpl.feet_text(144.0), u"12")
         self.assertEqual(vpl.feet_text(6.0), u"0.5")
