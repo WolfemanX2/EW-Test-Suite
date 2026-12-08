@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v8
+# VESDA Pipe Swap script - version v9
+# v9 - Multiple runs: select or preselect pipes on any number of runs, then choose Whole connected runs or Selected
+#      only; picks and the result are highlighted with their tags
 # v8 - fittings keep their family (Revit refuses another family with the error 'Changing the family for a MEP
 #      fitting might cause unexpected results'): the new type is the Routing Preferences part in that family, else
 #      the family's type named for the new pipe ('90° - Pipe 4' -> '90° - Pipe 1')
@@ -11,14 +13,16 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v8"
+__title__ = "VESDA\nPipe Swap v9"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
            "accessories set to Exclude from Swapping in VESDA Tools - Config (the sampling points) are never "
            "changed, nor flex pipes or fittings out on them.\n\n"
-           "Select pipes, fittings or their tags first, or pick when asked. Choose 'Whole connected run' to follow "
-           "the pipe from what you picked (it stops at equipment such as the detector) or 'Selected only'. "
+           "Single run: choose 'Whole connected run' (follows the pipe from what you pick; it stops at equipment such "
+           "as the detector) or 'Selected only', then pick. Multiple runs: select pipes (or their tags) on as many "
+           "runs as you like, or preselect them before starting, then choose to swap every connected run or only "
+           "the selected pipes. "
            "Afterwards every connection is checked; any that came apart are rejoined, or left selected and listed.\n\n"
            "ADDRESS is renumbered to the new type's number (the last number in its name, e.g. 'VESDA Pipe 1' = 1): "
            "swapped pipes are set to '<Panel #>: PORT 1', Panel # taken from the detector (Fire Alarm Device) the run "
@@ -37,7 +41,10 @@ import vesda_pipe_swap as vps       # the swap (lib/vesda_pipe_swap.py)
 
 TITLE = "VESDA Pipe Swap"
 WHOLE_RUN = "Whole connected run"
+WHOLE_RUNS = "Whole connected runs"
 SELECTED_ONLY = "Selected only"
+SINGLE = "Single run"
+MULTI = "Multiple runs"
 CONTINUE = "Continue (no sampling points protected)"
 CANCEL = "Cancel"
 KEEP = "Keep the swap (problem elements stay selected)"
@@ -63,6 +70,28 @@ def picked_now():
         if el is not None:
             out.append(el)
     return out
+
+
+def highlight(elements):
+    """Select the elements together with their tags so they show highlighted."""
+    elements = [e for e in elements if e is not None]
+    if not elements:
+        return
+    try:
+        ids = ec.with_tags(doc, elements, doc.ActiveView)
+    except Exception:
+        ids = [e.Id for e in elements]
+    uidoc.Selection.SetElementIds(List[ElementId](ids))
+
+
+def ask_multi_picks():
+    """Pick pipes (or fittings, or their tags) on any number of runs."""
+    try:
+        refs = uidoc.Selection.PickObjects(ObjectType.Element, ec.PickFilter(vps.is_run_part),
+                                           "Pick pipes (or their tags) on each run to swap, then Finish")
+    except OperationCanceledException:
+        return []
+    return [ec.resolve_pick(doc.GetElement(r), vps.is_run_part) for r in refs]
 
 
 def ask_picks(follow_run):
@@ -94,15 +123,34 @@ def main():
         ec.alert("There are no pipe types in this project.", title=TITLE)
         return
 
-    scope = forms.CommandSwitchWindow.show([WHOLE_RUN, SELECTED_ONLY], message="What should be swapped?")
-    if not scope:
-        return
-    follow_run = scope == WHOLE_RUN
-
-    starts = picked_now() or ask_picks(follow_run)
-    starts = [s for s in starts if s is not None]
-    if not starts:
-        return
+    # Preselected pipes go straight to the multiple-runs choice; otherwise ask single or multiple runs.
+    starts = [s for s in picked_now() if s is not None]
+    if starts:
+        mode = MULTI
+    else:
+        mode = forms.CommandSwitchWindow.show([SINGLE, MULTI], message="Swap one run, or several?")
+        if not mode:
+            return
+    if mode == MULTI:
+        if not starts:
+            starts = [s for s in ask_multi_picks() if s is not None]
+            if not starts:
+                return
+        highlight(starts)
+        scope = forms.CommandSwitchWindow.show(
+            [WHOLE_RUNS, SELECTED_ONLY],
+            message="%d selected. Swap every run they're on, or only the selected pipes?" % len(starts))
+        if not scope:
+            return
+        follow_run = scope == WHOLE_RUNS
+    else:
+        scope = forms.CommandSwitchWindow.show([WHOLE_RUN, SELECTED_ONLY], message="What should be swapped?")
+        if not scope:
+            return
+        follow_run = scope == WHOLE_RUN
+        starts = [s for s in ask_picks(follow_run) if s is not None]
+        if not starts:
+            return
 
     elements = vps.collect_run(starts, follow_run)
     pipes = [e for e in elements if vps.is_pipe(e)]
@@ -155,7 +203,7 @@ def main():
     problems = plan.problem_elements()
     show = problems or plan.changed_elements()
     if show:
-        uidoc.Selection.SetElementIds(List[ElementId]([e.Id for e in show]))
+        highlight(show)
     if not (plan.broken or plan.size_problems):
         ec.alert(plan.summary(target_name), title=TITLE)
 
