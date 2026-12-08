@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v6
+# vesda_pipe_lengths module - version v7
 # Change log (last change first):
+#   v7 - VESDA Pipe Lengths v5: Direction uses the detector family's own Front / Back / Left / Right (as the Auto
+#        Circuit tools do - conduit_routing.WALL_FRONT_SIGN), not the way it faces as placed.
 #   v6 - VESDA Pipe Lengths v4: Direction column for elbows and tees - the way the run leaves the fitting relative to
 #        the detector (Front / Back / Left / Right / Up / Down, or two of them for an angle); a tee also lists its
 #        branches. ordered_run links= records each element's main next element and its branches.
@@ -13,8 +15,6 @@
 #        sampling point, or a sampling point straight on the tee) stays in the section it tees off, listed in place,
 #        instead of becoming a new section; trace_runs (shared by both tools), sampling_addresses (P#:S#:H#), and
 #        pick_detector / choose_pipe_types / select_with_tags moved here from the VESDA Pipe Lengths script.
-#   v2 - VESDA Pipe Lengths v2: lengths always round up to the next 1/2" (5/8" -> 1"); Length (in) column is now
-#        Length (ft) (decimal feet of the rounded length); Size column removed.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -283,16 +283,19 @@ def _xyz(v):
 
 
 def detector_axes(device):
-    """(front, right, up) of the detector as (x, y, z): front = its facing, up = its up, right = front x up (its
-    own right, as if it were a person facing front)."""
+    """(front, right, up) of the detector as (x, y, z), from the family's own definition carried through its
+    placement (rotation, mirroring and flips): Front is the family's front - opposite its FacingOrientation, the
+    rule the Auto Circuit tools use (conduit_routing.WALL_FRONT_SIGN); Right is the family's Right side (its
+    HandOrientation, +X in the family); Up is the family's up."""
+    from conduit_routing import WALL_FRONT_SIGN
     f = device.FacingOrientation
+    front = (f.X * WALL_FRONT_SIGN, f.Y * WALL_FRONT_SIGN, f.Z * WALL_FRONT_SIGN)
+    right = _xyz(device.HandOrientation)
     try:
-        u = device.GetTransform().BasisZ
+        up = _xyz(device.GetTransform().BasisZ)
     except Exception:
-        from Autodesk.Revit.DB import XYZ
-        u = XYZ.BasisZ
-    r = f.CrossProduct(u)
-    return _xyz(f), _xyz(r), _xyz(u)
+        up = (0.0, 0.0, 1.0)
+    return front, right, up
 
 
 def is_bend(el):
