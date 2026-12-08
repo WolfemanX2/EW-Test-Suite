@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v7
+# vesda_pipe_lengths module - version v8
 # Change log (last change first):
+#   v8 - VESDA Pipe Lengths v6: Kind names the fitting - its Part Type (Elbow, Tee, Cap ...), Sample Point / Test Port
+#        for families set so in VESDA Tools - Config, Accessory for other pipe accessories (kind_label).
 #   v7 - VESDA Pipe Lengths v5: Direction uses the detector family's own Front / Back / Left / Right (as the Auto
 #        Circuit tools do - conduit_routing.WALL_FRONT_SIGN), not the way it faces as placed.
 #   v6 - VESDA Pipe Lengths v4: Direction column for elbows and tees - the way the run leaves the fitting relative to
@@ -11,10 +13,6 @@
 #   v4 - VESDA Sampling Address v2: a sampling point joined by flex pipe to a sampling point on the run takes the
 #        same ADDRESS as that one and isn't counted as a hole of its own (sampling_addresses copy_of=,
 #        flex_source in address_plan).
-#   v3 - VESDA Sampling Address v1 / VESDA Pipe Lengths v3: a side of a tee with no rigid pipe (a flex drop to a
-#        sampling point, or a sampling point straight on the tee) stays in the section it tees off, listed in place,
-#        instead of becoming a new section; trace_runs (shared by both tools), sampling_addresses (P#:S#:H#), and
-#        pick_detector / choose_pipe_types / select_with_tags moved here from the VESDA Pipe Lengths script.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -413,12 +411,39 @@ def trace_runs(doc, device, allowed_type_ids):
     return runs
 
 
+SAMPLE_POINT = u"Sample Point"
+TEST_PORT = u"Test Port"
+TOTAL = u"TOTAL"
+
+
+def kind_label(el, kind, points_lower=(), ports_lower=()):
+    """The Kind cell: Pipe / Flex Pipe; Sample Point or Test Port for families set so in VESDA Tools - Config;
+    a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe accessories."""
+    import vesda_pipe_swap as vps
+    if kind in (PIPE, FLEX):
+        return kind
+    if vps.is_sampling(el, ports_lower):
+        return TEST_PORT
+    if vps.is_sampling(el, points_lower):
+        return SAMPLE_POINT
+    if kind == ACCESSORY:
+        return ACCESSORY
+    try:
+        name = vps.fitting_kind_name(el.Symbol.Family)
+    except Exception:
+        name = None
+    return name if name and name != "Pipe Fitting" else FITTING
+
+
 def rows_for_device(doc, device, allowed_type_ids):
     """(rows, runs, total inches): rows for the CSV (HEADER order), one block per run with a total row after it.
     Runs are numbered by the device's pipe connector order."""
     import ew_common as ec
+    import vesda_pipe_swap as vps
     traced = trace_runs(doc, device, allowed_type_ids)
     axes = detector_axes(device)
+    points_lower = set(n.lower() for n in vps.sampling_point_families())
+    ports_lower = set(n.lower() for n in vps.test_port_families())
 
     def direction(run, i, el):
         if not is_bend(el):
@@ -445,11 +470,12 @@ def rows_for_device(doc, device, allowed_type_ids):
             src = u""
             if branch_from is not None:
                 src = u"%d - %s" % (position.get(branch_from, 0), element_name(doc, el_by_id[branch_from]))
-            rows.append([run.number, u"S%d" % section, n, src, k, element_name(doc, el), direction(run, i, el),
+            rows.append([run.number, u"S%d" % section, n, src, kind_label(el, k, points_lower, ports_lower),
+                         element_name(doc, el), direction(run, i, el),
                          feet_inches(inches) if inches is not None else u"",
                          feet_text(inches) if inches is not None else u"",
                          ec.named_value(el, ADDRESS_PARAM), ec.eid_int(el.Id)])
-        rows.append([run.number, u"", u"", u"", u"TOTAL", u"Run %d pipe length" % run.number, u"", feet_inches(total),
+        rows.append([run.number, u"", u"", u"", TOTAL, u"Run %d pipe length" % run.number, u"", feet_inches(total),
                      feet_text(total), u"", u""])
         grand += total
     return rows, len(traced), grand
