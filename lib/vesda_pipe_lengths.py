@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v2
+# vesda_pipe_lengths module - version v3
 # Change log (last change first):
+#   v3 - VESDA Sampling Address v1 / VESDA Pipe Lengths v3: a side of a tee with no rigid pipe (a flex drop to a
+#        sampling point, or a sampling point straight on the tee) stays in the section it tees off, listed in place,
+#        instead of becoming a new section; trace_runs (shared by both tools), sampling_addresses (P#:S#:H#), and
+#        pick_detector / choose_pipe_types / select_with_tags moved here from the VESDA Pipe Lengths script.
 #   v2 - VESDA Pipe Lengths v2: lengths always round up to the next 1/2" (5/8" -> 1"); Length (in) column is now
 #        Length (ft) (decimal feet of the rounded length); Size column removed.
 #   v1 - VESDA Pipe Lengths v1: new - pipe lengths of a detector's runs in order of connection, with the fittings
@@ -14,11 +18,15 @@ and listed by name; anything else (equipment, another device, a pipe of a type n
 Order: each run starts at the detector. Where it splits (a tee) the main run carries on along the side with the most
 pipe beyond the split (riser_layout.tee_order, the same rule as the risers), to its end; each side teed off it is a
 new section listed after it (S0 = the main run, then S1, S2 ... in the order they were reached), and branches off a
-branch are listed after that. Lengths are rounded up to the next 1/2".
+branch are listed after that. A side with no rigid pipe on it (a flex drop to a sampling point, or a sampling point
+straight on the tee) is not a new section: it is listed in place, in the section it tees off. Lengths are rounded up to the next 1/2".
 
 Pure order     ordered_run(start, came_from, neighbors, kind, length, sort_key)  (no Revit: tested in tests/)
+Addresses      sampling_addresses(order, is_sampling, port_of) -> {id: "P#:S#:H#"}  (no Revit),
+               address_plan(doc, device, allowed, sampling_lower) -> [(run, element, address)]
 Lengths        round_half_inch(feet) -> inches (rounded up), feet_inches(inches) -> 12' - 3 1/2", feet_text
-Revit          run_starts(device, allowed_type_ids), RevitRun, rows_for_device(doc, device, allowed_type_ids)"""
+Revit          run_starts, connected_pipe_types, trace_runs(doc, device, allowed), rows_for_device(...)
+Picking        pick_detector(doc, uidoc), choose_pipe_types(doc, device, title), select_with_tags(doc, uidoc, els)"""
 import math
 
 from riser_layout import tee_order     # the tee rule, shared with the risers and the conduit tracing
@@ -58,18 +66,21 @@ def feet_text(inches):
 
 # ---------------- Order of connection (no Revit) ----------------
 def _reach(side, blocked, neighbors, kind, length):
-    """Total pipe length reachable from side without passing through blocked (ids)."""
-    seen, todo, total = set([side]), [side], 0.0
+    """(total pipe length, number of rigid pipes) reachable from side without passing through blocked (ids)."""
+    seen, todo, total, rigid = set([side]), [side], 0.0, 0
     while todo:
         cur = todo.pop()
-        if kind(cur) in (PIPE, FLEX):
+        k = kind(cur)
+        if k in (PIPE, FLEX):
             total += length(cur) or 0.0
+        if k == PIPE:
+            rigid += 1
         for n in neighbors(cur):
             if n in seen or n in blocked or not kind(n):
                 continue
             seen.add(n)
             todo.append(n)
-    return total
+    return total, rigid
 
 
 def ordered_run(start, came_from, neighbors, kind, length, sort_key=None):
@@ -77,12 +88,33 @@ def ordered_run(start, came_from, neighbors, kind, length, sort_key=None):
 
     neighbors(id) -> ids joined to it; kind(id) -> PIPE / FLEX / FITTING / ACCESSORY, or None for an element the
     run doesn't enter (it ends there); length(id) -> feet (pipes only). The main run of each section carries on
-    along the side with the most pipe beyond a split; the other sides become new sections, listed after it."""
+    along the side with the most pipe beyond a split; the other sides with rigid pipe become new sections, listed
+    after it. Sides with no rigid pipe (flex drops, a sampling point on the tee) are listed in place first."""
     sort_key = sort_key or (lambda i: i)
     visited = set([came_from])
     out = []
     queue = [(start, came_from, None)]
     section = 0
+
+    def onward(cur, prev):
+        found = []
+        for n in neighbors(cur):
+            if n != prev and n not in visited and n not in found and kind(n):
+                found.append(n)
+        return found
+
+    def in_place(first, prev):
+        """A drop: everything on it, depth first, in the current section."""
+        stack = [(first, prev)]
+        while stack:
+            n, p = stack.pop()
+            if n in visited:
+                continue
+            visited.add(n)
+            out.append((n, section, None))
+            for m in reversed(sorted(onward(n, p), key=sort_key)):
+                stack.append((m, n))
+
     while queue:
         cur, prev, branch_from = queue.pop(0)
         if cur in visited or not kind(cur):
@@ -92,22 +124,40 @@ def ordered_run(start, came_from, neighbors, kind, length, sort_key=None):
             visited.add(cur)
             out.append((cur, section, branch_from if first else None))
             first = False
-            nxt = []
-            for n in neighbors(cur):
-                if n != prev and n not in visited and n not in nxt and kind(n):
-                    nxt.append(n)
+            nxt = onward(cur, prev)
             if not nxt:
                 break
-            main = nxt[0]
-            if len(nxt) > 1:
-                blocked = visited | set([cur])
-                size = dict((s, _reach(s, blocked, neighbors, kind, length)) for s in nxt)
-                order = tee_order(nxt, size.get, sort_key)
-                main = order[-1]
-                for b in order[:-1]:
-                    queue.append((b, cur, cur))
-            prev, cur = cur, main
+            if len(nxt) == 1:
+                prev, cur = cur, nxt[0]
+                continue
+            blocked = visited | set([cur])
+            reach = dict((s, _reach(s, blocked, neighbors, kind, length)) for s in nxt)
+            runs = [s for s in nxt if reach[s][1] > 0]
+            for d in sorted((s for s in nxt if reach[s][1] == 0), key=sort_key):
+                in_place(d, cur)
+            if not runs:
+                break
+            order = tee_order(runs, lambda s: reach[s][0], sort_key)
+            for b in order[:-1]:
+                queue.append((b, cur, cur))
+            prev, cur = cur, order[-1]
         section += 1
+    return out
+
+
+def sampling_addresses(order, is_sampling, port_of):
+    """{id: "P#:S#:H#"} for the sampling points in order (ordered_run's list). H# counts the sampling points of
+    each section in order, from 1; port_of(id, index in order) -> the pipe number (P#) or None (then "P#" is
+    left out: the address isn't written)."""
+    holes = {}
+    out = {}
+    for n, (i, section, _) in enumerate(order):
+        if not is_sampling(i):
+            continue
+        holes[section] = holes.get(section, 0) + 1
+        port = port_of(i, n)
+        if port is not None:
+            out[i] = u"P%d:S%d:H%d" % (port, section, holes[section])
     return out
 
 
@@ -211,9 +261,14 @@ def _neighbors(el_by_id):
     return neighbors
 
 
-def rows_for_device(doc, device, allowed_type_ids):
-    """(rows, runs, total inches): rows for the CSV (HEADER order), one block per run with a total row after it.
-    Runs are numbered by the device's pipe connector order."""
+class TracedRun(object):
+    """One run off the detector: order (ordered_run's list), elements {id: element}, kind(id)."""
+    def __init__(self, number, order, elements, kind):
+        self.number, self.order, self.elements, self.kind = number, order, elements, kind
+
+
+def trace_runs(doc, device, allowed_type_ids):
+    """[TracedRun] - one per pipe joined to the device (in its connector order), following only allowed types."""
     import ew_common as ec
     dev_id = ec.eid_int(device.Id)
     el_by_id = {dev_id: device}
@@ -230,8 +285,7 @@ def rows_for_device(doc, device, allowed_type_ids):
     def length(i):
         return pipe_length(el_by_id[i])
 
-    rows, runs, grand = [], 0, 0.0
-    done = set()
+    runs, done = [], set()
     for _, start in run_starts(device):
         sid = ec.eid_int(start.Id)
         el_by_id.setdefault(sid, start)
@@ -241,24 +295,144 @@ def rows_for_device(doc, device, allowed_type_ids):
         if not order:
             continue
         done.update(i for i, _, _ in order)
-        runs += 1
+        runs.append(TracedRun(len(runs) + 1, order, el_by_id, kind))
+    return runs
+
+
+def rows_for_device(doc, device, allowed_type_ids):
+    """(rows, runs, total inches): rows for the CSV (HEADER order), one block per run with a total row after it.
+    Runs are numbered by the device's pipe connector order."""
+    import ew_common as ec
+    traced = trace_runs(doc, device, allowed_type_ids)
+    rows, grand = [], 0.0
+    for run in traced:
+        el_by_id, kind = run.elements, run.kind
         position = {}
         total = 0.0
-        for n, (i, section, branch_from) in enumerate(order, 1):
+        for n, (i, section, branch_from) in enumerate(run.order, 1):
             position[i] = n
             el = el_by_id[i]
             k = kind(i)
-            inches = round_half_inch(length(i)) if k in (PIPE, FLEX) else None
+            inches = round_half_inch(pipe_length(el)) if k in (PIPE, FLEX) else None
             if inches is not None:
                 total += inches
             src = u""
             if branch_from is not None:
                 src = u"%d - %s" % (position.get(branch_from, 0), element_name(doc, el_by_id[branch_from]))
-            rows.append([runs, u"S%d" % section, n, src, k, element_name(doc, el),
+            rows.append([run.number, u"S%d" % section, n, src, k, element_name(doc, el),
                          feet_inches(inches) if inches is not None else u"",
                          feet_text(inches) if inches is not None else u"",
                          ec.named_value(el, ADDRESS_PARAM), ec.eid_int(el.Id)])
-        rows.append([runs, u"", u"", u"", u"TOTAL", u"Run %d pipe length" % runs, feet_inches(total),
+        rows.append([run.number, u"", u"", u"", u"TOTAL", u"Run %d pipe length" % run.number, feet_inches(total),
                      feet_text(total), u"", u""])
         grand += total
-    return rows, runs, grand
+    return rows, len(traced), grand
+
+
+# ---------------- Picking (shared by the VESDA tools that start at a detector) ----------------
+def select_with_tags(doc, uidoc, elements):
+    """Select the elements with their nested families and every tag hosted to them in the active view."""
+    import ew_common as ec
+    from Autodesk.Revit.DB import ElementId
+    from System.Collections.Generic import List
+    try:
+        uidoc.Selection.SetElementIds(List[ElementId](ec.with_tags(doc, elements, doc.ActiveView)))
+    except Exception:
+        pass
+
+
+def pick_detector(doc, uidoc, prompt="Pick the VESDA detector (or its tag)"):
+    """The detector (Fire Alarm Device) in the selection - picked directly or through its tag - or picked now.
+    Selected with its tags. None if cancelled."""
+    import ew_common as ec
+    from Autodesk.Revit.UI.Selection import ObjectType
+    from Autodesk.Revit.Exceptions import OperationCanceledException
+    device = None
+    for i in uidoc.Selection.GetElementIds():
+        device = ec.resolve_device(doc.GetElement(i))
+        if device is not None:
+            break
+    if device is None:
+        try:
+            ref = uidoc.Selection.PickObject(ObjectType.Element, ec.DeviceOrTagFilter(), prompt)
+        except OperationCanceledException:
+            return None
+        device = ec.resolve_device(doc.GetElement(ref))
+    if device is not None:
+        select_with_tags(doc, uidoc, [device])
+    return device
+
+
+class _TypeChoice(object):
+    def __init__(self, tid, t, flex):
+        import ew_common as ec
+        self.tid = tid
+        self.name = ec.type_name(t) + ("  (flex)" if flex else "")
+
+
+def choose_pipe_types(doc, device, title):
+    """The pipe / flex pipe type id numbers to follow, from a checklist with the detector's types ticked and
+    listed first; None if cancelled."""
+    import ew_common as ec
+    from pyrevit import forms
+    from Autodesk.Revit.DB import FilteredElementCollector
+    from Autodesk.Revit.DB.Plumbing import PipeType, FlexPipeType
+    connected = connected_pipe_types(doc, device)
+    choices = []
+    for cls, flex in ((PipeType, False), (FlexPipeType, True)):
+        for t in FilteredElementCollector(doc).OfClass(cls).ToElements():
+            choices.append(_TypeChoice(ec.eid_int(t.Id), t, flex))
+    choices.sort(key=lambda c: (c.tid not in connected, c.name.lower()))
+    items = [forms.TemplateListItem(c, checked=c.tid in connected, name_attr="name") for c in choices]
+    picked = forms.SelectFromList.show(items, title="%s: pipe types to follow" % title, multiselect=True,
+                                       button_name="Next")
+    return set(c.tid for c in picked) if picked else None
+
+
+# ---------------- Sampling point ADDRESS (VESDA Sampling Address) ----------------
+def address_plan(doc, device, allowed_type_ids, sampling_lower):
+    """[(run number, element, "P#:S#:H#" or None)] for every sampling point (family name in sampling_lower) on the
+    detector's runs, in order. P# is the pipe type's number, as VESDA Pipe Swap reads it (the last number in the
+    type name): of a rigid pipe joined to the sampling point, else the last rigid pipe before it in its section,
+    else the run's first rigid pipe. None when no pipe type number is found."""
+    import vesda_pipe_swap as vps
+    import ew_common as ec
+    plan = []
+    for run in trace_runs(doc, device, allowed_type_ids):
+        els, kind = run.elements, run.kind
+
+        def number(i):
+            try:
+                return vps.port_number(doc.GetElement(els[i].GetTypeId()))
+            except Exception:
+                return None
+
+        first = None
+        last_in_section = {}
+        before = []                       # last rigid pipe number before each position, per section
+        for i, section, _ in run.order:
+            before.append(last_in_section.get(section))
+            if kind(i) == PIPE:
+                n = number(i)
+                if n is not None:
+                    last_in_section[section] = n
+                    if first is None:
+                        first = n
+
+        def is_sampling(i):
+            return kind(i) in (FITTING, ACCESSORY) and vps.is_sampling(els[i], sampling_lower)
+
+        def port_of(i, n):
+            import conduit_trace as ct
+            for group in ct.connected_elements(els[i], ct.PIPING):
+                for o in group:
+                    j = ec.eid_int(o.Id)
+                    if j in els and kind(j) == PIPE and number(j) is not None:
+                        return number(j)
+            return before[n] if before[n] is not None else first
+
+        addresses = sampling_addresses(run.order, is_sampling, port_of)
+        for i, section, _ in run.order:
+            if is_sampling(i):
+                plan.append((run.number, els[i], addresses.get(i)))
+    return plan

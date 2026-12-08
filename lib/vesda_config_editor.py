@@ -1,15 +1,19 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v2
+# vesda_config_editor module - version v3
 # Change log (last change first):
+#   v3 - VESDA Tools - Config v4: renamed from VESDA Pipe Swap - Config; new Sampling Point column (Yes / No - the
+#        families VESDA Sampling Address writes P#:S#:H# to); Set Selected works on the column chosen beside it;
+#        Show can list the sampling points. show() returns (excluded, sampling points).
 #   v2 - VESDA Pipe Swap - Config fix: reference System.Data (and the WPF assemblies) before importing them -
 #        the window failed to open with "No module named Data".
 #   v1 - VESDA Pipe Swap - Config v3: new - the families as a table (Family Name, Fitting Type, Exclude from
 #        Swapping Yes / No) with a search box and Set Selected to Yes / No, in place of the tick list.
-"""The VESDA Pipe Swap - Config window: every Pipe Fitting and Pipe Accessory family in a table.
+"""The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table.
 
 Exclude from Swapping = Yes marks a family as a sampling point: VESDA Pipe Swap never changes it, and renumbers the
-P# of its ADDRESS. One row per family (not per type). Families saved as Yes that aren't loaded in this project are
-listed too, so they're kept. show(doc) -> the family names set to Yes after Save, else None."""
+P# of its ADDRESS. Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to its ADDRESS. One row per family
+(not per type). Families saved as Yes that aren't loaded in this project are listed too, so they're kept.
+show(doc) -> (Exclude from Swapping names, Sampling Point names) after Save, else None."""
 import clr
 clr.AddReference("System.Data")             # needed before System.Data can be imported
 clr.AddReference("PresentationCore")
@@ -21,14 +25,14 @@ from pyrevit import forms
 import ew_common as ec              # shared helpers (lib/ew_common.py)
 import vesda_pipe_swap as vps       # the settings (lib/vesda_pipe_swap.py)
 
-TITLE = "VESDA Pipe Swap - Config"
+TITLE = "VESDA Tools - Config"
 YES, NO = "Yes", "No"
 NOT_LOADED = "(not loaded in this project)"
 
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="VESDA Pipe Swap - Config" Width="760" Height="560" WindowStartupLocation="CenterScreen"
+        Title="VESDA Tools - Config" Width="860" Height="560" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
     <Grid Margin="10">
         <Grid.RowDefinitions>
@@ -38,7 +42,7 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Set Exclude from Swapping to Yes for your sampling point families. VESDA Pipe Swap never changes their type, and updates the P# of their ADDRESS. Other fittings are swapped for the new pipe type's Routing Preferences parts."/>
+                   Text="Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family's type, and updates the P# of its ADDRESS (other fittings are swapped for the new pipe type's Routing Preferences parts). Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to the family's ADDRESS."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <ComboBox x:Name="show_box" Width="150" Margin="10,0,0,0" DockPanel.Dock="Right"
@@ -55,9 +59,13 @@ WINDOW_XAML = """
                 <DataGridTextColumn Header="Fitting Type" Binding="{Binding Kind}" Width="190" IsReadOnly="True"/>
                 <DataGridComboBoxColumn Header="Exclude from Swapping" SelectedItemBinding="{Binding Exclude}"
                                         Width="150"/>
+                <DataGridComboBoxColumn Header="Sampling Point" SelectedItemBinding="{Binding Sampling}"
+                                        Width="120"/>
             </DataGrid.Columns>
         </DataGrid>
         <DockPanel Grid.Row="3" Margin="0,10,0,0" LastChildFill="False">
+            <TextBlock Text="Set selected rows' " VerticalAlignment="Center" DockPanel.Dock="Left"/>
+            <ComboBox x:Name="column_box" Width="150" Margin="0,0,8,0" DockPanel.Dock="Left"/>
             <Button Content="Set Selected to Yes" Width="130" Margin="0,0,8,0" Click="yes_click" DockPanel.Dock="Left"/>
             <Button Content="Set Selected to No" Width="130" Click="no_click" DockPanel.Dock="Left"/>
             <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
@@ -69,7 +77,9 @@ WINDOW_XAML = """
 </Window>
 """
 
-SHOW_ALL, SHOW_YES, SHOW_NO = "All families", "Excluded (Yes)", "Swapped (No)"
+SHOW_ALL, SHOW_YES, SHOW_NO, SHOW_POINTS = "All families", "Excluded (Yes)", "Swapped (No)", "Sampling Points (Yes)"
+COL_EXCLUDE, COL_SAMPLING = "Exclude from Swapping", "Sampling Point"
+COLUMNS = {COL_EXCLUDE: "Exclude", COL_SAMPLING: "Sampling"}
 
 
 class VesdaConfigWindow(forms.WPFWindow):
@@ -77,17 +87,21 @@ class VesdaConfigWindow(forms.WPFWindow):
         forms.WPFWindow.__init__(self, WINDOW_XAML, literal_string=True)
         self.result = None
         self.table = DataTable("families")
-        for col in ("Family", "Kind", "Exclude"):
+        for col in ("Family", "Kind", "Exclude", "Sampling"):
             self.table.Columns.Add(col, clr.GetClrType(String))
-        for name, kind, excluded in rows:
+        for name, kind, excluded, sampling in rows:
             row = self.table.NewRow()
-            row["Family"], row["Kind"], row["Exclude"] = name, kind or NOT_LOADED, YES if excluded else NO
+            row["Family"], row["Kind"] = name, kind or NOT_LOADED
+            row["Exclude"], row["Sampling"] = YES if excluded else NO, YES if sampling else NO
             self.table.Rows.Add(row)
         self.table.AcceptChanges()
         self.view = self.table.DefaultView
         self.view.Sort = "Family ASC"
         self.grid.Columns[2].ItemsSource = [YES, NO]
-        self.show_box.ItemsSource = [SHOW_ALL, SHOW_YES, SHOW_NO]
+        self.grid.Columns[3].ItemsSource = [YES, NO]
+        self.column_box.ItemsSource = [COL_EXCLUDE, COL_SAMPLING]
+        self.column_box.SelectedIndex = 0
+        self.show_box.ItemsSource = [SHOW_ALL, SHOW_YES, SHOW_NO, SHOW_POINTS]
         self.show_box.SelectedIndex = 0
         self.grid.ItemsSource = self.view
         self._status()
@@ -102,7 +116,8 @@ class VesdaConfigWindow(forms.WPFWindow):
 
     def _status(self):
         yes = sum(1 for r in self.table.Rows if str(r["Exclude"]) == YES)
-        self.status_text.Text = "%d families, %d excluded" % (self.table.Rows.Count, yes)
+        points = sum(1 for r in self.table.Rows if str(r["Sampling"]) == YES)
+        self.status_text.Text = "%d families, %d excluded, %d sampling points" % (self.table.Rows.Count, yes, points)
 
     def filter_changed(self, sender, args):
         rules = []
@@ -114,13 +129,16 @@ class VesdaConfigWindow(forms.WPFWindow):
             rules.append("Exclude = '%s'" % YES)
         elif show == SHOW_NO:
             rules.append("Exclude = '%s'" % NO)
+        elif show == SHOW_POINTS:
+            rules.append("Sampling = '%s'" % YES)
         self._commit_edits()
         self.view.RowFilter = " AND ".join(rules)
 
     def _set_selected(self, value):
         self._commit_edits()
+        column = COLUMNS.get(self.column_box.SelectedItem, "Exclude")
         for item in list(self.grid.SelectedItems):
-            item.Row["Exclude"] = value
+            item.Row[column] = value
         self._status()
 
     def yes_click(self, sender, args):
@@ -131,7 +149,8 @@ class VesdaConfigWindow(forms.WPFWindow):
 
     def save_click(self, sender, args):
         self._commit_edits()
-        self.result = [str(r["Family"]) for r in self.table.Rows if str(r["Exclude"]) == YES]
+        self.result = ([str(r["Family"]) for r in self.table.Rows if str(r["Exclude"]) == YES],
+                       [str(r["Family"]) for r in self.table.Rows if str(r["Sampling"]) == YES])
         self.Close()
 
     def cancel_click(self, sender, args):
@@ -139,7 +158,7 @@ class VesdaConfigWindow(forms.WPFWindow):
 
 
 def show(doc):
-    """Shows the window; the family names set to Yes after Save, else None."""
+    """Shows the window; (Exclude from Swapping names, Sampling Point names) after Save, else None."""
     rows = vps.config_rows(doc)
     if not rows:
         ec.alert("No Pipe Fitting or Pipe Accessory families are loaded in this project.", title=TITLE)

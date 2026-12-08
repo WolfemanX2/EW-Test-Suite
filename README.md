@@ -89,12 +89,17 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Sampling point families are never changed, nor flex pipes or fittings out on them. Pick a pipe, fitting or tag and choose Whole connected run (stops at equipment such as the detector) or Selected only. If the run has several pipe types you choose which to change.
 - Every connection is checked afterwards; any that came apart are rejoined, or listed and left selected with the choice to keep or undo the swap.
 - ADDRESS follows the new type's number (the last number in the type name): swapped pipes are set to `<Panel #>: PORT 1` from the Panel # of the detector (Fire Alarm Device) the run connects to, or `ASD-##: PORT 1` if it has none, and sampling points on a swapped pipe (including those at the end of a flex pipe off a tee) `P4:S0:H3` → `P1:S0:H3` (S# and H# are not changed).
-- **VESDA Pipe Swap - Config:** a table of the Pipe Fitting / Pipe Accessory families (Family Name, Fitting Type, Exclude from Swapping Yes / No); set the sampling point families to Yes (saved per user by family name)
+- **VESDA Tools - Config:** a table of the Pipe Fitting / Pipe Accessory families (Family Name, Fitting Type, Exclude from Swapping Yes / No, Sampling Point Yes / No); set the families VESDA Pipe Swap must leave alone to Exclude = Yes, and the families VESDA Sampling Address writes to to Sampling Point = Yes (saved per user by family name)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Pipe Lengths
 - Saves a CSV of a VESDA detector's pipe runs in order of connection: each pipe's length rounded up to the next 1/2" (5/8" → 1"), with the name of every fitting (elbows, tees, sampling points, caps) between the pipes.
 - Pick the detector (or its tag; it's selected with its tags) and tick the pipe types to follow (those joined to the detector come ticked). A pipe of a type not ticked, equipment or another device ends the run.
-- Each pipe joined to the detector is a run. At a tee the run carries on along the side with the most pipe beyond it (S0); each branch is listed after it as its own section (S1, S2 ...) with the row it tees off from. Columns: Run, Section, Order, Branch From, Kind, Name, Length, Length (ft), ADDRESS, Element ID; each run ends with a total row.
+- Each pipe joined to the detector is a run. At a tee the run carries on along the side with the most pipe beyond it (S0); each branch is listed after it as its own section (S1, S2 ...) with the row it tees off from. A flex drop to a sampling point (or a sampling point straight on a tee) stays in the section it's on. Columns: Run, Section, Order, Branch From, Kind, Name, Length, Length (ft), ADDRESS, Element ID; each run ends with a total row.
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Sampling Address - Configurable
+- Fills ADDRESS on a detector's sampling points as `P#:S#:H#`, only for families set to Sampling Point = Yes in VESDA Tools - Config. Pick the detector (or its tag) and tick the pipe types to follow, as in VESDA Pipe Lengths.
+- **P#** pipe number, read as VESDA Pipe Swap does (last number in the pipe type name) from the pipe the sampling point is on. **S#** section: S0 is the main run (the side of each tee with the most pipe), each branch the next number, in the same order as VESDA Pipe Lengths; flex drops stay in their section. **H#** hole: the section's sampling points in order of connection from the detector, from H1 on every section.
+- **VESDA Tools - Config:** Sampling Point column
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
 - Saved view positions on sheets, like Revit 2026's Saved Positions, for Revit 2022-2025 (Sheet Tools panel).
@@ -190,7 +195,7 @@ with the user's file name (e.g. `circuit_config.json`) is not read.
 | Riser - Config, SLC Riser tab (drawing settings) | `riser_settings.json` | `riser_settings.default.json` |
 | Riser - Config, NAC Riser tab (symbols) | `nac_riser_symbols.json` | `nac_riser_symbols.default.json` |
 | Riser - Config, NAC Riser tab (drawing settings) | `nac_riser_settings.json` | `nac_riser_settings.default.json` |
-| VESDA Pipe Swap - Config | `vesda_pipe_swap.json` | `vesda_pipe_swap.default.json` |
+| VESDA Tools - Config | `vesda_pipe_swap.json` | `vesda_pipe_swap.default.json` |
 
 Auto Circuit Config replaced Auto Conduit - Config, Address SLC - Config and Address NAC / Voice - Config, and is
 read by the Auto Circuit tools (the tools in Obsolete still read those three files). The first time it opens, it is
@@ -293,10 +298,12 @@ share are in `lib/addressing_ui.py`.
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
 | VESDA Pipe Swap | v5 |
-| VESDA Pipe Swap - Config | v2 |
-| lib/vesda_pipe_swap.py | v5 |
-| VESDA Pipe Lengths | v2 |
-| lib/vesda_pipe_lengths.py | v2 |
+| VESDA Tools - Config | v4 |
+| lib/vesda_pipe_swap.py | v9 |
+| VESDA Pipe Lengths | v3 |
+| VESDA Sampling Address | v1 |
+| lib/vesda_pipe_lengths.py | v3 |
+| lib/vesda_config_editor.py | v3 |
 | Save Position | v1 |
 | Apply Position | v2 |
 | Sync Positions | v1 |

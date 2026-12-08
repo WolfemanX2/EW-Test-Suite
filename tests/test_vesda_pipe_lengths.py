@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """lib/vesda_pipe_lengths.py: the order pipes and fittings are listed in, and the 1/2" rounding.
 
-Networks are built from labels: P = pipe (length in the table), F = fitting, X = a pipe of a type not ticked,
-DET = the detector."""
+Networks are built from labels: P = pipe (length in the table), Q = flex pipe, F = fitting, S = sampling point
+(a fitting), X = a pipe of a type not ticked, DET = the detector."""
 import os
 import sys
 import unittest
@@ -24,7 +24,9 @@ class Net(object):
     def kind(self, i):
         if i.startswith("P"):
             return vpl.PIPE
-        if i.startswith("F"):
+        if i.startswith("Q"):
+            return vpl.FLEX
+        if i.startswith("F") or i.startswith("S"):
             return vpl.FITTING
         return None
 
@@ -81,6 +83,36 @@ class Order(unittest.TestCase):
         ids = [i for i, _, _ in net.run("P1")]
         self.assertEqual(sorted(ids), sorted(set(ids)))
         self.assertEqual(len(ids), 5)
+
+
+    def test_flex_drop_stays_in_its_section(self):
+        # FT1 tees a flex drop to sampling point S1; FT2 has a sampling point straight on it (S2); main carries on
+        net = Net({"Pm": 10.0, "Pm2": 10.0}, ["DET", "P1", "FT1", "Pm", "FT2", "Pm2", "Scap"],
+                  ["FT1", "Q1", "S1"], ["FT2", "S2"])
+        self.assertEqual(net.run("P1"), [("P1", 0, None), ("FT1", 0, None), ("Q1", 0, None), ("S1", 0, None),
+                                         ("Pm", 0, None), ("FT2", 0, None), ("S2", 0, None), ("Pm2", 0, None),
+                                         ("Scap", 0, None)])
+
+    def test_flex_drop_on_a_branch_stays_on_the_branch(self):
+        net = Net({"Pm": 20.0, "Pb": 5.0}, ["DET", "P1", "FT1", "Pm", "Sa"], ["FT1", "Pb", "FT2", "Pb2", "Sb"],
+                  ["FT2", "Q1", "Sd"])
+        sections = dict((i, s) for i, s, _ in net.run("P1"))
+        self.assertEqual(sections["Sd"], 1)
+        self.assertEqual(sections["Sb"], 1)
+        self.assertEqual(sections["Sa"], 0)
+
+
+class Addresses(unittest.TestCase):
+    def test_holes_count_per_section_from_one(self):
+        order = [("P1", 0, None), ("S1", 0, None), ("P2", 0, None), ("S2", 0, None), ("Pb", 1, "FT"),
+                 ("S3", 1, None), ("S5", 1, None), ("Pc", 2, "FT"), ("S6", 2, None)]
+        out = vpl.sampling_addresses(order, lambda i: i.startswith("S"), lambda i, n: 3)
+        self.assertEqual(out, {"S1": "P3:S0:H1", "S2": "P3:S0:H2", "S3": "P3:S1:H1", "S5": "P3:S1:H2",
+                               "S6": "P3:S2:H1"})
+
+    def test_no_pipe_number_leaves_it_out(self):
+        out = vpl.sampling_addresses([("S1", 0, None)], lambda i: True, lambda i, n: None)
+        self.assertEqual(out, {})
 
 
 if __name__ == "__main__":

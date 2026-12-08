@@ -15,7 +15,7 @@ __title__ = "VESDA\nPipe Swap v8"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
-           "accessories set to Exclude from Swapping in VESDA Pipe Swap - Config (the sampling points) are never "
+           "accessories set to Exclude from Swapping in VESDA Tools - Config (the sampling points) are never "
            "changed, nor flex pipes or fittings out on them.\n\n"
            "Select pipes, fittings or their tags first, or pick when asked. Choose 'Whole connected run' to follow "
            "the pipe from what you picked (it stops at equipment such as the detector) or 'Selected only'. "
@@ -83,7 +83,7 @@ def main():
     if not sampling:
         answer = forms.CommandSwitchWindow.show(
             [CONTINUE, CANCEL],
-            message="No sampling point families are set yet. Set them in Tool Configs > VESDA Pipe Swap - Config so "
+            message="No sampling point families are set yet. Set them in Tool Configs > VESDA Tools - Config so "
                     "they're left alone.")
         if answer != CONTINUE:
             return

@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v8
+# vesda_pipe_swap module - version v9
 # Change log (last change first):
+#   v9 - VESDA Tools - Config v4 / VESDA Sampling Address v1: a second list in the settings, sampling_point_families
+#        (the config's Sampling Point column: the families VESDA Sampling Address writes P#:S#:H# to); a settings
+#        file without it starts from the Exclude from Swapping list. config_rows gives both; save_families saves
+#        both (save_sampling_families kept for the old name). Config renamed VESDA Tools - Config.
 #   v8 - VESDA Pipe Swap v8: a fitting is never changed to another family (Revit stops the whole swap with the
 #        error "Changing the family for a MEP fitting might cause unexpected results"). The new part comes from the
 #        fitting's own family: the first Routing Preferences rule in that family, else the family's type named like
@@ -14,9 +18,6 @@
 #        every connection itself); config_rows / fitting_kind_name for the config's table.
 #   v5 - VESDA Pipe Swap v5 / VESDA Pipe Swap - Config v2: a user with no settings file yet starts from the office
 #        default config/vesda_pipe_swap.default.json (the sampling families).
-#   v4 - Code audit (VESDA Pipe Swap v4, no change in use): the pipes' sizes are all read first, the pipes all take
-#        the new type, then one regenerate (it was one per pipe) before any size Revit changed is put back - faster on
-#        long runs, and a size can no longer be read after a neighbouring pipe's change has already moved it.
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -25,7 +26,7 @@ replaces the sampling point tees and can break the run. This instead:
   - swaps each ordinary fitting (elbow, tee, cross, transition, union, cap) for a type of its own family: the
     new type's Routing Preferences part when it's in that family, else the family's type named for the new pipe
     ("90° - Pipe 4" -> "90° - Pipe 1"); Revit won't change an MEP fitting to another family,
-  - never touches a fitting or accessory whose family is listed as a sampling point in VESDA Pipe Swap - Config,
+  - never touches a fitting or accessory whose family is listed as a sampling point in VESDA Tools - Config,
     nor flex pipes (sampling points on flex pipes off a tee) or fittings joined only to flex pipes,
   - checks every connection afterwards, rejoins any that came apart, and reports what it couldn't,
   - renumbers the ADDRESS parameter to the new type's number (port_number: the last number in the type name):
@@ -33,7 +34,8 @@ replaces the sampling point tees and can break the run. This instead:
     "ASD-##: PORT 1" when it has no Panel #; sampling points on a swapped pipe - on it, on a fitting of it, or at
     the end of a flex pipe off one of its tees - "P4:S0:H3" -> "P1:S0:H3".
 
-Config        sampling_families() / save_sampling_families(names) / config_path() / config_rows(doc)
+Config        sampling_families() (Exclude from Swapping) / sampling_point_families() (Sampling Point) /
+              save_families(excluded, sampling_points) / config_path() / config_rows(doc)
 Run           is_run_part, is_sampling, collect_run(starts, follow_run)
 Swap          candidates / pick_part, Plan(...), Plan.apply(doc, target_type)  (call inside a transaction)"""
 from Autodesk.Revit.DB import (BuiltInCategory, BuiltInParameter, ConnectorType, FamilyInstance,
@@ -90,6 +92,16 @@ def sampling_families():
     return [n for n in data.get("sampling_families", []) if n]
 
 
+def sampling_point_families():
+    """Family names (as saved) set to Sampling Point = Yes: VESDA Sampling Address writes their ADDRESS. A settings
+    file saved before the column existed starts from the Exclude from Swapping list (those were the sampling
+    points)."""
+    data = cs.read_json(config_path(), {}) or {}
+    if "sampling_point_families" not in data:
+        return [n for n in data.get("sampling_families", []) if n]
+    return [n for n in data.get("sampling_point_families", []) if n]
+
+
 def fitting_kind_name(family):
     """What kind of fitting a family is, for the config table: its Part Type ('Elbow', 'Tee', 'Multi Port' ...)
     for a pipe fitting, 'Pipe Accessory' for an accessory."""
@@ -107,10 +119,14 @@ def fitting_kind_name(family):
 
 
 def config_rows(doc):
-    """[(family name, fitting kind or None if not loaded here, excluded)] for the config table: every Pipe Fitting
-    and Pipe Accessory family loaded in the project, plus families saved as excluded that aren't loaded here."""
-    saved = sampling_families()
-    saved_lower = set(n.lower() for n in saved)
+    """[(family name, fitting kind or None if not loaded here, excluded, sampling point)] for the config table:
+    every Pipe Fitting and Pipe Accessory family loaded in the project, plus families saved as Yes in either column
+    that aren't loaded here."""
+    excluded = set(n.lower() for n in sampling_families())
+    points = set(n.lower() for n in sampling_point_families())
+    saved = {}
+    for n in sampling_families() + sampling_point_families():
+        saved.setdefault(n.lower(), n)
     cat_ids = set(int(c) for c in SAMPLING_CATEGORIES)
     rows, seen = [], set()
     for fam in FilteredElementCollector(doc).OfClass(Family):
@@ -119,16 +135,24 @@ def config_rows(doc):
                 continue
         except Exception:
             continue
-        rows.append((fam.Name, fitting_kind_name(fam), fam.Name.lower() in saved_lower))
-        seen.add(fam.Name.lower())
-    rows += [(n, None, True) for n in saved if n.lower() not in seen]
+        low = fam.Name.lower()
+        rows.append((fam.Name, fitting_kind_name(fam), low in excluded, low in points))
+        seen.add(low)
+    rows += [(n, None, low in excluded, low in points) for low, n in saved.items() if low not in seen]
     return sorted(rows, key=lambda r: r[0].lower())
 
 
-def save_sampling_families(names):
+def save_families(excluded, sampling_points):
+    """Save both lists: Exclude from Swapping and Sampling Point family names."""
     data = cs.read_json(config_path(), {}) or {}
-    data["sampling_families"] = sorted(set(n for n in names if n), key=lambda n: n.lower())
+    data["sampling_families"] = sorted(set(n for n in excluded if n), key=lambda n: n.lower())
+    data["sampling_point_families"] = sorted(set(n for n in sampling_points if n), key=lambda n: n.lower())
     cs.write_json(config_path(), data)
+
+
+def save_sampling_families(names):
+    """Save the Exclude from Swapping list only (the Sampling Point list is kept)."""
+    save_families(names, sampling_point_families())
 
 
 # ---------------- What's in a run ----------------
