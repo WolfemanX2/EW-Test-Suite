@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Lengths script - version v6
+# VESDA Pipe Lengths script - version v7
+# v7 - fittings only, each with Distance from Previous (the pipe back to the previous fitting); Open End rows;
+#      Branch From column removed
 # v6 - Kind names the fitting: Elbow, Tee, Cap ... (its Part Type), Sample Point / Test Port (VESDA Tools - Config)
 # v5 - Direction uses the detector family's own Front / Back / Left / Right (as Auto Circuit does), not its placement
 # v4 - Direction column for elbows and tees, relative to the detector's front, right and up
@@ -8,17 +10,20 @@
 # v2 - lengths round up to the next 1/2" (5/8" -> 1"); Length (ft) column replaces Length (in); Size column removed
 # v1 - new: CSV of a detector's pipe runs in order of connection - each pipe's length (nearest 1/2") with the
 #      fittings between the pipes, main run first then its branches, only the pipe types ticked
-__title__ = "VESDA\nPipe Lengths v6"
-__doc__ = ("Saves a CSV file of the pipe lengths of a VESDA detector's runs, in order of connection, with the name of "
-           "every fitting (elbows, tees, sampling points, caps) between the pipes.\n\n"
+__title__ = "VESDA\nPipe Lengths v7"
+__doc__ = ("Saves a CSV file of the fittings on a VESDA detector's pipe runs (elbows, tees, sampling points, caps "
+           "...) in order of connection, each with the length of pipe before it.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked; it is selected with its "
            "tags. Tick the pipe types to follow (the types joined to the detector are ticked already): a pipe of a "
            "type not ticked ends the run there, as does any equipment or device.\n\n"
            "Each pipe joined to the detector is a run. Where a run splits, it carries on along the side with the most "
            "pipe beyond the tee (section S0) to its end; each branch is listed after it as its own section (S1, S2 "
-           "...) with the row it tees off from (a flex drop to a sampling point stays in the section it's on). Lengths are rounded up to the next 1/2\" (5/8\" becomes 1\"), and each run ends with a "
-           "total row.\n\n"
-           "Kind: Pipe, Flex Pipe, the fitting's Part Type (Elbow, Tee, Cap ...), Sample Point or Test Port for the "
+           "...); a flex drop to a sampling point stays in the section it's on.\n\n"
+           "Distance from Previous: the pipe between the fitting and the one before it (the detector for the first, "
+           "the tee for the first fitting on a branch, the flex for a flex drop), each pipe rounded up to the next "
+           "1/2\" (5/8\" becomes 1\"). A run ending in a pipe with no fitting on its end gets an Open End row; each "
+           "run ends with a total row of all its pipe.\n\n"
+           "Kind: the fitting's Part Type (Elbow, Tee, Cap ...), Sample Point or Test Port for the "
            "families set so in VESDA Tools - Config, or Accessory.\n\n"
            "Direction (elbows and tees): the way the run leaves the fitting, relative to the detector family's "
            "own Front, Back, Left and Right (as defined in the family, the same way the Auto Circuit tools find a "
@@ -50,7 +55,7 @@ def main():
     if not allowed:
         return
 
-    rows, runs, total = vpl.rows_for_device(doc, device, allowed)
+    rows, runs, total, elements = vpl.rows_for_device(doc, device, allowed)
     if not runs:
         ec.alert("None of the pipes joined to this device are of the ticked pipe types.", title=TITLE)
         return
@@ -66,13 +71,11 @@ def main():
         ec.alert("Couldn't save the file (is it open in Excel?):\n%s" % err, title=TITLE)
         return
 
-    traced = [doc.GetElement(ec.element_id(r[-1])) for r in rows if r[-1] != u""]
-    vpl.select_with_tags(doc, uidoc, [device] + [e for e in traced if e is not None])
-    pipes = sum(1 for r in rows if r[4] in (vpl.PIPE, vpl.FLEX))
-    fittings = sum(1 for r in rows if r[4] not in (vpl.PIPE, vpl.FLEX, vpl.TOTAL))
-    ec.alert("Saved %d run%s: %d pipe%s, %d fitting%s, %s of pipe in all, to:\n%s"
-             % (runs, "" if runs == 1 else "s", pipes, "" if pipes == 1 else "s", fittings,
-                "" if fittings == 1 else "s", vpl.feet_inches(total), path), title=TITLE)
+    vpl.select_with_tags(doc, uidoc, [device] + elements)
+    fittings = sum(1 for r in rows if r[3] not in (vpl.TOTAL, vpl.OPEN_END))
+    ec.alert("Saved %d run%s: %d fitting%s, %s of pipe in all, to:\n%s"
+             % (runs, "" if runs == 1 else "s", fittings, "" if fittings == 1 else "s",
+                vpl.feet_inches(total), path), title=TITLE)
 
 
 main()

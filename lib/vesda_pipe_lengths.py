@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v8
+# vesda_pipe_lengths module - version v9
 # Change log (last change first):
+#   v9 - VESDA Pipe Lengths v7: the CSV lists fittings only, each with Distance from Previous (the pipe back to the
+#        previous fitting or the detector, fitting_steps), Open End rows for a run ending in a bare pipe; Branch
+#        From removed; rows_for_device also returns the traced elements.
 #   v8 - VESDA Pipe Lengths v6: Kind names the fitting - its Part Type (Elbow, Tee, Cap ...), Sample Point / Test Port
 #        for families set so in VESDA Tools - Config, Accessory for other pipe accessories (kind_label).
 #   v7 - VESDA Pipe Lengths v5: Direction uses the detector family's own Front / Back / Left / Right (as the Auto
@@ -10,9 +13,6 @@
 #        branches. ordered_run links= records each element's main next element and its branches.
 #   v5 - VESDA Sampling Address v3: test ports (Sampling Point = Test Port) are addressed P#:S#:TP and not counted
 #        as holes (sampling_addresses is_test_port=, address_plan test_port_lower=).
-#   v4 - VESDA Sampling Address v2: a sampling point joined by flex pipe to a sampling point on the run takes the
-#        same ADDRESS as that one and isn't counted as a hole of its own (sampling_addresses copy_of=,
-#        flex_source in address_plan).
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -40,8 +40,9 @@ PIPE = "Pipe"
 FLEX = "Flex Pipe"
 FITTING = "Fitting"
 ACCESSORY = "Accessory"
-HEADER = [u"Run", u"Section", u"Order", u"Branch From", u"Kind", u"Name", u"Direction", u"Length", u"Length (ft)",
-          u"ADDRESS", u"Element ID"]
+HEADER = [u"Run", u"Section", u"Order", u"Kind", u"Name", u"Direction", u"Distance from Previous",
+          u"Distance from Previous (ft)", u"ADDRESS", u"Element ID"]
+OPEN_END = u"Open End"
 ADDRESS_PARAM = "ADDRESS"
 
 
@@ -189,6 +190,33 @@ def direction_text(main, branches):
         return main or u""
     tail = u"branch " + u", ".join(branches)
     return u"%s (%s)" % (main, tail) if main else tail
+
+
+def fitting_steps(order, links, is_pipe, inches):
+    """[(id, section, inches of pipe before it, open end?)] - the non-pipe elements of a run in order, each with the
+    pipe between it and the element before it (the previous fitting, or the detector), plus a row for each pipe the
+    run ends on (nothing after it). inches(id) -> a pipe's rounded length."""
+    parent = {}
+    for i, (main, branches) in links.items():
+        for c in ([main] if main is not None else []) + list(branches):
+            parent.setdefault(c, i)
+
+    def back(i):
+        total, cur = 0.0, parent.get(i)
+        while cur is not None and is_pipe(cur):
+            total += inches(cur) or 0.0
+            cur = parent.get(cur)
+        return total
+
+    out = []
+    for i, section, _ in order:
+        if not is_pipe(i):
+            out.append((i, section, back(i), False))
+            continue
+        main, branches = links.get(i, (None, []))
+        if main is None and not branches:
+            out.append((i, section, back(i) + (inches(i) or 0.0), True))
+    return out
 
 
 def sampling_addresses(order, is_sampling, port_of, copy_of=None, is_test_port=None):
@@ -436,8 +464,9 @@ def kind_label(el, kind, points_lower=(), ports_lower=()):
 
 
 def rows_for_device(doc, device, allowed_type_ids):
-    """(rows, runs, total inches): rows for the CSV (HEADER order), one block per run with a total row after it.
-    Runs are numbered by the device's pipe connector order."""
+    """(rows, runs, total inches, traced elements): rows for the CSV (HEADER order) - the fittings of each run in
+    order with the pipe before each one (fitting_steps), an Open End row where a run ends in a bare pipe, and a
+    total row after each run. Runs are numbered by the device's pipe connector order."""
     import ew_common as ec
     import vesda_pipe_swap as vps
     traced = trace_runs(doc, device, allowed_type_ids)
@@ -455,30 +484,28 @@ def rows_for_device(doc, device, allowed_type_ids):
             return direction_name(v, *axes) if v is not None else u""
         return direction_text(name(main), [name(b) for b in branches])
 
-    rows, grand = [], 0.0
+    rows, grand, elements = [], 0.0, []
     for run in traced:
         el_by_id, kind = run.elements, run.kind
-        position = {}
-        total = 0.0
-        for n, (i, section, branch_from) in enumerate(run.order, 1):
-            position[i] = n
+        elements += [el_by_id[i] for i, _, _ in run.order]
+        inches = dict((i, round_half_inch(pipe_length(el_by_id[i]))) for i, _, _ in run.order
+                      if kind(i) in (PIPE, FLEX))
+        total = sum(inches.values())
+        steps = fitting_steps(run.order, run.links, lambda i: kind(i) in (PIPE, FLEX), inches.get)
+        for n, (i, section, distance, open_end) in enumerate(steps, 1):
             el = el_by_id[i]
-            k = kind(i)
-            inches = round_half_inch(pipe_length(el)) if k in (PIPE, FLEX) else None
-            if inches is not None:
-                total += inches
-            src = u""
-            if branch_from is not None:
-                src = u"%d - %s" % (position.get(branch_from, 0), element_name(doc, el_by_id[branch_from]))
-            rows.append([run.number, u"S%d" % section, n, src, kind_label(el, k, points_lower, ports_lower),
-                         element_name(doc, el), direction(run, i, el),
-                         feet_inches(inches) if inches is not None else u"",
-                         feet_text(inches) if inches is not None else u"",
-                         ec.named_value(el, ADDRESS_PARAM), ec.eid_int(el.Id)])
-        rows.append([run.number, u"", u"", u"", TOTAL, u"Run %d pipe length" % run.number, u"", feet_inches(total),
+            cells = [run.number, u"S%d" % section, n]
+            if open_end:
+                cells += [OPEN_END, element_name(doc, el), u""]
+            else:
+                cells += [kind_label(el, kind(i), points_lower, ports_lower), element_name(doc, el),
+                          direction(run, i, el)]
+            rows.append(cells + [feet_inches(distance), feet_text(distance),
+                                 u"" if open_end else ec.named_value(el, ADDRESS_PARAM), ec.eid_int(el.Id)])
+        rows.append([run.number, u"", u"", TOTAL, u"Run %d pipe length" % run.number, u"", feet_inches(total),
                      feet_text(total), u"", u""])
         grand += total
-    return rows, len(traced), grand
+    return rows, len(traced), grand, elements
 
 
 # ---------------- Picking (shared by the VESDA tools that start at a detector) ----------------

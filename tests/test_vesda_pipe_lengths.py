@@ -112,6 +112,30 @@ class Links(unittest.TestCase):
         self.assertEqual(links["P1"], ("FT", []))
 
 
+class FittingSteps(unittest.TestCase):
+    def steps(self, net, start="P1"):
+        links = {}
+        order = vpl.ordered_run(start, "DET", lambda i: net.links.get(i, []), net.kind,
+                                lambda i: net.lengths.get(i, 0.0), links=links)
+        return vpl.fitting_steps(order, links, lambda i: net.kind(i) in (vpl.PIPE, vpl.FLEX),
+                                 lambda i: net.lengths.get(i, 0.0) * 12)
+
+    def test_distance_is_the_pipe_back_to_the_previous_fitting(self):
+        # DET - P1 2' - FE - Pm 10' - FT - Pm2 6' - Fcap ; FT - Pb 5' - Fb ; FT - Q1 1' - Sd (flex drop)
+        net = Net({"P1": 2.0, "Pm": 10.0, "Pm2": 6.0, "Pb": 5.0, "Q1": 1.0},
+                  ["DET", "P1", "FE", "Pm", "FT", "Pm2", "Fcap"], ["FT", "Pb", "Fb"], ["FT", "Q1", "Sd"])
+        self.assertEqual(self.steps(net), [("FE", 0, 24.0, False), ("FT", 0, 120.0, False), ("Sd", 0, 12.0, False),
+                                           ("Fcap", 0, 72.0, False), ("Fb", 1, 60.0, False)])
+
+    def test_fittings_back_to_back_are_zero_and_pipes_add_up(self):
+        net = Net({"P1": 1.0, "P2": 2.0}, ["DET", "P1", "P2", "F1", "F2"])
+        self.assertEqual(self.steps(net), [("F1", 0, 36.0, False), ("F2", 0, 0.0, False)])
+
+    def test_a_run_ending_in_a_pipe_gets_an_open_end(self):
+        net = Net({"P1": 1.0, "P2": 4.0}, ["DET", "P1", "F1", "P2"])
+        self.assertEqual(self.steps(net), [("F1", 0, 12.0, False), ("P2", 0, 48.0, True)])
+
+
 class Direction(unittest.TestCase):
     F, R, U = (0, 1, 0), (1, 0, 0), (0, 0, 1)     # detector facing +Y, right +X
 
