@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Lengths script - version v3
+# VESDA Pipe Lengths script - version v4
+# v4 - Direction column for elbows and tees, relative to the detector's front, right and up
 # v3 - a flex drop (or a sampling point straight on a tee) stays in the section it tees off instead of becoming a new
 #      section, matching VESDA Sampling Address's S#; picking and the type checklist come from lib/vesda_pipe_lengths
 # v2 - lengths round up to the next 1/2" (5/8" -> 1"); Length (ft) column replaces Length (in); Size column removed
 # v1 - new: CSV of a detector's pipe runs in order of connection - each pipe's length (nearest 1/2") with the
 #      fittings between the pipes, main run first then its branches, only the pipe types ticked
-__title__ = "VESDA\nPipe Lengths v3"
+__title__ = "VESDA\nPipe Lengths v4"
 __doc__ = ("Saves a CSV file of the pipe lengths of a VESDA detector's runs, in order of connection, with the name of "
            "every fitting (elbows, tees, sampling points, caps) between the pipes.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked; it is selected with its "
@@ -14,7 +15,11 @@ __doc__ = ("Saves a CSV file of the pipe lengths of a VESDA detector's runs, in 
            "Each pipe joined to the detector is a run. Where a run splits, it carries on along the side with the most "
            "pipe beyond the tee (section S0) to its end; each branch is listed after it as its own section (S1, S2 "
            "...) with the row it tees off from (a flex drop to a sampling point stays in the section it's on). Lengths are rounded up to the next 1/2\" (5/8\" becomes 1\"), and each run ends with a "
-           "total row.")
+           "total row.\n\n"
+           "Direction (elbows and tees): the way the run leaves the fitting, relative to the detector - Front (the "
+           "way it faces), Back, Left, Right (its own left and right), Up, Down, or two of them for an angle (e.g. "
+           "Front-Left, Up-Right; the larger part first). A tee also lists the direction of each branch off it: "
+           "Front (branch Left).")
 
 from pyrevit import revit, forms
 

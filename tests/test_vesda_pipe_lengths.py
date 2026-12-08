@@ -102,6 +102,45 @@ class Order(unittest.TestCase):
         self.assertEqual(sections["Sa"], 0)
 
 
+class Links(unittest.TestCase):
+    def test_tee_records_main_and_branches(self):
+        net = Net({"Pb": 2.0, "Pm1": 10.0}, ["DET", "P1", "FT", "Pm1"], ["FT", "Pb"], ["FT", "Q1", "Sd"])
+        links = {}
+        vpl.ordered_run("P1", "DET", lambda i: net.links.get(i, []), net.kind, lambda i: net.lengths.get(i, 0.0),
+                        links=links)
+        self.assertEqual(links["FT"], ("Pm1", ["Pb", "Q1"]))
+        self.assertEqual(links["P1"], ("FT", []))
+
+
+class Direction(unittest.TestCase):
+    F, R, U = (0, 1, 0), (1, 0, 0), (0, 0, 1)     # detector facing +Y, right +X
+
+    def name(self, v):
+        return vpl.direction_name(v, self.F, self.R, self.U)
+
+    def test_straight_directions(self):
+        self.assertEqual(self.name((0, 1, 0)), "Front")
+        self.assertEqual(self.name((0, -1, 0)), "Back")
+        self.assertEqual(self.name((1, 0, 0)), "Right")
+        self.assertEqual(self.name((-1, 0, 0)), "Left")
+        self.assertEqual(self.name((0, 0, 1)), "Up")
+        self.assertEqual(self.name((0, 0, -2)), "Down")
+
+    def test_angles_combine_two_larger_first(self):
+        self.assertEqual(self.name((-1, 1, 0)), "Front-Left")
+        self.assertEqual(self.name((0.5, 0, 0.87)), "Up-Right")
+        self.assertEqual(self.name((0.2, 1, 0)), "Front")          # about 11 degrees off: still Front
+
+    def test_reference_is_the_detector_not_the_project(self):
+        # detector facing +X: its right is -Y
+        self.assertEqual(vpl.direction_name((0, -1, 0), (1, 0, 0), (0, -1, 0), (0, 0, 1)), "Right")
+
+    def test_tee_text(self):
+        self.assertEqual(vpl.direction_text("Front", ["Left", "Down"]), "Front (branch Left, Down)")
+        self.assertEqual(vpl.direction_text("Up", []), "Up")
+        self.assertEqual(vpl.direction_text("", ["Left"]), "branch Left")
+
+
 class Addresses(unittest.TestCase):
     def test_holes_count_per_section_from_one(self):
         order = [("P1", 0, None), ("S1", 0, None), ("P2", 0, None), ("S2", 0, None), ("Pb", 1, "FT"),

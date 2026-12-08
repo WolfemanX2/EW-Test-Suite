@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v5
+# vesda_pipe_lengths module - version v6
 # Change log (last change first):
+#   v6 - VESDA Pipe Lengths v4: Direction column for elbows and tees - the way the run leaves the fitting relative to
+#        the detector (Front / Back / Left / Right / Up / Down, or two of them for an angle); a tee also lists its
+#        branches. ordered_run links= records each element's main next element and its branches.
 #   v5 - VESDA Sampling Address v3: test ports (Sampling Point = Test Port) are addressed P#:S#:TP and not counted
 #        as holes (sampling_addresses is_test_port=, address_plan test_port_lower=).
 #   v4 - VESDA Sampling Address v2: a sampling point joined by flex pipe to a sampling point on the run takes the
@@ -12,8 +15,6 @@
 #        pick_detector / choose_pipe_types / select_with_tags moved here from the VESDA Pipe Lengths script.
 #   v2 - VESDA Pipe Lengths v2: lengths always round up to the next 1/2" (5/8" -> 1"); Length (in) column is now
 #        Length (ft) (decimal feet of the rounded length); Size column removed.
-#   v1 - VESDA Pipe Lengths v1: new - pipe lengths of a detector's runs in order of connection, with the fittings
-#        between the pipes, for a CSV file.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -26,7 +27,8 @@ new section listed after it (S0 = the main run, then S1, S2 ... in the order the
 branch are listed after that. A side with no rigid pipe on it (a flex drop to a sampling point, or a sampling point
 straight on the tee) is not a new section: it is listed in place, in the section it tees off. Lengths are rounded up to the next 1/2".
 
-Pure order     ordered_run(start, came_from, neighbors, kind, length, sort_key)  (no Revit: tested in tests/)
+Pure order     ordered_run(start, came_from, neighbors, kind, length, sort_key, links)  (no Revit: tested in tests/)
+Direction      direction_name(vector, front, right, up) -> 'Front', 'Front-Left' ...; direction_text (a tee's branches)
 Addresses      sampling_addresses(order, is_sampling, port_of) -> {id: "P#:S#:H#"}  (no Revit),
                address_plan(doc, device, allowed, sampling_lower) -> [(run, element, address)]
 Lengths        round_half_inch(feet) -> inches (rounded up), feet_inches(inches) -> 12' - 3 1/2", feet_text
@@ -40,7 +42,7 @@ PIPE = "Pipe"
 FLEX = "Flex Pipe"
 FITTING = "Fitting"
 ACCESSORY = "Accessory"
-HEADER = [u"Run", u"Section", u"Order", u"Branch From", u"Kind", u"Name", u"Length", u"Length (ft)",
+HEADER = [u"Run", u"Section", u"Order", u"Branch From", u"Kind", u"Name", u"Direction", u"Length", u"Length (ft)",
           u"ADDRESS", u"Element ID"]
 ADDRESS_PARAM = "ADDRESS"
 
@@ -88,13 +90,15 @@ def _reach(side, blocked, neighbors, kind, length):
     return total, rigid
 
 
-def ordered_run(start, came_from, neighbors, kind, length, sort_key=None):
+def ordered_run(start, came_from, neighbors, kind, length, sort_key=None, links=None):
     """[(id, section, branch_from id or None)] from start (joined to came_from, the detector), in order.
 
     neighbors(id) -> ids joined to it; kind(id) -> PIPE / FLEX / FITTING / ACCESSORY, or None for an element the
     run doesn't enter (it ends there); length(id) -> feet (pipes only). The main run of each section carries on
     along the side with the most pipe beyond a split; the other sides with rigid pipe become new sections, listed
-    after it. Sides with no rigid pipe (flex drops, a sampling point on the tee) are listed in place first."""
+    after it. Sides with no rigid pipe (flex drops, a sampling point on the tee) are listed in place first.
+    links (a dict, optional) is filled with {id: (main next id or None, [branch / drop ids])}."""
+    links = {} if links is None else links
     sort_key = sort_key or (lambda i: i)
     visited = set([came_from])
     out = []
@@ -117,7 +121,9 @@ def ordered_run(start, came_from, neighbors, kind, length, sort_key=None):
                 continue
             visited.add(n)
             out.append((n, section, None))
-            for m in reversed(sorted(onward(n, p), key=sort_key)):
+            nxt = sorted(onward(n, p), key=sort_key)
+            links[n] = (nxt[0] if nxt else None, nxt[1:])
+            for m in reversed(nxt):
                 stack.append((m, n))
 
     while queue:
@@ -133,6 +139,7 @@ def ordered_run(start, came_from, neighbors, kind, length, sort_key=None):
             if not nxt:
                 break
             if len(nxt) == 1:
+                links[cur] = (nxt[0], [])
                 prev, cur = cur, nxt[0]
                 continue
             blocked = visited | set([cur])
@@ -140,14 +147,50 @@ def ordered_run(start, came_from, neighbors, kind, length, sort_key=None):
             runs = [s for s in nxt if reach[s][1] > 0]
             for d in sorted((s for s in nxt if reach[s][1] == 0), key=sort_key):
                 in_place(d, cur)
+            drops = sorted((s for s in nxt if reach[s][1] == 0), key=sort_key)
             if not runs:
+                links[cur] = (None, drops)
                 break
             order = tee_order(runs, lambda s: reach[s][0], sort_key)
+            links[cur] = (order[-1], order[:-1] + drops)
             for b in order[:-1]:
                 queue.append((b, cur, cur))
             prev, cur = cur, order[-1]
         section += 1
     return out
+
+
+# ---------------- Direction (no Revit) ----------------
+DIRECTION_NAMES = (("Front", "Back"), ("Right", "Left"), ("Up", "Down"))
+DIRECTION_MIN = 0.38        # a part of the direction counts from about 22.5 degrees (sin 22.5 = 0.383)
+
+
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def direction_name(vector, front, right, up):
+    """'Front', 'Back', 'Left', 'Right', 'Up', 'Down', or two of them ('Front-Left', 'Up-Right' - the larger part
+    first) for a direction at an angle. Vectors are (x, y, z); front / right / up are the detector's."""
+    length = _dot(vector, vector) ** 0.5
+    if length < 1e-9:
+        return u""
+    parts = []
+    for axis, (plus, minus) in zip((front, right, up), DIRECTION_NAMES):
+        c = _dot(vector, axis) / length
+        if abs(c) >= DIRECTION_MIN:
+            parts.append((abs(c), plus if c > 0 else minus))
+    parts.sort(key=lambda p: -p[0])
+    return u"-".join(name for _, name in parts[:2])
+
+
+def direction_text(main, branches):
+    """A fitting's Direction cell: the main direction, then its branches: 'Front (branch Left, Down)'."""
+    branches = [b for b in branches if b]
+    if not branches:
+        return main or u""
+    tail = u"branch " + u", ".join(branches)
+    return u"%s (%s)" % (main, tail) if main else tail
 
 
 def sampling_addresses(order, is_sampling, port_of, copy_of=None, is_test_port=None):
@@ -235,6 +278,49 @@ def element_name(doc, el):
         return ec.type_name(t) if t is not None else u""
 
 
+def _xyz(v):
+    return (v.X, v.Y, v.Z)
+
+
+def detector_axes(device):
+    """(front, right, up) of the detector as (x, y, z): front = its facing, up = its up, right = front x up (its
+    own right, as if it were a person facing front)."""
+    f = device.FacingOrientation
+    try:
+        u = device.GetTransform().BasisZ
+    except Exception:
+        from Autodesk.Revit.DB import XYZ
+        u = XYZ.BasisZ
+    r = f.CrossProduct(u)
+    return _xyz(f), _xyz(r), _xyz(u)
+
+
+def is_bend(el):
+    """True for an elbow or a tee (the family's Part Type, as VESDA Tools - Config shows it)."""
+    import vesda_pipe_swap as vps
+    try:
+        return vps.fitting_kind_name(el.Symbol.Family) in ("Elbow", "Tee")
+    except Exception:
+        return False
+
+
+def leaving_direction(fitting, other_id):
+    """(x, y, z) pointing out of the fitting through the connector joined to other_id, or None."""
+    import ew_common as ec
+    try:
+        connectors = fitting.MEPModel.ConnectorManager.Connectors
+    except Exception:
+        return None
+    for c in connectors:
+        try:
+            for ref in c.AllRefs:
+                if ref.Owner is not None and ec.eid_int(ref.Owner.Id) == other_id:
+                    return _xyz(c.CoordinateSystem.BasisZ)
+        except Exception:
+            pass
+    return None
+
+
 def run_starts(device):
     """The elements joined to each pipe connector of the device: [(connector index, element)]."""
     import conduit_trace as ct
@@ -313,11 +399,14 @@ def trace_runs(doc, device, allowed_type_ids):
         el_by_id.setdefault(sid, start)
         if sid in done or not kind(sid):
             continue
-        order = ordered_run(sid, dev_id, neighbors, kind, length)
+        links = {}
+        order = ordered_run(sid, dev_id, neighbors, kind, length, links=links)
         if not order:
             continue
         done.update(i for i, _, _ in order)
-        runs.append(TracedRun(len(runs) + 1, order, el_by_id, kind))
+        run = TracedRun(len(runs) + 1, order, el_by_id, kind)
+        run.links = links
+        runs.append(run)
     return runs
 
 
@@ -326,6 +415,18 @@ def rows_for_device(doc, device, allowed_type_ids):
     Runs are numbered by the device's pipe connector order."""
     import ew_common as ec
     traced = trace_runs(doc, device, allowed_type_ids)
+    axes = detector_axes(device)
+
+    def direction(run, i, el):
+        if not is_bend(el):
+            return u""
+        main, branches = run.links.get(i, (None, []))
+
+        def name(j):
+            v = leaving_direction(el, j) if j is not None else None
+            return direction_name(v, *axes) if v is not None else u""
+        return direction_text(name(main), [name(b) for b in branches])
+
     rows, grand = [], 0.0
     for run in traced:
         el_by_id, kind = run.elements, run.kind
@@ -341,11 +442,11 @@ def rows_for_device(doc, device, allowed_type_ids):
             src = u""
             if branch_from is not None:
                 src = u"%d - %s" % (position.get(branch_from, 0), element_name(doc, el_by_id[branch_from]))
-            rows.append([run.number, u"S%d" % section, n, src, k, element_name(doc, el),
+            rows.append([run.number, u"S%d" % section, n, src, k, element_name(doc, el), direction(run, i, el),
                          feet_inches(inches) if inches is not None else u"",
                          feet_text(inches) if inches is not None else u"",
                          ec.named_value(el, ADDRESS_PARAM), ec.eid_int(el.Id)])
-        rows.append([run.number, u"", u"", u"", u"TOTAL", u"Run %d pipe length" % run.number, feet_inches(total),
+        rows.append([run.number, u"", u"", u"", u"TOTAL", u"Run %d pipe length" % run.number, u"", feet_inches(total),
                      feet_text(total), u"", u""])
         grand += total
     return rows, len(traced), grand
