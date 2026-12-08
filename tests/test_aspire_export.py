@@ -35,9 +35,15 @@ class Matching(unittest.TestCase):
 
     def test_hole_size_from_name(self):
         self.assertEqual(ax.match_hole_size("ASD-ConnectPointPro_Coupler_R22 : INSERT 5/64"), '5/64"')
-        self.assertEqual(ax.match_hole_size("Sampling Tee : 13/64\" hole"), '13/64"')
+        self.assertEqual(ax.match_hole_size("ASD-ConnectPointPro_Coupler_R22 : INSERT 5/64\""), '5/64"')
+        self.assertEqual(ax.match_hole_size("Sampling Tee 3/4 : Hole 13/64\""), '13/64"')
+        self.assertEqual(ax.match_hole_size("Sampling Tee 3/4 : Standard"), '1/8"')   # only the end of the type
         self.assertEqual(ax.match_hole_size("Test Point"), '1/8"')
-        self.assertEqual(ax.match_hole_size("Coupler 3/4"), '1/8"')       # 3/4 is the pipe, not a hole size
+
+    def test_45_elbow_only_when_its_angle_is_not_90(self):
+        self.assertTrue(ax.is_bend_45("NEX-ELBOW-VP-ELB-45", 45.0))
+        self.assertFalse(ax.is_bend_45("NEX-ELBOW-VP-ELB-45", 90.0))
+        self.assertFalse(ax.is_bend_45("NEX-ELBOW-VP-ELB-90", 45.0))
 
     def test_direction_letter_takes_the_larger_part(self):
         self.assertEqual(ax.direction_letter("Front"), "F")
@@ -71,6 +77,7 @@ class RunItems(unittest.TestCase):
 class Project(unittest.TestCase):
     def test_project_file(self):
         items, length, holes, _ = ax.run_items([E("Elbow", "E", "Right", 180.0, 0),
+                                                E("Elbow", "E45", "Right", 180.0, 0, angle=45),
                                                 E("Sample Point", "INSERT 5/64", "", 360.0, 0, "P3:S0:H1")], 3)
         text = ax.project_xml("Job", "2026-12-08", "ASD-1", "VEP", ax.UL268_LIMITS[0][1], [(3, items, length, holes)])
         root = ET.fromstring(text.encode("iso-8859-1"))
@@ -81,13 +88,16 @@ class Project(unittest.TestCase):
         self.assertEqual(det.get("endcapusage"), "Create a Balanced Design")
         self.assertEqual(det.get("sensitivity.constraint"), "UL7_OA Open Area (Below 300fpm)")
         self.assertEqual(det.get("totalpipelength"), "30'")
+        self.assertEqual(root.get("installer"), "Nexus")
         for t in root.iter("threshold"):
             self.assertEqual(t.get("sensitivity.displaythreshold"), "1")
             self.assertEqual(t.get("sensitivity.safetyfactor"), "0%")
         pipe = root.find("detectorinstallation/pipe")
         self.assertEqual(pipe.get("name"), "PORT 3")
         self.assertEqual(pipe.get("sensitivity.safetyfactor_fire1"), "0")
-        bend, hole = list(pipe.iter("item"))
+        bend, bend45, hole = list(pipe.iter("item"))
+        self.assertEqual((bend45.get("bompartid"), bend45.get("typedesc"), bend45.get("primaryangle")),
+                         ("VP-ELB-45", "Bend 45", "45"))
         self.assertEqual((bend.get("direction"), bend.get("directionvector"), bend.get("rel")), ("R", "X-1Y0Z0", "15'"))
         self.assertEqual((hole.get("holediameter"), hole.get("distance")), ('5/64"', "30'"))
 

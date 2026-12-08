@@ -1,15 +1,18 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v1
+# Auto-Aspire script - version v2
+# v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
+#      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v1"
+__title__ = "Auto-Aspire v2"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked, then tick the pipe "
            "types to follow (as VESDA Pipe Lengths). Each run is a pipe (PORT #, the pipe type's number): its elbows "
            "become bends with their direction relative to the detector (F / B / L / R / U / D), sample points become "
-           "holes (size from the family / type name, e.g. INSERT 5/64), test ports become test points, each with its "
+           "holes (size from the end of the type name, e.g. INSERT 5/64\" = 5/64\"), test ports become test points, each with its "
            "distance from the previous item, rounded up to the next 1/2\".\n\n"
-           "General: Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the detector's family or "
+           "A VP-ELB-45 elbow whose Angle isn't 90 degrees is a 45 degree bend; other elbows are 90 degree bends.\n\n"
+           "Project = the Revit file name, Installer = Nexus, Date = today. General: Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the detector's family or "
            "type name (asked if not found); End Cap Usage = Create a Balanced Design; NFPA-UL268 7th Edition limit = "
            "asked; Aspirator Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fire 1 and "
            "Fire 2 shown, safety factor 0%. ASPIRE recalculates flows, pressures and transport times when the file "
@@ -84,7 +87,7 @@ def main():
     path = forms.save_file(file_ext="aspire", default_name="%s - %s" % (name, doc.Title), title="Save " + TITLE)
     if not path:
         return
-    project = System.IO.Path.GetFileNameWithoutExtension(path)
+    project = doc.Title
     text = ax.project_xml(project, System.DateTime.Now.ToString("yyyy-MM-dd"), name, dtype, limit, pipes)
     try:
         ax.write(path, text)

@@ -1,18 +1,21 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v1
+# aspire_export module - version v2
 # Change log (last change first):
+#   v2 - Auto-Aspire v2: hole size from the end of the type name (INSERT 5/64" -> 5/64"); a VP-ELB-45 elbow whose
+#        Angle isn't 90 degrees is a Bend 45; Project = the Revit file name, Installer = Nexus.
 #   v1 - Auto-Aspire v1: new - writes a VESDA detector's pipe runs as an Xtralis ASPIRE project file (.aspire).
 """Writes a VESDA detector's pipe runs as an ASPIRE project (.aspire, an XML file), modelled on a project made by
 hand in ASPIRE from VESDA Pipe Lengths' CSV.
 
 One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads it), its main run (S0) as Section0:
-    Elbow         -> Bend  (VP-ELB-90, Bend 90; the direction relative to the detector as F / B / L / R / U / D)
-    Sample Point  -> Hole  (hole size from the family / type name, e.g. INSERT 5/64 -> 5/64")
+    Elbow         -> Bend  (Bend 90, VP-ELB-90; a VP-ELB-45 family whose Angle isn't 90 degrees: Bend 45,
+                     VP-ELB-45; the direction relative to the detector as F / B / L / R / U / D)
+    Sample Point  -> Hole  (hole size from the end of the type name, e.g. INSERT 5/64" -> 5/64")
     Test Port     -> Testpoint (VSP-TP-KIT-US)
 each with rel (the pipe since the item before it) and distance (from the detector). Other fittings (couplings,
 caps ...) are passed over, their pipe counted in the next item's rel. A pipe's length is to its last sample hole.
 
-General: Detector Name = the detector's Panel #; Detector Type = VEU / VEP / VEP-1 / VES found in its family or type
+Project = the Revit file name, Installer = Nexus, Date = today. General: Detector Name = the detector's Panel #; Detector Type = VEU / VEP / VEP-1 / VES found in its family or type
 name (asked if none); End Cap Usage = Create a Balanced Design; NFPA-UL268 7th Edition limit = asked; Aspirator
 Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fire 1 and Fire 2 shown, safety
 factor 0% for all. ASPIRE's own results (flows, pressures, transport times ...) are written as 0 with the
@@ -38,6 +41,8 @@ UL268_LIMITS = [
 ]
 HOLE_SIZES = ['5/64"', '1/8"', '9/64"', '5/32"', '11/64"', '3/16"', '13/64"', '1/4"']
 DEFAULT_HOLE = '1/8"'
+INSTALLER = "Nexus"
+BEND_45_FAMILY = "VP-ELB-45"
 DIAMETER = "0.874"                          # inside diameter (in) of the pipe, as in the reference project
 DIRECTION_LETTERS = {"Front": "F", "Back": "B", "Left": "L", "Right": "R", "Up": "U", "Down": "D"}
 DIRECTION_VECTORS = {"F": "X0Y0Z1", "B": "X0Y0Z-1", "L": "X1Y0Z0", "R": "X-1Y0Z0", "U": "X0Y1Z0", "D": "X0Y-1Z0"}
@@ -87,12 +92,17 @@ def match_detector_type(*names):
 
 
 def match_hole_size(name, default=DEFAULT_HOLE):
-    """The hole size in a family / type name (INSERT 5/64 -> 5/64"), else default."""
-    for frac in re.findall(r"(\d+)\s*/\s*(\d+)", name or u""):
-        size = u"%s/%s\"" % frac
-        if size in HOLE_SIZES:
-            return size
-    return default
+    """The hole size at the end of the type name ('Family : INSERT 5/64"' -> 5/64"), else default."""
+    type_name = (name or u"").split(u" : ")[-1]
+    found = re.search(r"(\d+)\s*/\s*(\d+)\s*(\"|''|in\.?|inch)?\s*$", type_name, re.I)
+    return (u"%s/%s\"" % found.group(1, 2)) if found else default
+
+
+def is_bend_45(family_name, angle_degrees):
+    """True for a VP-ELB-45 elbow whose Angle isn't 90 degrees."""
+    if BEND_45_FAMILY not in (family_name or u"").upper():
+        return False
+    return angle_degrees is None or abs(angle_degrees - 90.0) > 0.5
 
 
 def direction_letter(direction):
@@ -104,9 +114,9 @@ def direction_letter(direction):
 # ---------------- One run ----------------
 class Entry(object):
     """One fitting on a run, as runs_for_device reads it from the model."""
-    def __init__(self, kind, name, direction, cum, section, address=u"", element_id=None):
+    def __init__(self, kind, name, direction, cum, section, address=u"", element_id=None, angle=90):
         self.kind, self.name, self.direction, self.cum = kind, name, direction, cum
-        self.section, self.address, self.element_id = section, address, element_id
+        self.section, self.address, self.element_id, self.angle = section, address, element_id, angle
 
 
 def run_items(entries, port):
@@ -125,7 +135,7 @@ def run_items(entries, port):
             if letter is None:
                 notes.append(u"PORT %s: elbow %s has no direction, so it was left out." % (port, e.element_id))
                 continue
-            item = {"type": BEND, "direction": letter}
+            item = {"type": BEND, "direction": letter, "angle": 45 if e.angle == 45 else 90}
         elif e.kind in (SAMPLE_POINT, TEST_PORT):
             if e.address and e.address in seen:
                 continue
@@ -152,12 +162,12 @@ def run_items(entries, port):
 def _item_xml(item):
     rel, dist = aspire_length(item["rel"]), aspire_length(item["distance"])
     if item["type"] == BEND:
-        d = item["direction"]
+        d, angle = item["direction"], item.get("angle", 90)
         return _element("item", [
-            ("type", BEND), ("bompartid", "VP-ELB-90"), ("directionvector", DIRECTION_VECTORS[d]),
-            ("typedesc", "Bend 90"), ("direction", d), ("localtransform", IDENTITY), ("rel", rel),
+            ("type", BEND), ("bompartid", "VP-ELB-%d" % angle), ("directionvector", DIRECTION_VECTORS[d]),
+            ("typedesc", "Bend %d" % angle), ("direction", d), ("localtransform", IDENTITY), ("rel", rel),
             ("bendradius", '0"'), ("coupling", "0"), ("id", "BEND"), ("diameter", DIAMETER), ("distance", dist),
-            ("notes", ""), ("primaryangle", "90")])
+            ("notes", ""), ("primaryangle", angle)])
     test = item["type"] == TESTPOINT
     return _element("item", [
         ("type", item["type"]), ("holediameter", item["hole"]), ("bompartid", "VSP-TP-KIT-US" if test else "HOLE"),
@@ -203,7 +213,7 @@ def project_xml(project_name, date, detector_name, detector_type, ul268, runs):
     holes = sum(r[3] for r in runs)
     out = [u'<?xml version="1.0" encoding="iso-8859-1"?>', u""]
     out.append(_element("project", [
-        ("scanning", "0"), ("address", ""), ("installer", ""), ("calcversion", "03.01.00-4697"),
+        ("scanning", "0"), ("address", ""), ("installer", INSTALLER), ("calcversion", "03.01.00-4697"),
         ("holesizes", u";".join(HOLE_SIZES)), ("calculatedby", ""), ("date", date), ("units", "Imperial"),
         ("contact", ""), ("name", project_name), ("softwareversion", "03.16.00-4975"), ("oem", "vesda"),
         ("region", "America"), ("enforcedlimit", "3"), ("interface", "1"), ("notes", ""), ("altitude", "0'")],
@@ -246,6 +256,18 @@ def write(path, text):
 
 
 # ---------------- Revit ----------------
+def angle_degrees(el):
+    """The fitting's Angle parameter in degrees, or None."""
+    import math
+    p = el.LookupParameter("Angle")
+    try:
+        if p is not None and p.HasValue:
+            return math.degrees(p.AsDouble())
+    except Exception:
+        pass
+    return None
+
+
 class AspireRun(object):
     def __init__(self, port, entries):
         self.port, self.entries = port, entries
@@ -286,7 +308,14 @@ def runs_for_device(doc, device, allowed_type_ids):
             el = els[i]
             label = vpl.kind_label(el, kind(i), points, ports)
             main, _branches = vpl.bend_direction(run, i, el, axes)
+            angle = 90
+            if label == ELBOW:
+                try:
+                    family = el.Symbol.Family.Name
+                except Exception:
+                    family = u""
+                angle = 45 if is_bend_45(family, angle_degrees(el)) else 90
             entries.append(Entry(label, vpl.element_name(doc, el), main, cum.get(i, 0.0), section,
-                                 ec.named_value(el, vpl.ADDRESS_PARAM), ec.eid_int(el.Id)))
+                                 ec.named_value(el, vpl.ADDRESS_PARAM), ec.eid_int(el.Id), angle))
         out.append(AspireRun(port if port is not None else run.number, entries))
     return out, elements
