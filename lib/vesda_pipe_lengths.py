@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v11
+# vesda_pipe_lengths module - version v12
 # Change log (last change first):
+#   v12 - Auto-Aspire v1: parents / distances_from_start (each element's distance from the detector along the run)
+#         and bend_direction (a fitting's main and branch directions) split out for Auto-Aspire; no change in use.
 #   v11 - VESDA Pipe Lengths v9: feet and inches written without the hyphen: 25'10" (was 25' - 10").
 #   v10 - VESDA Pipe Lengths v8: Left / Right swapped - Right is now the right as seen standing in front of the
 #         detector (opposite its HandOrientation), as checked in Revit.
@@ -9,8 +11,6 @@
 #        From removed; rows_for_device also returns the traced elements.
 #   v8 - VESDA Pipe Lengths v6: Kind names the fitting - its Part Type (Elbow, Tee, Cap ...), Sample Point / Test Port
 #        for families set so in VESDA Tools - Config, Accessory for other pipe accessories (kind_label).
-#   v7 - VESDA Pipe Lengths v5: Direction uses the detector family's own Front / Back / Left / Right (as the Auto
-#        Circuit tools do - conduit_routing.WALL_FRONT_SIGN), not the way it faces as placed.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -190,14 +190,31 @@ def direction_text(main, branches):
     return u"%s (%s)" % (main, tail) if main else tail
 
 
-def fitting_steps(order, links, is_pipe, inches):
-    """[(id, section, inches of pipe before it, open end?)] - the non-pipe elements of a run in order, each with the
-    pipe between it and the element before it (the previous fitting, or the detector), plus a row for each pipe the
-    run ends on (nothing after it). inches(id) -> a pipe's rounded length."""
+def parents(links):
+    """{id: the element before it on the run} from ordered_run's links."""
     parent = {}
     for i, (main, branches) in links.items():
         for c in ([main] if main is not None else []) + list(branches):
             parent.setdefault(c, i)
+    return parent
+
+
+def distances_from_start(order, links, is_pipe, inches):
+    """{id: inches of pipe from the detector to it} along the run (a pipe's own length counts at its far end; a
+    fitting is where the pipe before it ends). inches(id) -> a pipe's rounded length."""
+    parent = parents(links)
+    out = {}
+    for i, _, _ in order:
+        before = out.get(parent.get(i), 0.0)
+        out[i] = before + ((inches(i) or 0.0) if is_pipe(i) else 0.0)
+    return out
+
+
+def fitting_steps(order, links, is_pipe, inches):
+    """[(id, section, inches of pipe before it, open end?)] - the non-pipe elements of a run in order, each with the
+    pipe between it and the element before it (the previous fitting, or the detector), plus a row for each pipe the
+    run ends on (nothing after it). inches(id) -> a pipe's rounded length."""
+    parent = parents(links)
 
     def back(i):
         total, cur = 0.0, parent.get(i)
@@ -349,6 +366,19 @@ def leaving_direction(fitting, other_id):
     return None
 
 
+def bend_direction(run, i, el, axes):
+    """(main direction, [branch directions]) out of an elbow or tee, relative to the detector (axes from
+    detector_axes); ("", []) for any other fitting."""
+    if not is_bend(el):
+        return u"", []
+    main, branches = run.links.get(i, (None, []))
+
+    def name(j):
+        v = leaving_direction(el, j) if j is not None else None
+        return direction_name(v, *axes) if v is not None else u""
+    return name(main), [name(b) for b in branches]
+
+
 def run_starts(device):
     """The elements joined to each pipe connector of the device: [(connector index, element)]."""
     import conduit_trace as ct
@@ -474,14 +504,8 @@ def rows_for_device(doc, device, allowed_type_ids):
     ports_lower = set(n.lower() for n in vps.test_port_families())
 
     def direction(run, i, el):
-        if not is_bend(el):
-            return u""
-        main, branches = run.links.get(i, (None, []))
-
-        def name(j):
-            v = leaving_direction(el, j) if j is not None else None
-            return direction_name(v, *axes) if v is not None else u""
-        return direction_text(name(main), [name(b) for b in branches])
+        main, branches = bend_direction(run, i, el, axes)
+        return direction_text(main, branches)
 
     rows, grand, elements = [], 0.0, []
     for run in traced:

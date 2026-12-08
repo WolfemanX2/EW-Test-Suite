@@ -1,0 +1,96 @@
+# -*- coding: utf-8 -*-
+"""lib/aspire_export.py: the ASPIRE project file Auto-Aspire writes."""
+import os
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import revit_stand_ins  # noqa: F401,E402  (fake Revit modules; puts lib\ on the path)
+import aspire_export as ax  # noqa: E402
+
+E = ax.Entry
+
+
+class Lengths(unittest.TestCase):
+    def test_aspire_length_text(self):
+        self.assertEqual(ax.aspire_length(188.0), u"15' 8\"")
+        self.assertEqual(ax.aspire_length(6.0), u"6\"")
+        self.assertEqual(ax.aspire_length(180.0), u"15'")
+        self.assertEqual(ax.aspire_length(192.5), u"16' 1/2\"")
+        self.assertEqual(ax.aspire_length(167.5), u"13' 11 1/2\"")
+        self.assertEqual(ax.aspire_length(7.5), u"7 1/2\"")
+        self.assertEqual(ax.aspire_length(0.0), u"0'")
+
+
+class Matching(unittest.TestCase):
+    def test_detector_type_from_names(self):
+        self.assertEqual(ax.match_detector_type("VESDA VEU-A10"), "VEU")
+        self.assertEqual(ax.match_detector_type("VEP-A00-1P"), "VEP")
+        self.assertEqual(ax.match_detector_type("VESDA-E VEP-1 Pipe"), "VEP-1")
+        self.assertEqual(ax.match_detector_type("vep1"), "VEP-1")
+        self.assertEqual(ax.match_detector_type("VES-A00-P"), "VES")
+        self.assertEqual(ax.match_detector_type("Smoke Detector", "ASD Unit"), None)
+        self.assertEqual(ax.match_detector_type("", "VEU Detector"), "VEU")
+
+    def test_hole_size_from_name(self):
+        self.assertEqual(ax.match_hole_size("ASD-ConnectPointPro_Coupler_R22 : INSERT 5/64"), '5/64"')
+        self.assertEqual(ax.match_hole_size("Sampling Tee : 13/64\" hole"), '13/64"')
+        self.assertEqual(ax.match_hole_size("Test Point"), '1/8"')
+        self.assertEqual(ax.match_hole_size("Coupler 3/4"), '1/8"')       # 3/4 is the pipe, not a hole size
+
+    def test_direction_letter_takes_the_larger_part(self):
+        self.assertEqual(ax.direction_letter("Front"), "F")
+        self.assertEqual(ax.direction_letter("Left-Up"), "L")
+        self.assertEqual(ax.direction_letter("Down (branch Left)"), "D")
+        self.assertEqual(ax.direction_letter(""), None)
+
+
+class RunItems(unittest.TestCase):
+    def test_items_rel_and_distance(self):
+        entries = [E("Elbow", "E", "Front", 180.0, 0), E("Coupling", "C", "", 300.0, 0),
+                   E("Sample Point", "INSERT 5/64", "", 360.0, 0, "P1:S0:H1"),
+                   E("Sample Point", "Ceiling Insert", "", 400.0, 0, "P1:S0:H1"),     # flex end: same address
+                   E("Sample Point", "INSERT 5/64", "", 528.0, 0, "P1:S0:H2"),
+                   E("Test Port", "Test Point", "", 600.0, 0, "P1:S0:TP")]
+        items, length, holes, notes = ax.run_items(entries, 1)
+        self.assertEqual([i["type"] for i in items], ["Bend", "Hole", "Hole", "Testpoint"])
+        self.assertEqual([i["rel"] for i in items], [180.0, 180.0, 168.0, 72.0])   # coupling's pipe carried on
+        self.assertEqual([i["distance"] for i in items], [180.0, 360.0, 528.0, 600.0])
+        self.assertEqual([i.get("spname") for i in items[1:]], ["1:Section0-1", "1:Section0-2", "1:Section0-3"])
+        self.assertEqual(items[1]["hole"], '5/64"')
+        self.assertEqual((length, holes), (528.0, 2))      # a pipe's length is to its last hole
+        self.assertEqual(notes, [])
+
+    def test_branches_are_noted_not_exported(self):
+        items, _, _, notes = ax.run_items([E("Elbow", "E", "Up", 12.0, 0), E("Elbow", "E", "Left", 30.0, 1)], 2)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(len(notes), 1)
+
+
+class Project(unittest.TestCase):
+    def test_project_file(self):
+        items, length, holes, _ = ax.run_items([E("Elbow", "E", "Right", 180.0, 0),
+                                                E("Sample Point", "INSERT 5/64", "", 360.0, 0, "P3:S0:H1")], 3)
+        text = ax.project_xml("Job", "2026-12-08", "ASD-1", "VEP", ax.UL268_LIMITS[0][1], [(3, items, length, holes)])
+        root = ET.fromstring(text.encode("iso-8859-1"))
+        det = root.find("detectorinstallation")
+        self.assertEqual(det.get("name"), "ASD-1")
+        self.assertEqual(det.get("type"), "VEP")
+        self.assertEqual(det.get("aspiratorspeed"), "4")
+        self.assertEqual(det.get("endcapusage"), "Create a Balanced Design")
+        self.assertEqual(det.get("sensitivity.constraint"), "UL7_OA Open Area (Below 300fpm)")
+        self.assertEqual(det.get("totalpipelength"), "30'")
+        for t in root.iter("threshold"):
+            self.assertEqual(t.get("sensitivity.displaythreshold"), "1")
+            self.assertEqual(t.get("sensitivity.safetyfactor"), "0%")
+        pipe = root.find("detectorinstallation/pipe")
+        self.assertEqual(pipe.get("name"), "PORT 3")
+        self.assertEqual(pipe.get("sensitivity.safetyfactor_fire1"), "0")
+        bend, hole = list(pipe.iter("item"))
+        self.assertEqual((bend.get("direction"), bend.get("directionvector"), bend.get("rel")), ("R", "X-1Y0Z0", "15'"))
+        self.assertEqual((hole.get("holediameter"), hole.get("distance")), ('5/64"', "30'"))
+
+
+if __name__ == "__main__":
+    unittest.main()

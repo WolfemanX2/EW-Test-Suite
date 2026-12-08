@@ -1,0 +1,292 @@
+# -*- coding: utf-8 -*-
+# aspire_export module - version v1
+# Change log (last change first):
+#   v1 - Auto-Aspire v1: new - writes a VESDA detector's pipe runs as an Xtralis ASPIRE project file (.aspire).
+"""Writes a VESDA detector's pipe runs as an ASPIRE project (.aspire, an XML file), modelled on a project made by
+hand in ASPIRE from VESDA Pipe Lengths' CSV.
+
+One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads it), its main run (S0) as Section0:
+    Elbow         -> Bend  (VP-ELB-90, Bend 90; the direction relative to the detector as F / B / L / R / U / D)
+    Sample Point  -> Hole  (hole size from the family / type name, e.g. INSERT 5/64 -> 5/64")
+    Test Port     -> Testpoint (VSP-TP-KIT-US)
+each with rel (the pipe since the item before it) and distance (from the detector). Other fittings (couplings,
+caps ...) are passed over, their pipe counted in the next item's rel. A pipe's length is to its last sample hole.
+
+General: Detector Name = the detector's Panel #; Detector Type = VEU / VEP / VEP-1 / VES found in its family or type
+name (asked if none); End Cap Usage = Create a Balanced Design; NFPA-UL268 7th Edition limit = asked; Aspirator
+Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fire 1 and Fire 2 shown, safety
+factor 0% for all. ASPIRE's own results (flows, pressures, transport times ...) are written as 0 with the
+calculation marked not valid, so ASPIRE recalculates them.
+
+Not exported yet (listed after export): branches off the main run (S1, S2 ...) and the sampling point at the end of a
+flex drop (its address is the same as the hole it drops from, which is exported).
+
+Pure (no Revit, tested):  aspire_length, match_detector_type, match_hole_size, direction_letter, run_items,
+                          project_xml
+Revit:                    runs_for_device(doc, device, allowed) -> ([AspireRun], warnings)"""
+import re
+
+# ---------------- Settings ----------------
+DETECTOR_TYPES = ["VEP-1", "VEU", "VEP", "VES"]          # checked in this order (VEP-1 before VEP)
+ASPIRATOR_SPEED = {"VEU": 8, "VEP": 4, "VEP-1": 4, "VES": 8}   # 80% of each type's maximum (10 / 5 / 5 / 10)
+ENDCAP_USAGE = "Create a Balanced Design"
+# NFPA-UL268 7th Edition limits: (what the user picks, what ASPIRE stores). Only the Open Area text has been seen in
+# an ASPIRE file so far; the others are ASPIRE's names for them and should be checked against a saved file.
+UL268_LIMITS = [
+    ("Open Area (Below 300 fpm)", "UL7_OA Open Area (Below 300fpm)"),
+    ("High Airflow (300 - 4000 fpm)", "UL7_HA High Airflow (300-4000fpm)"),
+]
+HOLE_SIZES = ['5/64"', '1/8"', '9/64"', '5/32"', '11/64"', '3/16"', '13/64"', '1/4"']
+DEFAULT_HOLE = '1/8"'
+DIAMETER = "0.874"                          # inside diameter (in) of the pipe, as in the reference project
+DIRECTION_LETTERS = {"Front": "F", "Back": "B", "Left": "L", "Right": "R", "Up": "U", "Down": "D"}
+DIRECTION_VECTORS = {"F": "X0Y0Z1", "B": "X0Y0Z-1", "L": "X1Y0Z0", "R": "X-1Y0Z0", "U": "X0Y1Z0", "D": "X0Y-1Z0"}
+IDENTITY = "1.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,1.0"
+TESTPOINT_NOTES = ("A Test Point is not a Sample hole, and does not form part of the detection system.\n"
+                   "Test Points are used only during commissioning to measure transport time and then only one at a "
+                   "time.\nThe Test Point must be blocked during normal operation.")
+
+BEND, HOLE, TESTPOINT = "Bend", "Hole", "Testpoint"
+SAMPLE_POINT, TEST_PORT, ELBOW = u"Sample Point", u"Test Port", u"Elbow"
+
+
+# ---------------- Text ----------------
+def aspire_length(inches):
+    """ASPIRE's length text: 15' 8", 6", 15', 16' 1/2", 0' (inches already rounded to 1/2")."""
+    halves = int(round(inches * 2))
+    ft, rem = divmod(halves, 24)
+    whole, half = divmod(rem, 2)
+    if not rem:
+        return u"%d'" % ft
+    inch = (u"%d 1/2" % whole if whole else u"1/2") if half else u"%d" % whole
+    return (u"%d' %s\"" % (ft, inch)) if ft else (u"%s\"" % inch)
+
+
+def _attr(value):
+    text = u"%s" % value
+    return text.replace(u"&", u"&amp;").replace(u"\"", u"&quot;").replace(u"<", u"&lt;").replace(u">", u"&gt;")
+
+
+def _element(tag, attrs, close=True):
+    body = u" ".join(u"%s=\"%s\"" % (k, _attr(v)) for k, v in attrs)
+    return u"<%s %s%s>" % (tag, body, u"/" if close else u"")
+
+
+TYPE_PATTERNS = [("VEP-1", r"(?<![A-Z0-9])VEP[-\s]?1(?!\d)"), ("VEU", r"(?<![A-Z0-9])VEU(?![A-Z])"),
+                 ("VEP", r"(?<![A-Z0-9])VEP(?![A-Z])"), ("VES", r"(?<![A-Z0-9])VES(?![A-Z])")]
+
+
+def match_detector_type(*names):
+    """VEU / VEP / VEP-1 / VES found in any of the names (family, type ...), or None."""
+    for name in names:
+        text = (name or u"").upper().replace(u"_", u" ")
+        for t, pattern in TYPE_PATTERNS:
+            if re.search(pattern, text):
+                return t
+    return None
+
+
+def match_hole_size(name, default=DEFAULT_HOLE):
+    """The hole size in a family / type name (INSERT 5/64 -> 5/64"), else default."""
+    for frac in re.findall(r"(\d+)\s*/\s*(\d+)", name or u""):
+        size = u"%s/%s\"" % frac
+        if size in HOLE_SIZES:
+            return size
+    return default
+
+
+def direction_letter(direction):
+    """F / B / L / R / U / D from a Direction (the larger part of Front-Left etc.), or None."""
+    first = (direction or u"").split(u"-")[0].split(u" ")[0].strip()
+    return DIRECTION_LETTERS.get(first)
+
+
+# ---------------- One run ----------------
+class Entry(object):
+    """One fitting on a run, as runs_for_device reads it from the model."""
+    def __init__(self, kind, name, direction, cum, section, address=u"", element_id=None):
+        self.kind, self.name, self.direction, self.cum = kind, name, direction, cum
+        self.section, self.address, self.element_id = section, address, element_id
+
+
+def run_items(entries, port):
+    """(items, pipe length inches, holes, notes) for one run: items are dicts in order with type, rel and distance
+    (inches) and their type's details. Only section S0; a sample point with the same address as one already
+    exported (the end of a flex drop) is left out."""
+    items, notes = [], []
+    last, seen, holes, sp = 0.0, set(), 0, 0
+    pipe_length = 0.0
+    for e in entries:
+        if e.section != 0:
+            continue
+        item = None
+        if e.kind == ELBOW:
+            letter = direction_letter(e.direction)
+            if letter is None:
+                notes.append(u"PORT %s: elbow %s has no direction, so it was left out." % (port, e.element_id))
+                continue
+            item = {"type": BEND, "direction": letter}
+        elif e.kind in (SAMPLE_POINT, TEST_PORT):
+            if e.address and e.address in seen:
+                continue
+            if e.address:
+                seen.add(e.address)
+            sp += 1
+            item = {"type": TESTPOINT if e.kind == TEST_PORT else HOLE, "hole": match_hole_size(e.name),
+                    "spname": u"%s:Section0-%d" % (port, sp)}
+            if e.kind == SAMPLE_POINT:
+                holes += 1
+        if item is None:
+            continue
+        item["rel"] = e.cum - last
+        item["distance"] = e.cum
+        last = e.cum
+        if item["type"] == HOLE:
+            pipe_length = e.cum
+        items.append(item)
+    if any(e.section != 0 for e in entries):
+        notes.append(u"PORT %s: branches off the main run aren't exported yet (only S0)." % port)
+    return items, pipe_length, holes, notes
+
+
+def _item_xml(item):
+    rel, dist = aspire_length(item["rel"]), aspire_length(item["distance"])
+    if item["type"] == BEND:
+        d = item["direction"]
+        return _element("item", [
+            ("type", BEND), ("bompartid", "VP-ELB-90"), ("directionvector", DIRECTION_VECTORS[d]),
+            ("typedesc", "Bend 90"), ("direction", d), ("localtransform", IDENTITY), ("rel", rel),
+            ("bendradius", '0"'), ("coupling", "0"), ("id", "BEND"), ("diameter", DIAMETER), ("distance", dist),
+            ("notes", ""), ("primaryangle", "90")])
+    test = item["type"] == TESTPOINT
+    return _element("item", [
+        ("type", item["type"]), ("holediameter", item["hole"]), ("bompartid", "VSP-TP-KIT-US" if test else "HOLE"),
+        ("sensitivitypc", "0"), ("spname", item["spname"]), ("typedesc", item["type"]), ("pressure", "0"),
+        ("transporttime", "0"), ("thresholdname", ""), ("flow", "0.0"), ("dilution", "0"),
+        ("groupname", "[Default Group]"), ("flowpc", "0.0"), ("rel", rel), ("coupling", "0"),
+        ("id", "TEST_PNT" if test else "HOLE"), ("diameter", DIAMETER), ("distance", dist),
+        ("notes", TESTPOINT_NOTES if test else "")])
+
+
+def _pipe_xml(port, items, length, holes):
+    head = _element("pipe", [
+        ("pipenamename", "Pipe:"), ("name", u"PORT %s" % port), ("sensitivity.minimumholesensitivity_action", "0.0625"),
+        ("corrugated", "0"), ("action", "0.0625"), ("ambientpressure", "0"), ("sensitivity.safetyfactor_fire2", "0"),
+        ("pipelength", aspire_length(length)), ("sensitivity.safetyfactor_fire1", "0"),
+        ("sensitivity.minimumholesensitivity_fire1", "0.0625"), ("sensitivity.minimumholesensitivity_fire2", "0.0625"),
+        ("sectorfactor", "1.0"), ("sensitivity.minimumholesensitivity_alert", "0.0625"), ("sectorpressure", "240"),
+        ("xclenable", "0"), ("pipeflowrate", "0.0"), ("sensitivity.safetyfactor_alert", "0"), ("fire1", "0.0625"),
+        ("fire2", "0.0625"), ("numberofsamplepoints", holes), ("alert", "0.0625"),
+        ("sensitivity.safetyfactor_action", "0"), ("diameter", DIAMETER), ("notes", "")], close=False)
+    lines = [head, _element("pipesection", [("name", "Section0"), ("diameter", DIAMETER), ("notes", "")], close=False)]
+    for item in items:
+        lines += [_item_xml(item), u""]
+    if lines[-1] == u"":
+        lines.pop()
+    lines += [u"</pipesection>", u"</pipe>"]
+    return u"\n".join(lines)
+
+
+# ---------------- The project ----------------
+def _threshold(name, number, transport, minimum, setting, target=""):
+    return _element("threshold", [
+        ("name", name), ("type", number), ("maximumtransporttime", transport),
+        ("sensitivity.minimumholesensitivity", minimum), ("sensitivity.thresholdsettingneeded", setting),
+        ("sensitivity.displaythreshold", "1"), ("sensitivity.safetyfactor", "0%"),
+        ("sensitivity.appliedthreshold", setting), ("sensitivity.detectorthresholdsetting", setting),
+        ("sensitivity.holeaggregation", "1"), ("displayen54target", target), ("sensitivity.targetachieved", "")])
+
+
+def project_xml(project_name, date, detector_name, detector_type, ul268, runs):
+    """The whole .aspire text. runs: [(port, items, pipe length inches, holes)]."""
+    total = sum(r[2] for r in runs)
+    holes = sum(r[3] for r in runs)
+    out = [u'<?xml version="1.0" encoding="iso-8859-1"?>', u""]
+    out.append(_element("project", [
+        ("scanning", "0"), ("address", ""), ("installer", ""), ("calcversion", "03.01.00-4697"),
+        ("holesizes", u";".join(HOLE_SIZES)), ("calculatedby", ""), ("date", date), ("units", "Imperial"),
+        ("contact", ""), ("name", project_name), ("softwareversion", "03.16.00-4975"), ("oem", "vesda"),
+        ("region", "America"), ("enforcedlimit", "3"), ("interface", "1"), ("notes", ""), ("altitude", "0'")],
+        close=False))
+    out.append(_element("detectorinstallation", [
+        ("temperature", "68.0"), ("sensitivity.constraint", ul268), ("endcapusage", ENDCAP_USAGE),
+        ("aspiratorspeed", ASPIRATOR_SPEED.get(detector_type, 8)), ("exhaustlength", "0'"),
+        ("iscalculationvalid", "0"), ("totalpipelength", aspire_length(total)), ("notes", ""),
+        ("firethreshold", "0.0117"), ("maximumtransporttime", "85"), ("detectormodels", ""), ("invertdetector", "No"),
+        ("exhaustdiameter", DIAMETER), ("relaltitude", "0'"), ("type", detector_type), ("exhaustpressuredrop", "0"),
+        ("maximumttvalue", "60"), ("numberofsamplepoints", holes), ("minimumholeflowrate", "2.0"), ("id", ""),
+        ("absolutepressure", "1013"), ("systemflowrate", "0.0"), ("application", "default"),
+        ("displayen54target", "SAHighSensLowQ"), ("name", detector_name)], close=False))
+    out.append(_element("groups", [("usedefbal", "1"), ("minimumflowbalance", "70"), ("balance", "0")], close=False))
+    out.append(_element("group", [
+        ("name", "[Default Group]"), ("maximumsensitivity", "0.0430"), ("maximumtransporttime", "60"),
+        ("maximumeffectivesensitivity", "0.0430"), ("groupoptimization", "0"), ("minimumeffectivesensitivity", "0.0016"),
+        ("minimumflowbalance", "70"), ("minimumsensitivity", "0.0016"), ("flowshare", "100"), ("holecount", holes),
+        ("aggregate", "0"), ("minimumsuctionpressure", "25"), ("totalflow", "0.0"), ("minimumcalcpressure", "0"),
+        ("sensitivity", "0.0117"), ("grouptype", ""), ("id", "1"), ("balance", "0"), ("contributionratio", "100"),
+        ("notes", "")]))
+    out += [u"</groups>", u""]
+    out.append(_element("thresholds", [("actionratio", "40.00"), ("alertratio", "20.00"), ("fire2ratio", "200.00")],
+                        close=False))
+    out += [_threshold("Alert", "1", "60", "0.0937", "0.0023"), u"",
+            _threshold("Action", "2", "60", "0.1875", "0.0047"), u"",
+            _threshold("Fire 1", "3", "85", "0.4688", "0.0117", "SAHighSensLowQ"), u"",
+            _threshold("Fire 2", "4", "60", "0.9375", "0.0235"), u"</thresholds>", u""]
+    for port, items, length, n in runs:
+        out += [_pipe_xml(port, items, length, n), u""]
+    out += [u"</detectorinstallation>", u"</project>", u""]
+    return u"\n".join(out)
+
+
+def write(path, text):
+    """Save as ISO-8859-1, as ASPIRE writes its files (characters it can't hold become ?)."""
+    import codecs
+    with codecs.open(path, "w", "iso-8859-1", errors="replace") as f:
+        f.write(text)
+
+
+# ---------------- Revit ----------------
+class AspireRun(object):
+    def __init__(self, port, entries):
+        self.port, self.entries = port, entries
+
+
+def runs_for_device(doc, device, allowed_type_ids):
+    """([AspireRun], elements traced) - each run's fittings in order with their kind, direction and distance from
+    the detector (lib/vesda_pipe_lengths)."""
+    import ew_common as ec
+    import vesda_pipe_swap as vps
+    import vesda_pipe_lengths as vpl
+    traced = vpl.trace_runs(doc, device, allowed_type_ids)
+    axes = vpl.detector_axes(device)
+    points = set(n.lower() for n in vps.sampling_point_families())
+    ports = set(n.lower() for n in vps.test_port_families())
+    out, elements = [], []
+    for run in traced:
+        els, kind = run.elements, run.kind
+        elements += [els[i] for i, _, _ in run.order]
+
+        def is_pipe(i):
+            return kind(i) in (vpl.PIPE, vpl.FLEX)
+        inches = dict((i, vpl.round_half_inch(vpl.pipe_length(els[i]))) for i, _, _ in run.order if is_pipe(i))
+        cum = vpl.distances_from_start(run.order, run.links, is_pipe, inches.get)
+        port = None
+        for i, _, _ in run.order:
+            if kind(i) == vpl.PIPE:
+                try:
+                    port = vps.port_number(doc.GetElement(els[i].GetTypeId()))
+                except Exception:
+                    port = None
+                if port is not None:
+                    break
+        entries = []
+        for i, section, _ in run.order:
+            if is_pipe(i):
+                continue
+            el = els[i]
+            label = vpl.kind_label(el, kind(i), points, ports)
+            main, _branches = vpl.bend_direction(run, i, el, axes)
+            entries.append(Entry(label, vpl.element_name(doc, el), main, cum.get(i, 0.0), section,
+                                 ec.named_value(el, vpl.ADDRESS_PARAM), ec.eid_int(el.Id)))
+        out.append(AspireRun(port if port is not None else run.number, entries))
+    return out, elements

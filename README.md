@@ -105,6 +105,12 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - **Tagging:** afterwards asks whether to tag the addressed sampling points in the active view with the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (chosen then and saved if none is set); ones already tagged with it in the view are skipped.
 - **VESDA Tools - Config:** Sampling Point column, Sampling Point Tags
 
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto-Aspire
+- Exports a VESDA detector's pipe runs straight to an ASPIRE project file (`.aspire`). Pick the detector (or its tag) and tick the pipe types to follow, as in VESDA Pipe Lengths.
+- Each run is a pipe (PORT #): elbows become bends with their direction relative to the detector (F / B / L / R / U / D), sample points become holes (size from the family / type name, e.g. INSERT 5/64 → 5/64"), test ports become test points; each with its distance from the previous item (rounded up to the next 1/2") and from the detector. A pipe's length runs to its last hole.
+- General: Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the family or type name (asked if not found); End Cap Usage = Create a Balanced Design; NFPA-UL268 7th Edition limit asked; Aspirator Speed 80% of the type's maximum (VEU 8, VEP / VEP-1 4, VES 8). Sampling Point Sensitivity: Alert, Action, Fire 1, Fire 2 shown, safety factor 0%. ASPIRE recalculates flows, pressures and transport times.
+- Not exported yet: branches off the main run, and the sampling point at the end of a flex drop (the hole it drops from is exported).
+
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
 - Saved view positions on sheets, like Revit 2026's Saved Positions, for Revit 2022-2025 (Sheet Tools panel).
 - **Save Position:** select one viewport (or the view in the Project Browser), give the position a name and an anchor: **Model Origin** (where the model's internal origin lands on the sheet, so plans of different levels line up even when their crops differ) or the viewport box's Center / Top Left / Top Right / Bottom Left / Bottom Right. Choosing an existing name updates it and offers to move every other view that uses it - nudge one view into place, save it again, and the rest follow.
@@ -306,7 +312,9 @@ share are in `lib/addressing_ui.py`.
 | lib/vesda_pipe_swap.py | v11 |
 | VESDA Pipe Lengths | v9 |
 | VESDA Sampling Address | v4 |
-| lib/vesda_pipe_lengths.py | v11 |
+| Auto-Aspire | v1 |
+| lib/aspire_export.py | v1 |
+| lib/vesda_pipe_lengths.py | v12 |
 | lib/vesda_config_editor.py | v5 |
 | lib/device_tags.py | v1 |
 | Save Position | v1 |
