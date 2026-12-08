@@ -92,9 +92,9 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - **VESDA Pipe Swap - Config:** a table of the Pipe Fitting / Pipe Accessory families (Family Name, Fitting Type, Exclude from Swapping Yes / No); set the sampling point families to Yes (saved per user by family name)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Pipe Lengths
-- Saves a CSV of a VESDA detector's pipe runs in order of connection: each pipe's length rounded to the nearest 1/2", with the name of every fitting (elbows, tees, sampling points, caps) between the pipes.
+- Saves a CSV of a VESDA detector's pipe runs in order of connection: each pipe's length rounded up to the next 1/2" (5/8" → 1"), with the name of every fitting (elbows, tees, sampling points, caps) between the pipes.
 - Pick the detector (or its tag; it's selected with its tags) and tick the pipe types to follow (those joined to the detector come ticked). A pipe of a type not ticked, equipment or another device ends the run.
-- Each pipe joined to the detector is a run. At a tee the run carries on along the side with the most pipe beyond it (S0); each branch is listed after it as its own section (S1, S2 ...) with the row it tees off from. Columns: Run, Section, Order, Branch From, Kind, Name, Size, Length, Length (in), ADDRESS, Element ID; each run ends with a total row.
+- Each pipe joined to the detector is a run. At a tee the run carries on along the side with the most pipe beyond it (S0); each branch is listed after it as its own section (S1, S2 ...) with the row it tees off from. Columns: Run, Section, Order, Branch From, Kind, Name, Length, Length (ft), ADDRESS, Element ID; each run ends with a total row.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
 - Saved view positions on sheets, like Revit 2026's Saved Positions, for Revit 2022-2025 (Sheet Tools panel).
@@ -295,8 +295,8 @@ share are in `lib/addressing_ui.py`.
 | VESDA Pipe Swap | v5 |
 | VESDA Pipe Swap - Config | v2 |
 | lib/vesda_pipe_swap.py | v5 |
-| VESDA Pipe Lengths | v1 |
-| lib/vesda_pipe_lengths.py | v1 |
+| VESDA Pipe Lengths | v2 |
+| lib/vesda_pipe_lengths.py | v2 |
 | Save Position | v1 |
 | Apply Position | v2 |
 | Sync Positions | v1 |

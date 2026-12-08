@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v1
+# vesda_pipe_lengths module - version v2
 # Change log (last change first):
+#   v2 - VESDA Pipe Lengths v2: lengths always round up to the next 1/2" (5/8" -> 1"); Length (in) column is now
+#        Length (ft) (decimal feet of the rounded length); Size column removed.
 #   v1 - VESDA Pipe Lengths v1: new - pipe lengths of a detector's runs in order of connection, with the fittings
 #        between the pipes, for a CSV file.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
@@ -12,10 +14,10 @@ and listed by name; anything else (equipment, another device, a pipe of a type n
 Order: each run starts at the detector. Where it splits (a tee) the main run carries on along the side with the most
 pipe beyond the split (riser_layout.tee_order, the same rule as the risers), to its end; each side teed off it is a
 new section listed after it (S0 = the main run, then S1, S2 ... in the order they were reached), and branches off a
-branch are listed after that. Lengths are rounded to the nearest 1/2".
+branch are listed after that. Lengths are rounded up to the next 1/2".
 
 Pure order     ordered_run(start, came_from, neighbors, kind, length, sort_key)  (no Revit: tested in tests/)
-Lengths        round_half_inch(feet) -> inches, feet_inches(inches) -> 12' - 3 1/2"
+Lengths        round_half_inch(feet) -> inches (rounded up), feet_inches(inches) -> 12' - 3 1/2", feet_text
 Revit          run_starts(device, allowed_type_ids), RevitRun, rows_for_device(doc, device, allowed_type_ids)"""
 import math
 
@@ -25,15 +27,16 @@ PIPE = "Pipe"
 FLEX = "Flex Pipe"
 FITTING = "Fitting"
 ACCESSORY = "Accessory"
-HEADER = [u"Run", u"Section", u"Order", u"Branch From", u"Kind", u"Name", u"Size", u"Length", u"Length (in)",
+HEADER = [u"Run", u"Section", u"Order", u"Branch From", u"Kind", u"Name", u"Length", u"Length (ft)",
           u"ADDRESS", u"Element ID"]
 ADDRESS_PARAM = "ADDRESS"
 
 
 # ---------------- Lengths ----------------
 def round_half_inch(feet):
-    """A length in feet as inches, rounded to the nearest 1/2" (halves round up)."""
-    return math.floor(feet * 24.0 + 0.5) / 2.0
+    """A length in feet as inches, rounded up to the next 1/2" (5/8" -> 1"). A length already on a 1/2" stays as
+    it is (a hair over, from Revit's floating point, isn't rounded up)."""
+    return math.ceil(feet * 24.0 - 1e-6) / 2.0
 
 
 def feet_inches(inches):
@@ -47,9 +50,10 @@ def feet_inches(inches):
     return u"%d' - %s\"" % (ft, text)
 
 
-def inches_text(inches):
-    """147.5 -> '147.5', 148.0 -> '148'."""
-    return (u"%d" % inches) if inches == int(inches) else (u"%.1f" % inches)
+def feet_text(inches):
+    """Decimal feet of a length in inches, to 4 places without trailing zeros: 147.5 -> '12.2917', 144 -> '12'."""
+    text = u"%.4f" % (inches / 12.0)
+    return text.rstrip(u"0").rstrip(u".")
 
 
 # ---------------- Order of connection (no Revit) ----------------
@@ -144,20 +148,6 @@ def pipe_length(el):
         return el.Location.Curve.Length
     except Exception:
         return 0.0
-
-
-def _size(el):
-    from Autodesk.Revit.DB import BuiltInParameter
-    for name in ("RBS_PIPE_DIAMETER_PARAM", "RBS_FLEX_PIPE_DIAMETER_PARAM", "RBS_CALCULATED_SIZE"):
-        try:
-            p = el.get_Parameter(getattr(BuiltInParameter, name))
-            if p is not None and p.HasValue:
-                text = p.AsValueString() or p.AsString()
-                if text:
-                    return text
-        except Exception:
-            pass
-    return u""
 
 
 def element_name(doc, el):
@@ -264,11 +254,11 @@ def rows_for_device(doc, device, allowed_type_ids):
             src = u""
             if branch_from is not None:
                 src = u"%d - %s" % (position.get(branch_from, 0), element_name(doc, el_by_id[branch_from]))
-            rows.append([runs, u"S%d" % section, n, src, k, element_name(doc, el), _size(el),
+            rows.append([runs, u"S%d" % section, n, src, k, element_name(doc, el),
                          feet_inches(inches) if inches is not None else u"",
-                         inches_text(inches) if inches is not None else u"",
+                         feet_text(inches) if inches is not None else u"",
                          ec.named_value(el, ADDRESS_PARAM), ec.eid_int(el.Id)])
-        rows.append([runs, u"", u"", u"", u"TOTAL", u"Run %d pipe length" % runs, u"", feet_inches(total),
-                     inches_text(total), u"", u""])
+        rows.append([runs, u"", u"", u"", u"TOTAL", u"Run %d pipe length" % runs, feet_inches(total),
+                     feet_text(total), u"", u""])
         grand += total
     return rows, runs, grand

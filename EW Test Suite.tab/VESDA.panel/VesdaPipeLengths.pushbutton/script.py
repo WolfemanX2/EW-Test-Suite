@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Lengths script - version v1
+# VESDA Pipe Lengths script - version v2
+# v2 - lengths round up to the next 1/2" (5/8" -> 1"); Length (ft) column replaces Length (in); Size column removed
 # v1 - new: CSV of a detector's pipe runs in order of connection - each pipe's length (nearest 1/2") with the
 #      fittings between the pipes, main run first then its branches, only the pipe types ticked
-__title__ = "VESDA\nPipe Lengths v1"
+__title__ = "VESDA\nPipe Lengths v2"
 __doc__ = ("Saves a CSV file of the pipe lengths of a VESDA detector's runs, in order of connection, with the name of "
            "every fitting (elbows, tees, sampling points, caps) between the pipes.\n\n"
            "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked; it is selected with its "
@@ -10,7 +11,7 @@ __doc__ = ("Saves a CSV file of the pipe lengths of a VESDA detector's runs, in 
            "type not ticked ends the run there, as does any equipment or device.\n\n"
            "Each pipe joined to the detector is a run. Where a run splits, it carries on along the side with the most "
            "pipe beyond the tee (section S0) to its end; each branch is listed after it as its own section (S1, S2 "
-           "...) with the row it tees off from. Lengths are rounded to the nearest 1/2\", and each run ends with a "
+           "...) with the row it tees off from. Lengths are rounded up to the next 1/2\" (5/8\" becomes 1\"), and each run ends with a "
            "total row.")
 
 from pyrevit import revit, forms

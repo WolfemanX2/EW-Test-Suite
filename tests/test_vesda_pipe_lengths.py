@@ -34,18 +34,20 @@ class Net(object):
 
 
 class Rounding(unittest.TestCase):
-    def test_nearest_half_inch(self):
-        self.assertEqual(vpl.round_half_inch(1.0), 12.0)
-        self.assertEqual(vpl.round_half_inch(12.24 / 12), 12.0)
-        self.assertEqual(vpl.round_half_inch(12.26 / 12), 12.5)
-        self.assertEqual(vpl.round_half_inch(12.75 / 12), 13.0)
+    def test_always_rounds_up_to_the_next_half_inch(self):
+        self.assertEqual(vpl.round_half_inch(1.0), 12.0)                 # already on a 1/2": unchanged
+        self.assertEqual(vpl.round_half_inch((12.5 + 1e-9) / 12), 12.5)  # floating point hair over: unchanged
+        self.assertEqual(vpl.round_half_inch(12.1 / 12), 12.5)
+        self.assertEqual(vpl.round_half_inch(0.625 / 12), 1.0)           # 5/8" -> 1"
+        self.assertEqual(vpl.round_half_inch(12.51 / 12), 13.0)
 
     def test_feet_inches_text(self):
         self.assertEqual(vpl.feet_inches(147.5), u"12' - 3 1/2\"")
         self.assertEqual(vpl.feet_inches(24.0), u"2' - 0\"")
         self.assertEqual(vpl.feet_inches(0.5), u"0' - 1/2\"")
-        self.assertEqual(vpl.inches_text(147.5), u"147.5")
-        self.assertEqual(vpl.inches_text(148.0), u"148")
+        self.assertEqual(vpl.feet_text(147.5), u"12.2917")
+        self.assertEqual(vpl.feet_text(144.0), u"12")
+        self.assertEqual(vpl.feet_text(6.0), u"0.5")
 
 
 class Order(unittest.TestCase):
