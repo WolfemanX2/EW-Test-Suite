@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v5
+# Auto-Aspire script - version v6
+# v6 - several detectors in one ASPIRE file; detectors chosen by Select from List (Panel # and VEP / VES / VEU in the
+#      name) or Select in Model
 # v5 - NFPA-UL268 limit: VEWFD, EWFD or Other (Other lists the rest of ASPIRE's limits)
 # v4 - VEWFD / EWFD written as ASPIRE's own text (UL7_NFPA 76 - VEWFD / EWFD)
 # v3 - VEWFD and EWFD in the NFPA-UL268 7th Edition limit choices
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v5"
+__title__ = "Auto-Aspire v6"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
-           "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked, then tick the pipe "
-           "types to follow (as VESDA Pipe Lengths). Each run is a pipe (PORT #, the pipe type's number): its elbows "
+           "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
+           "Devices with a Panel # parameter and VEP, VES or VEU in the family or type name) or Select in Model. "
+           "Every detector goes into one ASPIRE file. Then tick the pipe types to follow (as VESDA Pipe Lengths). Each run is a pipe (PORT #, the pipe type's number): its elbows "
            "become bends with their direction relative to the detector (F / B / L / R / U / D), sample points become "
            "holes (size from the end of the type name, e.g. INSERT 5/64\" = 5/64\"), test ports become test points, each with its "
            "distance from the previous item, rounded up to the next 1/2\".\n\n"
@@ -36,7 +39,7 @@ doc = revit.doc
 uidoc = revit.uidoc
 
 
-def detector_type(device):
+def detector_type(device, label):
     try:
         t = doc.GetElement(device.GetTypeId())
         found = ax.match_detector_type(ec.type_name(t), device.Symbol.Family.Name)
@@ -45,7 +48,8 @@ def detector_type(device):
     if found:
         return found
     return forms.CommandSwitchWindow.show(
-        ax.DETECTOR_TYPES, message="%s: Detector Type not found in the family or type name. Which is it?" % TITLE)
+        ax.DETECTOR_TYPES, message="%s: Detector Type of %s not found in its family or type name. Which is it?"
+                                   % (TITLE, label))
 
 
 def ul268_limit():
@@ -58,54 +62,78 @@ def ul268_limit():
 
 
 def main():
-    device = vpl.pick_detector(doc, uidoc)
-    if device is None:
+    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=True)
+    if not devices:
         return
-    if not vpl.run_starts(device):
-        ec.alert("No pipe is connected to this device's pipe connectors.", title=TITLE)
+    notes = []
+    with_pipe = []
+    for device in devices:
+        label = ec.named_value(device, "Panel #") or "element %d" % ec.eid_int(device.Id)
+        if vpl.run_starts(device):
+            with_pipe.append(device)
+        else:
+            notes.append("%s: no pipe is connected to its pipe connectors, so it was left out." % label)
+    if not with_pipe:
+        ec.alert("No pipe is connected to the chosen detector%s." % ("" if len(devices) == 1 else "s"), title=TITLE)
         return
-    allowed = vpl.choose_pipe_types(doc, device, TITLE)
+    allowed = vpl.choose_pipe_types(doc, with_pipe, TITLE)
     if not allowed:
         return
-    dtype = detector_type(device)
-    if not dtype:
-        return
+    types = []
+    for device in with_pipe:
+        label = ec.named_value(device, "Panel #") or "element %d" % ec.eid_int(device.Id)
+        dtype = detector_type(device, label)
+        if not dtype:
+            return
+        types.append(dtype)
     limit = ul268_limit()
     if not limit:
         return
 
-    runs, elements = ax.runs_for_device(doc, device, allowed)
-    pipes, notes = [], []
-    for run in runs:
-        items, length, holes, run_notes = ax.run_items(run.entries, run.port)
-        notes += run_notes
-        if items:
-            pipes.append((run.port, items, length, holes))
-    if not pipes:
-        ec.alert("Nothing to export: no elbows, sample points or test ports were found on this detector's runs of "
-                 "the ticked pipe types.", title=TITLE)
+    detectors, elements, unnamed = [], [], 0
+    for device, dtype in zip(with_pipe, types):
+        panel = ec.named_value(device, "Panel #")
+        if not panel:
+            unnamed += 1
+            panel = "VESDA %d" % unnamed
+            notes.append("A detector (element %d) has no Panel #, so its Detector Name is %s."
+                         % (ec.eid_int(device.Id), panel))
+        runs, traced = ax.runs_for_device(doc, device, allowed)
+        elements += traced
+        pipes = []
+        for run in runs:
+            items, length, holes, run_notes = ax.run_items(run.entries, run.port)
+            notes += [u"%s %s" % (panel, n) for n in run_notes]
+            if items:
+                pipes.append((run.port, items, length, holes))
+        if pipes:
+            detectors.append(ax.Detector(panel, dtype, limit, pipes))
+        else:
+            notes.append("%s: no elbows, sample points or test ports on its runs of the ticked pipe types, so it "
+                         "was left out." % panel)
+    if not detectors:
+        ec.alert("Nothing to export: no elbows, sample points or test ports were found on the chosen detectors' "
+                 "runs of the ticked pipe types.", title=TITLE)
         return
 
-    panel = ec.named_value(device, "Panel #")
-    if not panel:
-        notes.append("The detector has no Panel #, so the Detector Name is VESDA.")
-    name = panel or "VESDA"
-    path = forms.save_file(file_ext="aspire", default_name="%s - %s" % (name, doc.Title), title="Save " + TITLE)
+    default = ("%s - %s" % (detectors[0].name, doc.Title)) if len(detectors) == 1 else doc.Title
+    path = forms.save_file(file_ext="aspire", default_name=default, title="Save " + TITLE)
     if not path:
         return
-    project = doc.Title
-    text = ax.project_xml(project, System.DateTime.Now.ToString("yyyy-MM-dd"), name, dtype, limit, pipes)
+    text = ax.project_xml(doc.Title, System.DateTime.Now.ToString("yyyy-MM-dd"), detectors)
     try:
         ax.write(path, text)
     except Exception as err:
         ec.alert("Couldn't save the file (is it open in ASPIRE?):\n%s" % err, title=TITLE)
         return
 
-    vpl.select_with_tags(doc, uidoc, [device] + elements)
-    holes = sum(p[3] for p in pipes)
-    lines = ["Saved %s (%s): %d pipe%s, %d sample hole%s, %s of pipe, to:\n%s"
-             % (name, dtype, len(pipes), "" if len(pipes) == 1 else "s", holes, "" if holes == 1 else "s",
-                ax.aspire_length(sum(p[2] for p in pipes)), path)]
+    vpl.select_with_tags(doc, uidoc, devices + elements)
+    lines = ["Saved %d detector%s to:\n%s\n" % (len(detectors), "" if len(detectors) == 1 else "s", path)]
+    for d in detectors:
+        holes = sum(p[3] for p in d.runs)
+        lines.append("%s (%s): %d pipe%s, %d sample hole%s, %s of pipe"
+                     % (d.name, d.type, len(d.runs), "" if len(d.runs) == 1 else "s", holes,
+                        "" if holes == 1 else "s", ax.aspire_length(sum(p[2] for p in d.runs))))
     if notes:
         lines += ["", "Check in ASPIRE:"] + ["- " + n for n in notes]
     ec.alert("\n".join(lines), title=TITLE)

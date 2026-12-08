@@ -94,7 +94,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Pipe Lengths
 - Saves a CSV of the fittings on a VESDA detector's pipe runs (elbows, tees, sampling points, caps ...) in order of connection, each with the pipe before it: Distance from Previous, back to the previous fitting (the detector for the first, the tee for the first fitting on a branch, the flex for a flex drop), each pipe rounded up to the next 1/2" (5/8" → 1"). A run ending in a bare pipe gets an Open End row; each run ends with a total row of all its pipe.
-- Pick the detector (or its tag; it's selected with its tags) and tick the pipe types to follow (those joined to the detector come ticked). A pipe of a type not ticked, equipment or another device ends the run.
+- Choose the detector by Select from List (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in Model (or select it, or its tag, first; it's selected with its tags), then tick the pipe types to follow (those joined to the detector come ticked). A pipe of a type not ticked, equipment or another device ends the run.
 - Each pipe joined to the detector is a run. At a tee the run carries on along the side with the most pipe beyond it (S0); each branch is listed after it as its own section (S1, S2 ...). A flex drop to a sampling point (or a sampling point straight on a tee) stays in the section it's on.
 - Kind is the fitting's Part Type (Elbow, Tee, Cap ...), Sample Point / Test Port (VESDA Tools - Config), or Accessory. Direction (elbows and tees): the way the run leaves the fitting relative to the detector family's own Front and Back (as Auto Circuit reads a device's front), Left and Right as seen standing in front of the detector, Up, Down, or two of them for an angle (Front-Left); a tee also lists its branches: `Front (branch Left)`.
 - Columns: Run, Section, Order, Kind, Name, Direction, Distance from Previous, Distance from Previous (ft), ADDRESS, Element ID.
@@ -106,7 +106,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - **VESDA Tools - Config:** Sampling Point column, Sampling Point Tags
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto-Aspire
-- Exports a VESDA detector's pipe runs straight to an ASPIRE project file (`.aspire`). Pick the detector (or its tag) and tick the pipe types to follow, as in VESDA Pipe Lengths.
+- Exports VESDA detectors' pipe runs straight to an ASPIRE project file (`.aspire`), every chosen detector in one file. Choose the detectors by Select from List (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in Model, then tick the pipe types to follow, as in VESDA Pipe Lengths.
 - Each run is a pipe (PORT #): elbows become bends with their direction relative to the detector (F / B / L / R / U / D), sample points become holes (size from the end of the type name, e.g. INSERT 5/64" → 5/64"); a VP-ELB-45 elbow whose Angle isn't 90° is a 45° bend, test ports become test points; each with its distance from the previous item (rounded up to the next 1/2") and from the detector. A pipe's length runs to its last hole.
 - Project = the Revit file name, Installer = Nexus, Date = today. General: Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the family or type name (asked if not found); End Cap Usage = Create a Balanced Design; NFPA-UL268 7th Edition limit asked (VEWFD, EWFD, or Other for the rest of ASPIRE's list); Aspirator Speed 80% of the type's maximum (VEU 8, VEP / VEP-1 4, VES 8). Sampling Point Sensitivity: Alert, Action, Fire 1, Fire 2 shown, safety factor 0%. ASPIRE recalculates flows, pressures and transport times.
 - Not exported yet: branches off the main run, and the sampling point at the end of a flex drop (the hole it drops from is exported).
@@ -310,11 +310,11 @@ share are in `lib/addressing_ui.py`.
 | VESDA Pipe Swap | v5 |
 | VESDA Tools - Config | v6 |
 | lib/vesda_pipe_swap.py | v11 |
-| VESDA Pipe Lengths | v9 |
-| VESDA Sampling Address | v4 |
-| Auto-Aspire | v5 |
-| lib/aspire_export.py | v5 |
-| lib/vesda_pipe_lengths.py | v12 |
+| VESDA Pipe Lengths | v10 |
+| VESDA Sampling Address | v5 |
+| Auto-Aspire | v6 |
+| lib/aspire_export.py | v6 |
+| lib/vesda_pipe_lengths.py | v13 |
 | lib/vesda_config_editor.py | v5 |
 | lib/device_tags.py | v1 |
 | Save Position | v1 |

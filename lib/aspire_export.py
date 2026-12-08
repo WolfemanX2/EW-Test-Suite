@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v5
+# aspire_export module - version v6
 # Change log (last change first):
+#   v6 - Auto-Aspire v6: several detectors in one project file - one <detectorinstallation> each (project_xml takes
+#        a list of Detector).
 #   v5 - Auto-Aspire v5: ASPIRE's full list of NFPA-UL268 7th Edition limits (from its General tab); VEWFD and EWFD
 #        first (UL268_MAIN), the rest under Other (UL268_OTHER); the High Airflow guess removed.
 #   v4 - Auto-Aspire v4: VEWFD and EWFD written as ASPIRE stores them (UL7_NFPA 76 - VEWFD / EWFD).
@@ -213,10 +215,15 @@ def _threshold(name, number, transport, minimum, setting, target=""):
         ("sensitivity.holeaggregation", "1"), ("displayen54target", target), ("sensitivity.targetachieved", "")])
 
 
-def project_xml(project_name, date, detector_name, detector_type, ul268, runs):
-    """The whole .aspire text. runs: [(port, items, pipe length inches, holes)]."""
-    total = sum(r[2] for r in runs)
-    holes = sum(r[3] for r in runs)
+class Detector(object):
+    """One detector installation: name (Panel #), type (VEU ...), ul268 limit, runs [(port, items, pipe length
+    inches, holes)]."""
+    def __init__(self, name, detector_type, ul268, runs):
+        self.name, self.type, self.ul268, self.runs = name, detector_type, ul268, runs
+
+
+def project_xml(project_name, date, detectors):
+    """The whole .aspire text: one <detectorinstallation> per Detector."""
     out = [u'<?xml version="1.0" encoding="iso-8859-1"?>', u""]
     out.append(_element("project", [
         ("scanning", "0"), ("address", ""), ("installer", INSTALLER), ("calcversion", "03.01.00-4697"),
@@ -224,6 +231,16 @@ def project_xml(project_name, date, detector_name, detector_type, ul268, runs):
         ("contact", ""), ("name", project_name), ("softwareversion", "03.16.00-4975"), ("oem", "vesda"),
         ("region", "America"), ("enforcedlimit", "3"), ("interface", "1"), ("notes", ""), ("altitude", "0'")],
         close=False))
+    for d in detectors:
+        out += _detector_xml(d.name, d.type, d.ul268, d.runs)
+    out += [u"</project>", u""]
+    return u"\n".join(out)
+
+
+def _detector_xml(detector_name, detector_type, ul268, runs):
+    total = sum(r[2] for r in runs)
+    holes = sum(r[3] for r in runs)
+    out = []
     out.append(_element("detectorinstallation", [
         ("temperature", "68.0"), ("sensitivity.constraint", ul268), ("endcapusage", ENDCAP_USAGE),
         ("aspiratorspeed", ASPIRATOR_SPEED.get(detector_type, 8)), ("exhaustlength", "0'"),
@@ -250,8 +267,8 @@ def project_xml(project_name, date, detector_name, detector_type, ul268, runs):
             _threshold("Fire 2", "4", "60", "0.9375", "0.0235"), u"</thresholds>", u""]
     for port, items, length, n in runs:
         out += [_pipe_xml(port, items, length, n), u""]
-    out += [u"</detectorinstallation>", u"</project>", u""]
-    return u"\n".join(out)
+    out.append(u"</detectorinstallation>")
+    return out
 
 
 def write(path, text):

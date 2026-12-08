@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v4
+# VESDA Sampling Address script - version v5
+# v5 - the detector chosen by Select from List (Panel # and VEP / VES / VEU in the name) or Select in Model
 # v4 - asks whether to tag the sampling points addressed (tags set in VESDA Tools - Config; ones that already have
 #      the tag in the view are skipped)
 # v3 - families set to Sampling Point = Test Port are addressed P#:S#:TP (not counted as holes)
@@ -7,7 +8,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v4"
+__title__ = "VESDA\nSampling Address v5"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families set to Sampling Point = Yes in Tool Configs > VESDA Tools - Config are changed.\n\n"
            "P# - the pipe number, read the way VESDA Pipe Swap reads it: the last number in the pipe type's name "
@@ -20,7 +21,8 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "Families set to Sampling Point = Test Port get P#:S#:TP instead, and aren't counted as holes.\n"
            "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "
            "sampling tee) gets the same ADDRESS as that one and isn't counted as a hole of its own.\n\n"
-           "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked, then tick the pipe "
+           "Select the detector (a Fire Alarm Device) or its tag first, or choose it when asked (Select from List: "
+           "detectors with a Panel # parameter and VEP, VES or VEU in the family or type name; or Select in Model), then tick the pipe "
            "types to follow. Sections and holes are numbered the same way VESDA Pipe Lengths lists them.\n\n"
            "Tagging: afterwards the tool asks whether to tag the addressed sampling points in the active view with "
            "the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (if none is set you choose one, and it "
@@ -49,7 +51,7 @@ def main():
         return
     points_lower = set(n.lower() for n in points)
 
-    device = vpl.pick_detector(doc, uidoc)
+    device = vpl.pick_detector(doc, uidoc, TITLE)
     if device is None:
         return
     if not vpl.run_starts(device):

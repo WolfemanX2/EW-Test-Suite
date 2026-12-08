@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Lengths script - version v9
+# VESDA Pipe Lengths script - version v10
+# v10 - the detector chosen by Select from List (Panel # and VEP / VES / VEU in the name) or Select in Model
 # v9 - distances written 25'10" (no hyphen between feet and inches)
 # v8 - Left and Right swapped: they're now as seen standing in front of the detector
 # v7 - fittings only, each with Distance from Previous (the pipe back to the previous fitting); Open End rows;
@@ -12,10 +13,11 @@
 # v2 - lengths round up to the next 1/2" (5/8" -> 1"); Length (ft) column replaces Length (in); Size column removed
 # v1 - new: CSV of a detector's pipe runs in order of connection - each pipe's length (nearest 1/2") with the
 #      fittings between the pipes, main run first then its branches, only the pipe types ticked
-__title__ = "VESDA\nPipe Lengths v9"
+__title__ = "VESDA\nPipe Lengths v10"
 __doc__ = ("Saves a CSV file of the fittings on a VESDA detector's pipe runs (elbows, tees, sampling points, caps "
            "...) in order of connection, each with the length of pipe before it.\n\n"
-           "Select the detector (a Fire Alarm Device) or its tag first, or pick it when asked; it is selected with its "
+           "Select the detector (a Fire Alarm Device) or its tag first, or choose it when asked: Select from List "
+           "(detectors with a Panel # parameter and VEP, VES or VEU in the family or type name) or Select in Model; it is selected with its "
            "tags. Tick the pipe types to follow (the types joined to the detector are ticked already): a pipe of a "
            "type not ticked ends the run there, as does any equipment or device.\n\n"
            "Each pipe joined to the detector is a run. Where a run splits, it carries on along the side with the most "
@@ -45,7 +47,7 @@ uidoc = revit.uidoc
 
 
 def main():
-    device = vpl.pick_detector(doc, uidoc)
+    device = vpl.pick_detector(doc, uidoc, TITLE)
     if device is None:
         return
 

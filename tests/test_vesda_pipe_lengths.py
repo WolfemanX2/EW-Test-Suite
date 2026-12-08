@@ -165,6 +165,15 @@ class Direction(unittest.TestCase):
         self.assertEqual(vpl.direction_text("", ["Left"]), "branch Left")
 
 
+class DetectorList(unittest.TestCase):
+    def test_vesda_names(self):
+        for name in ("VESDA VEU-A10", "VEP-A00-1P", "VEP-1", "vep1", "VES-A10-P", "ASD_VEU", "VESDA-E VEP"):
+            self.assertTrue(vpl.is_vesda_name(name), name)
+        for name in ("VESDA", "VESDA-E", "Smoke Detector", "REVERSE", "VEUX"):
+            self.assertFalse(vpl.is_vesda_name(name), name)
+        self.assertTrue(vpl.is_vesda_name("ASD Detector", "VEU Standard"))     # family or type name
+
+
 class Addresses(unittest.TestCase):
     def test_holes_count_per_section_from_one(self):
         order = [("P1", 0, None), ("S1", 0, None), ("P2", 0, None), ("S2", 0, None), ("Pb", 1, "FT"),

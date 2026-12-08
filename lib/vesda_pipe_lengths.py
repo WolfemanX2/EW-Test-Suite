@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v12
+# vesda_pipe_lengths module - version v13
 # Change log (last change first):
+#   v13 - Auto-Aspire v6 / VESDA Pipe Lengths v10 / VESDA Sampling Address v5: detectors picked by Select from List
+#         (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in
+#         Model, one or several (pick_detectors, vesda_detectors, is_vesda_name); choose_pipe_types takes several.
 #   v12 - Auto-Aspire v1: parents / distances_from_start (each element's distance from the detector along the run)
 #         and bend_direction (a fitting's main and branch directions) split out for Auto-Aspire; no change in use.
 #   v11 - VESDA Pipe Lengths v9: feet and inches written without the hyphen: 25'10" (was 25' - 10").
@@ -9,8 +12,6 @@
 #   v9 - VESDA Pipe Lengths v7: the CSV lists fittings only, each with Distance from Previous (the pipe back to the
 #        previous fitting or the detector, fitting_steps), Open End rows for a run ending in a bare pipe; Branch
 #        From removed; rows_for_device also returns the traced elements.
-#   v8 - VESDA Pipe Lengths v6: Kind names the fitting - its Part Type (Elbow, Tee, Cap ...), Sample Point / Test Port
-#        for families set so in VESDA Tools - Config, Accessory for other pipe accessories (kind_label).
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -29,8 +30,10 @@ Addresses      sampling_addresses(order, is_sampling, port_of) -> {id: "P#:S#:H#
                address_plan(doc, device, allowed, sampling_lower) -> [(run, element, address)]
 Lengths        round_half_inch(feet) -> inches (rounded up), feet_inches(inches) -> 12'3 1/2", feet_text
 Revit          run_starts, connected_pipe_types, trace_runs(doc, device, allowed), rows_for_device(...)
-Picking        pick_detector(doc, uidoc), choose_pipe_types(doc, device, title), select_with_tags(doc, uidoc, els)"""
+Picking        pick_detectors(doc, uidoc, title, several) / pick_detector: Select from List or Select in Model;
+               vesda_detectors(doc) the list; choose_pipe_types(doc, devices, title); select_with_tags"""
 import math
+import re
 
 from riser_layout import tee_order     # the tee rule, shared with the risers and the conduit tracing
 
@@ -543,26 +546,136 @@ def select_with_tags(doc, uidoc, elements):
         pass
 
 
-def pick_detector(doc, uidoc, prompt="Pick the VESDA detector (or its tag)"):
-    """The detector (Fire Alarm Device) in the selection - picked directly or through its tag - or picked now.
-    Selected with its tags. None if cancelled."""
+FROM_LIST = "Select from List"
+IN_MODEL = "Select in Model"
+PANEL_NUMBER = "Panel #"
+VESDA_NAME = re.compile(r"(?<![A-Z0-9])VE[PSU](?![A-Z])")      # VEP, VEP-1, VES, VEU, VEU-A10 ...
+
+
+def is_vesda_name(*names):
+    """True when any name has VEP / VES / VEU in it (VEP-1, VEU-A10, 'VESDA VEP' ...; not VESDA alone)."""
+    return any(VESDA_NAME.search((n or u"").upper().replace(u"_", u" ")) for n in names)
+
+
+def _has_parameter(doc, el, name):
+    holders = [el]
+    try:
+        holders.append(doc.GetElement(el.GetTypeId()))
+    except Exception:
+        pass
+    for h in holders:
+        try:
+            if h is not None and h.LookupParameter(name) is not None:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _level_name(doc, el):
+    try:
+        level = doc.GetElement(el.LevelId)
+        if level is not None:
+            return level.Name
+    except Exception:
+        pass
+    return u""
+
+
+def vesda_detectors(doc):
+    """The Fire Alarm Devices in the model with a Panel # parameter and VEP / VES / VEU in the family or type
+    name: the Select from List choices."""
     import ew_common as ec
+    from Autodesk.Revit.DB import FilteredElementCollector, BuiltInCategory, FamilyInstance
+    out = []
+    for el in (FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_FireAlarmDevices)
+               .WhereElementIsNotElementType().OfClass(FamilyInstance).ToElements()):
+        try:
+            family, type_name = el.Symbol.Family.Name, ec.type_name(el.Symbol)
+        except Exception:
+            continue
+        if _has_parameter(doc, el, PANEL_NUMBER) and is_vesda_name(family, type_name):
+            out.append(el)
+    return out
+
+
+def _from_list(doc, title, several):
+    """Detectors chosen from the list; [] if cancelled, None to select in the model instead."""
+    import ew_common as ec
+    from pyrevit import forms
+    found = vesda_detectors(doc)
+    if not found:
+        go_on = ec.alert("No detectors in this model have a Panel # parameter and VEP, VES or VEU in their family "
+                         "or type name.", sub_msg="Select in the model instead?", title=title, yes=True, no=True)
+        return None if go_on else []
+    by_label = {}
+    for el in found:
+        level = _level_name(doc, el)
+        label = u"%s  -  %s%s" % (ec.named_value(el, PANEL_NUMBER) or u"(no Panel #)", ec.family_key(doc, el),
+                                  (u"  (%s)" % level) if level else u"")
+        if label in by_label:
+            label += u"  [id %d]" % ec.eid_int(el.Id)
+        by_label[label] = el
+    picked = forms.SelectFromList.show(sorted(by_label, key=lambda t: t.upper()),
+                                       title="%s - VESDA detector%s" % (title, "s" if several else ""),
+                                       button_name="Use Detector%s" % ("s" if several else ""), multiselect=several)
+    if not picked:
+        return []
+    if not several:
+        picked = [picked]
+    return [by_label[p] for p in picked]
+
+
+def pick_detectors(doc, uidoc, title, several=False):
+    """The VESDA detector(s) to work on: the detector(s) selected already (directly or through a tag), else
+    chosen by Select from List or Select in Model. Selected with their tags. [] if cancelled."""
+    import ew_common as ec
+    from pyrevit import forms
     from Autodesk.Revit.UI.Selection import ObjectType
     from Autodesk.Revit.Exceptions import OperationCanceledException
-    device = None
+    devices, seen = [], set()
     for i in uidoc.Selection.GetElementIds():
         device = ec.resolve_device(doc.GetElement(i))
-        if device is not None:
-            break
-    if device is None:
-        try:
-            ref = uidoc.Selection.PickObject(ObjectType.Element, ec.DeviceOrTagFilter(), prompt)
-        except OperationCanceledException:
-            return None
-        device = ec.resolve_device(doc.GetElement(ref))
-    if device is not None:
-        select_with_tags(doc, uidoc, [device])
-    return device
+        if device is not None and ec.eid_int(device.Id) not in seen:
+            seen.add(ec.eid_int(device.Id))
+            devices.append(device)
+    if devices and not several:
+        devices = devices[:1]
+    if not devices:
+        how = forms.CommandSwitchWindow.show([FROM_LIST, IN_MODEL], message="%s: choose the VESDA detector%s"
+                                                                            % (title, "s" if several else ""))
+        if not how:
+            return []
+        if how == FROM_LIST:
+            devices = _from_list(doc, title, several)
+            if devices is None:
+                how = IN_MODEL
+        if how == IN_MODEL:
+            prompt = "Pick the VESDA detector%s (or %s tag%s)%s" % (
+                "s" if several else "", "their" if several else "its", "s" if several else "",
+                ", then Finish" if several else "")
+            try:
+                if several:
+                    refs = uidoc.Selection.PickObjects(ObjectType.Element, ec.DeviceOrTagFilter(), prompt)
+                else:
+                    refs = [uidoc.Selection.PickObject(ObjectType.Element, ec.DeviceOrTagFilter(), prompt)]
+            except OperationCanceledException:
+                return []
+            devices = []
+            for ref in refs:
+                device = ec.resolve_device(doc.GetElement(ref))
+                if device is not None and ec.eid_int(device.Id) not in seen:
+                    seen.add(ec.eid_int(device.Id))
+                    devices.append(device)
+    if devices:
+        select_with_tags(doc, uidoc, devices)
+    return devices
+
+
+def pick_detector(doc, uidoc, title="VESDA"):
+    """One detector (pick_detectors), or None if cancelled."""
+    found = pick_detectors(doc, uidoc, title)
+    return found[0] if found else None
 
 
 class _TypeChoice(object):
@@ -572,14 +685,16 @@ class _TypeChoice(object):
         self.name = ec.type_name(t) + ("  (flex)" if flex else "")
 
 
-def choose_pipe_types(doc, device, title):
-    """The pipe / flex pipe type id numbers to follow, from a checklist with the detector's types ticked and
-    listed first; None if cancelled."""
+def choose_pipe_types(doc, devices, title):
+    """The pipe / flex pipe type id numbers to follow, from a checklist with the types on the detector(s)' runs
+    ticked and listed first; None if cancelled. devices: one detector or a list."""
     import ew_common as ec
     from pyrevit import forms
     from Autodesk.Revit.DB import FilteredElementCollector
     from Autodesk.Revit.DB.Plumbing import PipeType, FlexPipeType
-    connected = connected_pipe_types(doc, device)
+    connected = {}
+    for device in (devices if isinstance(devices, (list, tuple)) else [devices]):
+        connected.update(connected_pipe_types(doc, device))
     choices = []
     for cls, flex in ((PipeType, False), (FlexPipeType, True)):
         for t in FilteredElementCollector(doc).OfClass(cls).ToElements():

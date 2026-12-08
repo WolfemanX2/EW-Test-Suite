@@ -79,9 +79,14 @@ class Project(unittest.TestCase):
         items, length, holes, _ = ax.run_items([E("Elbow", "E", "Right", 180.0, 0),
                                                 E("Elbow", "E45", "Right", 180.0, 0, angle=45),
                                                 E("Sample Point", "INSERT 5/64", "", 360.0, 0, "P3:S0:H1")], 3)
-        text = ax.project_xml("Job", "2026-12-08", "ASD-1", "VEP", "UL7_OA Open Area (Below 300fpm)", [(3, items, length, holes)])
+        text = ax.project_xml("Job", "2026-12-08", [
+            ax.Detector("ASD-1", "VEP", "UL7_OA Open Area (Below 300fpm)", [(3, items, length, holes)]),
+            ax.Detector("ASD-2", "VEU", "UL7_NFPA 76 - VEWFD", [(1, items, length, holes)])])
         root = ET.fromstring(text.encode("iso-8859-1"))
-        det = root.find("detectorinstallation")
+        dets = root.findall("detectorinstallation")
+        self.assertEqual([d.get("name") for d in dets], ["ASD-1", "ASD-2"])      # every detector in one file
+        self.assertEqual(dets[1].get("aspiratorspeed"), "8")
+        det = dets[0]
         self.assertEqual(det.get("name"), "ASD-1")
         self.assertEqual(det.get("type"), "VEP")
         self.assertEqual(det.get("aspiratorspeed"), "4")
