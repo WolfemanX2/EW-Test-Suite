@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v12
+# vesda_pipe_swap module - version v13
 # Change log (last change first):
+#   v13 - VESDA Tools - Config v8: loaded_families(doc) - the Pipe Fitting / Pipe Accessory families loaded in the
+#         project with their fitting kind (config_rows and the window's Refresh List).
 #   v12 - VESDA Tools - Config v7: the Sampling Point column is now Address Type - End Cap, Test Port, In Pipe, Barb
 #         or Capillary (blank = not addressed), saved as address_types; older settings carry over (Yes -> In Pipe).
 #   v11 - VESDA Tools - Config v6 / VESDA Sampling Address v4: "tags" in the settings - the tag type for Pipe
@@ -13,11 +15,6 @@
 #        (the config's Sampling Point column: the families VESDA Sampling Address writes P#:S#:H# to); a settings
 #        file without it starts from the Exclude from Swapping list. config_rows gives both; save_families saves
 #        both (save_sampling_families kept for the old name). Config renamed VESDA Tools - Config.
-#   v8 - VESDA Pipe Swap v8: a fitting is never changed to another family (Revit stops the whole swap with the
-#        error "Changing the family for a MEP fitting might cause unexpected results"). The new part comes from the
-#        fitting's own family: the first Routing Preferences rule in that family, else the family's type named like
-#        the current one with the pipe number changed ("90° - Pipe 4" -> "90° - Pipe 1"); otherwise it's left as
-#        it was and listed. replacement() -> candidates().
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -179,6 +176,20 @@ def fitting_kind_name(family):
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)       # MultiPort -> Multi Port
 
 
+def loaded_families(doc):
+    """[(family name, fitting kind)] of every Pipe Fitting and Pipe Accessory family loaded in the project."""
+    cat_ids = set(int(c) for c in SAMPLING_CATEGORIES)
+    out = []
+    for fam in FilteredElementCollector(doc).OfClass(Family):
+        try:
+            if fam.FamilyCategory is None or ec.eid_int(fam.FamilyCategory.Id) not in cat_ids:
+                continue
+        except Exception:
+            continue
+        out.append((fam.Name, fitting_kind_name(fam)))
+    return out
+
+
 def config_rows(doc):
     """[(family name, fitting kind or None if not loaded here, excluded, Address Type or "")] for the table: every
     Pipe Fitting and Pipe Accessory family loaded in the project, plus families saved as excluded or with an Address
@@ -192,16 +203,10 @@ def config_rows(doc):
     saved = dict((n.lower(), n) for n in sampling_families())
     for low, (name, _) in types.items():
         saved.setdefault(low, name)
-    cat_ids = set(int(c) for c in SAMPLING_CATEGORIES)
     rows, seen = [], set()
-    for fam in FilteredElementCollector(doc).OfClass(Family):
-        try:
-            if fam.FamilyCategory is None or ec.eid_int(fam.FamilyCategory.Id) not in cat_ids:
-                continue
-        except Exception:
-            continue
-        low = fam.Name.lower()
-        rows.append((fam.Name, fitting_kind_name(fam), low in excluded, kind_of(low)))
+    for name, kind in loaded_families(doc):
+        low = name.lower()
+        rows.append((name, kind, low in excluded, kind_of(low)))
         seen.add(low)
     rows += [(n, None, low in excluded, kind_of(low)) for low, n in saved.items() if low not in seen]
     return sorted(rows, key=lambda r: r[0].lower())

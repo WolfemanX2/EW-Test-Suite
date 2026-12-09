@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v6
+# vesda_config_editor module - version v7
 # Change log (last change first):
+#   v7 - VESDA Tools - Config v8: Refresh List - adds fitting / accessory families loaded in the project but missing
+#        from the table and, after asking, removes the rows of families not loaded here (their settings go on Save).
 #   v6 - VESDA Tools - Config v7: Sampling Point column replaced by Address Type (End Cap, Test Port, In Pipe, Barb,
 #        Capillary, blank = not addressed); Set Selected sets the chosen column to the chosen value; show() returns
 #        (excluded, {family: Address Type}, tags).
@@ -8,9 +10,6 @@
 #        Address offers to place after addressing; show() returns the tags too.
 #   v4 - VESDA Tools - Config v5: Sampling Point can be Yes, No or Test Port (Set Selected to Test Port button, Show
 #        Test Ports); show() returns (excluded, sampling points, test ports).
-#   v3 - VESDA Tools - Config v4: renamed from VESDA Pipe Swap - Config; new Sampling Point column (Yes / No - the
-#        families VESDA Sampling Address writes P#:S#:H# to); Set Selected works on the column chosen beside it;
-#        Show can list the sampling points. show() returns (excluded, sampling points).
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table.
 
 Exclude from Swapping = Yes marks a family as a sampling point: VESDA Pipe Swap never changes it, and renumbers the
@@ -85,6 +84,8 @@ WINDOW_XAML = """
             <TextBlock Text="to" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <ComboBox x:Name="value_box" Width="110" Margin="0,0,8,0" DockPanel.Dock="Left"/>
             <Button Content="Set Selected" Width="100" Click="set_click" DockPanel.Dock="Left"/>
+            <Button Content="Refresh List" Width="100" Margin="16,0,0,0" Click="refresh_click" DockPanel.Dock="Left"
+                    ToolTip="Add families loaded in this project that are missing from the table, and remove the families that aren't loaded here"/>
             <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
             <Button Content="Save" Width="80" Margin="0,0,8,0" IsDefault="True" Click="save_click"
                     DockPanel.Dock="Right"/>
@@ -105,6 +106,7 @@ class VesdaConfigWindow(forms.WPFWindow):
     def __init__(self, rows, doc=None):
         forms.WPFWindow.__init__(self, WINDOW_XAML, literal_string=True)
         self.result = None
+        self.doc = doc
         self.table = DataTable("families")
         for col in ("Family", "Kind", "Exclude", "Sampling"):
             self.table.Columns.Add(col, clr.GetClrType(String))
@@ -206,6 +208,38 @@ class VesdaConfigWindow(forms.WPFWindow):
                        dict((str(r["Family"]), str(r["Sampling"])) for r in self.table.Rows if str(r["Sampling"])),
                        self._tags())
         self.Close()
+
+    def refresh_click(self, sender, args):
+        """Add loaded families missing from the table; remove (after asking) the rows of families not loaded here."""
+        if self.doc is None:
+            return
+        self._commit_edits()
+        loaded = dict((name.lower(), (name, kind)) for name, kind in vps.loaded_families(self.doc))
+        rows = dict((str(r["Family"]).lower(), r) for r in self.table.Rows)
+        added = 0
+        for low, (name, kind) in loaded.items():
+            if low in rows:
+                rows[low]["Kind"] = kind                    # loaded again since: show its kind
+                continue
+            row = self.table.NewRow()
+            row["Family"], row["Kind"], row["Exclude"], row["Sampling"] = name, kind, NO, NOT_ADDRESSED
+            self.table.Rows.Add(row)
+            added += 1
+        missing = [r for low, r in rows.items() if low not in loaded]
+        removed = 0
+        if missing:
+            set_up = sum(1 for r in missing if str(r["Exclude"]) == YES or str(r["Sampling"]))
+            go = ec.alert("Remove %d famil%s not loaded in this project from the list?"
+                          % (len(missing), "y" if len(missing) == 1 else "ies"),
+                          sub_msg=("%d of them have settings, which are deleted when you Save (for every project)."
+                                   % set_up) if set_up else "",
+                          title=TITLE, yes=True, no=True)
+            if go:
+                for r in missing:
+                    self.table.Rows.Remove(r)
+                removed = len(missing)
+        self._status()
+        self.status_text.Text += "  |  Refreshed: %d added, %d removed" % (added, removed)
 
     def cancel_click(self, sender, args):
         self.Close()
