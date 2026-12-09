@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v7
+# vesda_config_editor module - version v8
 # Change log (last change first):
+#   v8 - VESDA Tools - Config v9: each family's types listed under it (double-click a family, or Expand All), as in
+#        Auto Circuit Config: setting a family sets all its types, a type can be set on its own (the family then
+#        shows <varies>); Refresh List adds / removes types too; show() returns the settings by family and by type.
 #   v7 - VESDA Tools - Config v8: Refresh List - adds fitting / accessory families loaded in the project but missing
 #        from the table and, after asking, removes the rows of families not loaded here (their settings go on Save).
 #   v6 - VESDA Tools - Config v7: Sampling Point column replaced by Address Type (End Cap, Test Port, In Pipe, Barb,
@@ -10,20 +13,21 @@
 #        Address offers to place after addressing; show() returns the tags too.
 #   v4 - VESDA Tools - Config v5: Sampling Point can be Yes, No or Test Port (Set Selected to Test Port button, Show
 #        Test Ports); show() returns (excluded, sampling points, test ports).
-"""The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table.
+"""The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table, each with its types under
+it (double-click a family's name, or Expand All), as in Auto Circuit Config.
 
-Exclude from Swapping = Yes marks a family as a sampling point: VESDA Pipe Swap never changes it, and renumbers the
-P# of its ADDRESS. Sampling Point = Yes: VESDA Sampling Address writes P#:S#:H# to its ADDRESS. One row per family
-(not per type). Families saved as Yes that aren't loaded in this project are listed too, so they're kept.
-Address Type: how VESDA Sampling Address and Auto-Aspire treat the family (blank = not a sampling point).
-Sampling Point Tags: the tags offered after addressing.
-show(doc) -> (Exclude from Swapping names, {family name: Address Type}, {category id: tag label}) after Save, else
-None."""
+Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting and renumbers the P# of its ADDRESS. Address
+Type: how VESDA Sampling Address and Auto-Aspire treat it (blank = not a sampling point). Setting a family sets all its
+types; a type can be set on its own, and its family then shows <varies>. A type's setting wins over its family's.
+Families and types with settings that aren't loaded in this project are listed too, so they're kept (Refresh List
+removes them, after asking). Sampling Point Tags: the tags offered after addressing.
+show(doc) -> (families excluded, {family: Address Type}, {'Family : Type': excluded}, {'Family : Type': Address Type},
+{category id: tag label}) after Save, else None."""
 import clr
 clr.AddReference("System.Data")             # needed before System.Data can be imported
 clr.AddReference("PresentationCore")
 clr.AddReference("PresentationFramework")   # System.Windows.Controls (DataGridEditingUnit)
-from System import String
+from System import String, Boolean
 from System.Data import DataTable
 from pyrevit import forms
 
@@ -32,12 +36,15 @@ import vesda_pipe_swap as vps       # the settings (lib/vesda_pipe_swap.py)
 
 TITLE = "VESDA Tools - Config"
 YES, NO = "Yes", "No"
+VARIES = "<varies>"
 NOT_LOADED = "(not loaded in this project)"
+OPEN, CLOSED = u"▾", u"▸"
+INDENT = u"      "
 
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="VESDA Tools - Config" Width="1000" Height="620" WindowStartupLocation="CenterScreen"
+        Title="VESDA Tools - Config" Width="1000" Height="640" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
     <Grid Margin="10">
         <Grid.RowDefinitions>
@@ -48,20 +55,23 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family's type, and updates the P# of its ADDRESS (other fittings are swapped for the new pipe type's Routing Preferences parts). Address Type: End Cap, In Pipe, Barb and Capillary are addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address), Test Port P#:S#:TP; Auto-Aspire exports them as ASPIRE's End Cap, Hole, Capillary and Test Point. Blank = not a sampling point."/>
+                   Text="Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting's type, and updates the P# of its ADDRESS (other fittings are swapped for the new pipe type's Routing Preferences parts). Address Type: End Cap, In Pipe, Barb and Capillary are addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address), Test Port P#:S#:TP; Auto-Aspire exports them as ASPIRE's End Cap, Hole, Capillary and Test Point. Blank = not a sampling point. Double-click a family to see its types: setting a family sets all its types; a type can be set on its own (the family then shows &lt;varies&gt;)."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <ComboBox x:Name="show_box" Width="150" Margin="10,0,0,0" DockPanel.Dock="Right"
                       SelectionChanged="filter_changed"/>
             <TextBlock Text="Show:" VerticalAlignment="Center" Margin="10,0,0,0" DockPanel.Dock="Right"/>
+            <Button Content="Collapse All" Width="90" Margin="6,0,0,0" Click="collapse_click" DockPanel.Dock="Right"/>
+            <Button Content="Expand All" Width="90" Margin="10,0,0,0" Click="expand_click" DockPanel.Dock="Right"/>
             <TextBox x:Name="search_box" TextChanged="filter_changed"/>
         </DockPanel>
         <DataGrid x:Name="grid" Grid.Row="2" AutoGenerateColumns="False"
-                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
-                  SelectionMode="Extended" SelectionUnit="FullRow"
+                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                  SelectionMode="Extended" SelectionUnit="FullRow" MouseDoubleClick="grid_double_click"
                   GridLinesVisibility="All" HeadersVisibility="Column">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Family Name" Binding="{Binding Family}" Width="*" IsReadOnly="True"/>
+                <DataGridTextColumn Header="" Binding="{Binding Arrow}" Width="24" IsReadOnly="True"/>
+                <DataGridTextColumn Header="Family / Type" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Fitting Type" Binding="{Binding Kind}" Width="190" IsReadOnly="True"/>
                 <DataGridComboBoxColumn Header="Exclude from Swapping" SelectedItemBinding="{Binding Exclude}"
                                         Width="150"/>
@@ -85,7 +95,7 @@ WINDOW_XAML = """
             <ComboBox x:Name="value_box" Width="110" Margin="0,0,8,0" DockPanel.Dock="Left"/>
             <Button Content="Set Selected" Width="100" Click="set_click" DockPanel.Dock="Left"/>
             <Button Content="Refresh List" Width="100" Margin="16,0,0,0" Click="refresh_click" DockPanel.Dock="Left"
-                    ToolTip="Add families loaded in this project that are missing from the table, and remove the families that aren't loaded here"/>
+                    ToolTip="Add families and types loaded in this project that are missing from the table, and remove the ones that aren't loaded here"/>
             <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
             <Button Content="Save" Width="80" Margin="0,0,8,0" IsDefault="True" Click="save_click"
                     DockPanel.Dock="Right"/>
@@ -100,6 +110,7 @@ SHOW_POINTS, SHOW_NONE = "Any Address Type", "No Address Type"
 NOT_ADDRESSED = ""           # a blank Address Type
 COL_EXCLUDE, COL_SAMPLING = "Exclude from Swapping", "Address Type"
 COLUMNS = {COL_EXCLUDE: "Exclude", COL_SAMPLING: "Sampling"}
+DEFAULTS = {"Exclude": NO, "Sampling": NOT_ADDRESSED}
 
 
 class VesdaConfigWindow(forms.WPFWindow):
@@ -107,28 +118,124 @@ class VesdaConfigWindow(forms.WPFWindow):
         forms.WPFWindow.__init__(self, WINDOW_XAML, literal_string=True)
         self.result = None
         self.doc = doc
+        self._busy = False                  # True while a family's value is copied to its types (or back)
+        self.family_rows, self.type_rows = {}, {}
         self.table = DataTable("families")
-        for col in ("Family", "Kind", "Exclude", "Sampling"):
-            self.table.Columns.Add(col, clr.GetClrType(String))
-        for name, kind, excluded, sampling in rows:
-            row = self.table.NewRow()
-            row["Family"], row["Kind"] = name, kind or NOT_LOADED
-            row["Exclude"], row["Sampling"] = YES if excluded else NO, sampling or NOT_ADDRESSED
-            self.table.Rows.Add(row)
+        text = clr.GetClrType(String)
+        for col in ("Arrow", "Name", "Family", "Type", "Kind", "Exclude", "Sampling"):
+            self.table.Columns.Add(col, text)
+        for col in ("IsFamily", "Expanded"):
+            self.table.Columns.Add(col, clr.GetClrType(Boolean))
+        for r in rows:
+            self._add_family(r["family"], r["kind"], YES if r["excluded"] else NO, r["address"] or NOT_ADDRESSED)
+            for t in r["types"]:
+                self._add_type(r["family"], t["name"], t["loaded"], YES if t["excluded"] else NO,
+                               t["address"] or NOT_ADDRESSED)
+            self._summarise(r["family"])
         self.table.AcceptChanges()
+        self.table.ColumnChanged += self._value_changed
         self.view = self.table.DefaultView
-        self.view.Sort = "Family ASC"
-        self.grid.Columns[2].ItemsSource = [YES, NO]
-        self.grid.Columns[3].ItemsSource = [NOT_ADDRESSED] + list(vps.ADDRESS_TYPES)
+        self.view.Sort = "Family ASC, IsFamily DESC, Type ASC"
+        self.grid.Columns[3].ItemsSource = [YES, NO, VARIES]
+        self.grid.Columns[4].ItemsSource = [NOT_ADDRESSED] + list(vps.ADDRESS_TYPES) + [VARIES]
         self.column_box.ItemsSource = [COL_EXCLUDE, COL_SAMPLING]
         self.column_box.SelectedIndex = 0
         self.show_box.ItemsSource = [SHOW_ALL, SHOW_YES, SHOW_NO, SHOW_POINTS, SHOW_NONE] + list(vps.ADDRESS_TYPES)
         self.column_changed(None, None)
         self.show_box.SelectedIndex = 0
         self.grid.ItemsSource = self.view
+        self.filter_changed(None, None)
         self._status()
         self._show_tags(doc)
 
+    # ---------- Rows ----------
+    def _add_family(self, family, kind, excluded, address):
+        row = self.table.NewRow()
+        row["Arrow"], row["Name"], row["Family"], row["Type"] = u"", family, family, u""
+        row["Kind"] = kind or NOT_LOADED
+        row["Exclude"], row["Sampling"] = excluded, address
+        row["IsFamily"], row["Expanded"] = True, False
+        self.table.Rows.Add(row)
+        self.family_rows[family] = row
+        self.type_rows.setdefault(family, [])
+        return row
+
+    def _add_type(self, family, type_name, loaded, excluded, address):
+        row = self.table.NewRow()
+        frow = self.family_rows[family]
+        row["Arrow"], row["Name"], row["Family"], row["Type"] = u"", INDENT + type_name, family, type_name
+        row["Kind"] = u"" if loaded else NOT_LOADED
+        row["Exclude"], row["Sampling"] = excluded, address
+        row["IsFamily"], row["Expanded"] = False, bool(frow["Expanded"])
+        self.table.Rows.Add(row)
+        self.type_rows[family].append(row)
+        frow["Arrow"] = OPEN if frow["Expanded"] else CLOSED
+        return row
+
+    def _summarise(self, family):
+        """The family row shows its types' value, or <varies> when they differ."""
+        types = self.type_rows.get(family) or []
+        if not types:
+            return
+        frow = self.family_rows[family]
+        for col in ("Exclude", "Sampling"):
+            values = set(str(t[col]) for t in types)
+            frow[col] = values.pop() if len(values) == 1 else VARIES
+
+    def _value_changed(self, sender, e):
+        """Setting a family sets all its types; setting a type updates its family's summary."""
+        col = e.Column.ColumnName
+        if self._busy or col not in ("Exclude", "Sampling"):
+            return
+        row = e.Row
+        family = str(row["Family"])
+        self._busy = True
+        try:
+            if row["IsFamily"]:
+                value = str(row[col])
+                if value == VARIES:
+                    self._summarise(family)          # <varies> isn't a value to set
+                else:
+                    for t in self.type_rows.get(family) or []:
+                        t[col] = value
+            else:
+                if str(row[col]) == VARIES:
+                    row[col] = DEFAULTS[col]
+                self._summarise(family)
+        finally:
+            self._busy = False
+        self._status()
+
+    # ---------- Showing types ----------
+    def _expand(self, family, expanded):
+        frow = self.family_rows.get(family)
+        if frow is None or not self.type_rows.get(family):
+            return
+        frow["Expanded"], frow["Arrow"] = expanded, (OPEN if expanded else CLOSED)
+        for t in self.type_rows[family]:
+            t["Expanded"] = expanded
+
+    def grid_double_click(self, sender, args):
+        column = self.grid.CurrentColumn
+        if column is not None and column.DisplayIndex > 2:
+            return              # a double-click on a setting opens its drop-down instead
+        row = getattr(self.grid.CurrentItem, "Row", None)
+        if row is None or not row["IsFamily"]:
+            return
+        self._commit_edits()
+        self._expand(str(row["Family"]), not row["Expanded"])
+
+    def expand_click(self, sender, args):
+        self._commit_edits()
+        for family in list(self.family_rows):
+            self._expand(family, True)
+
+    def collapse_click(self, sender, args):
+        self._commit_edits()
+        for family in list(self.family_rows):
+            self._expand(family, False)
+
+    # ---------- Tags ----------
     def _tag_boxes(self):
         import device_tags as dt
         return {dt.PIPE_FITTING: self.tag_fitting_box, dt.PIPE_ACCESSORY: self.tag_accessory_box}
@@ -148,6 +255,7 @@ class VesdaConfigWindow(forms.WPFWindow):
         return dict((cat, u"%s" % box.SelectedItem) for cat, box in self._tag_boxes().items()
                     if box.SelectedItem and box.SelectedItem != dt.NONE_LABEL)
 
+    # ---------- Filter, status, editing ----------
     def _commit_edits(self):
         try:
             from System.Windows.Controls import DataGridEditingUnit
@@ -157,27 +265,33 @@ class VesdaConfigWindow(forms.WPFWindow):
             pass
 
     def _status(self):
-        yes = sum(1 for r in self.table.Rows if str(r["Exclude"]) == YES)
-        typed = sum(1 for r in self.table.Rows if str(r["Sampling"]))
-        self.status_text.Text = "%d families, %d excluded, %d with an Address Type" % (
-            self.table.Rows.Count, yes, typed)
+        families = list(self.family_rows.values())
+        types = sum(len(v) for v in self.type_rows.values())
+        yes = sum(1 for r in families if str(r["Exclude"]) in (YES, VARIES))
+        typed = sum(1 for r in families if str(r["Sampling"]))
+        self.status_text.Text = "%d families (%d types), %d excluded, %d with an Address Type" % (
+            len(families), types, yes, typed)
 
     def filter_changed(self, sender, args):
-        rules = []
+        rules = ["(IsFamily = True OR Expanded = True)"]
         text = (self.search_box.Text or "").strip()
         if text:
-            rules.append("(Family LIKE '*%s*' OR Kind LIKE '*%s*')" % (ec.like_text(text), ec.like_text(text)))
+            like = ec.like_text(text)
+            rules.append("(Family LIKE '*%s*' OR Type LIKE '*%s*' OR Kind LIKE '*%s*')" % (like, like, like))
         show = self.show_box.SelectedItem
+
+        def value(col, wanted):
+            return "(%s = '%s' OR (IsFamily = True AND %s = '%s'))" % (col, wanted, col, VARIES)
         if show == SHOW_YES:
-            rules.append("Exclude = '%s'" % YES)
+            rules.append(value("Exclude", YES))
         elif show == SHOW_NO:
-            rules.append("Exclude = '%s'" % NO)
+            rules.append(value("Exclude", NO))
         elif show == SHOW_POINTS:
             rules.append("Sampling <> ''")
         elif show == SHOW_NONE:
-            rules.append("Sampling = ''")
+            rules.append(value("Sampling", ""))
         elif show in vps.ADDRESS_TYPES:
-            rules.append("Sampling = '%s'" % show)
+            rules.append(value("Sampling", show))
         self._commit_edits()
         self.view.RowFilter = " AND ".join(rules)
 
@@ -202,52 +316,102 @@ class VesdaConfigWindow(forms.WPFWindow):
             return
         self._set_selected(NOT_ADDRESSED if value == "(none)" else value)
 
-    def save_click(self, sender, args):
-        self._commit_edits()
-        self.result = ([str(r["Family"]) for r in self.table.Rows if str(r["Exclude"]) == YES],
-                       dict((str(r["Family"]), str(r["Sampling"])) for r in self.table.Rows if str(r["Sampling"])),
-                       self._tags())
-        self.Close()
-
+    # ---------- Refresh, save ----------
     def refresh_click(self, sender, args):
-        """Add loaded families missing from the table; remove (after asking) the rows of families not loaded here."""
+        """Add loaded families and types missing from the table; remove (after asking) the ones not loaded here."""
         if self.doc is None:
             return
         self._commit_edits()
-        loaded = dict((name.lower(), (name, kind)) for name, kind in vps.loaded_families(self.doc))
-        rows = dict((str(r["Family"]).lower(), r) for r in self.table.Rows)
+        loaded = dict((name.lower(), (name, kind, types)) for name, kind, types in vps.loaded_families(self.doc))
         added = 0
-        for low, (name, kind) in loaded.items():
-            if low in rows:
-                rows[low]["Kind"] = kind                    # loaded again since: show its kind
-                continue
-            row = self.table.NewRow()
-            row["Family"], row["Kind"], row["Exclude"], row["Sampling"] = name, kind, NO, NOT_ADDRESSED
-            self.table.Rows.Add(row)
-            added += 1
-        missing = [r for low, r in rows.items() if low not in loaded]
+        self._busy = True
+        try:
+            by_lower = dict((f.lower(), f) for f in self.family_rows)
+            for low, (name, kind, types) in loaded.items():
+                if low not in by_lower:
+                    self._add_family(name, kind, NO, NOT_ADDRESSED)
+                    family = name
+                    added += 1
+                else:
+                    family = by_lower[low]
+                    self.family_rows[family]["Kind"] = kind      # loaded again since: show its kind
+                frow = self.family_rows[family]
+                have = dict((str(t["Type"]).lower(), t) for t in self.type_rows[family])
+                for tname in types:
+                    if tname.lower() in have:
+                        have[tname.lower()]["Kind"] = u""
+                        continue
+                    inherit = dict((c, str(frow[c]) if str(frow[c]) != VARIES else DEFAULTS[c])
+                                   for c in ("Exclude", "Sampling"))
+                    self._add_type(family, tname, True, inherit["Exclude"], inherit["Sampling"])
+                    added += 1
+                self._summarise(family)
+        finally:
+            self._busy = False
+        missing_families = [f for f in self.family_rows if f.lower() not in loaded]
+        missing_types = []
+        for f, trows in self.type_rows.items():
+            if f.lower() in loaded:
+                here = set(t.lower() for t in loaded[f.lower()][2])
+                missing_types += [t for t in trows if str(t["Type"]).lower() not in here]
         removed = 0
-        if missing:
-            set_up = sum(1 for r in missing if str(r["Exclude"]) == YES or str(r["Sampling"]))
-            go = ec.alert("Remove %d famil%s not loaded in this project from the list?"
-                          % (len(missing), "y" if len(missing) == 1 else "ies"),
+        if missing_families or missing_types:
+            rows = [self.family_rows[f] for f in missing_families] + missing_types
+            set_up = sum(1 for r in rows if str(r["Exclude"]) in (YES, VARIES) or str(r["Sampling"]))
+            go = ec.alert("Remove %d famil%s and %d type%s not loaded in this project from the list?"
+                          % (len(missing_families), "y" if len(missing_families) == 1 else "ies",
+                             len(missing_types), "" if len(missing_types) == 1 else "s"),
                           sub_msg=("%d of them have settings, which are deleted when you Save (for every project)."
                                    % set_up) if set_up else "",
                           title=TITLE, yes=True, no=True)
             if go:
-                for r in missing:
-                    self.table.Rows.Remove(r)
-                removed = len(missing)
+                self._busy = True
+                try:
+                    for f in missing_families:
+                        for t in self.type_rows.pop(f, []):
+                            self.table.Rows.Remove(t)
+                        self.table.Rows.Remove(self.family_rows.pop(f))
+                        removed += 1
+                    for t in missing_types:
+                        f = str(t["Family"])
+                        if f in self.type_rows and t in self.type_rows[f]:
+                            self.type_rows[f].remove(t)
+                            self.table.Rows.Remove(t)
+                            removed += 1
+                            if not self.type_rows[f]:
+                                self.family_rows[f]["Arrow"] = u""
+                            self._summarise(f)
+                finally:
+                    self._busy = False
         self._status()
         self.status_text.Text += "  |  Refreshed: %d added, %d removed" % (added, removed)
+
+    def save_click(self, sender, args):
+        self._commit_edits()
+        fam_excluded, fam_types, type_excluded, type_types = [], {}, {}, {}
+        for family, frow in self.family_rows.items():
+            types = self.type_rows.get(family) or []
+            excl, addr = str(frow["Exclude"]), str(frow["Sampling"])
+            if excl == VARIES:
+                for t in types:
+                    type_excluded[vps.type_key(family, str(t["Type"]))] = str(t["Exclude"]) == YES
+            elif excl == YES:
+                fam_excluded.append(family)
+            if addr == VARIES:
+                for t in types:
+                    type_types[vps.type_key(family, str(t["Type"]))] = str(t["Sampling"])
+            elif addr:
+                fam_types[family] = addr
+        self.result = (fam_excluded, fam_types, type_excluded, type_types, self._tags())
+        self.Close()
 
     def cancel_click(self, sender, args):
         self.Close()
 
 
 def show(doc):
-    """Shows the window; (Exclude from Swapping names, {family: Address Type}, {category id: tag}) after Save, else
-    None."""
+    """Shows the window; (families excluded, {family: Address Type}, {'Family : Type': excluded}, {'Family : Type':
+    Address Type}, {category id: tag}) after Save, else None."""
     rows = vps.config_rows(doc)
     if not rows:
         ec.alert("No Pipe Fitting or Pipe Accessory families are loaded in this project.", title=TITLE)

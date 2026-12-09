@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v6
+# VESDA Sampling Address script - version v7
+# v7 - Address Types by type as well as by family (VESDA Tools - Config v9)
 # v6 - families picked by Address Type (End Cap, In Pipe, Barb, Capillary: P#:S#:H#; Test Port: P#:S#:TP); a
 #      Capillary joined by flex to an addressed point on the run copies its address, else gets its own H#
 # v5 - the detector chosen by Select from List (Panel # and VEP / VES / VEU in the name) or Select in Model
@@ -10,7 +11,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v6"
+__title__ = "VESDA\nSampling Address v7"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with an Address Type in Tool Configs > VESDA Tools - Config are changed (End Cap, In Pipe, Barb, "
            "Capillary: P#:S#:H#; Test Port: P#:S#:TP).\n\n"
@@ -47,13 +48,10 @@ uidoc = revit.uidoc
 
 
 def main():
-    points = vps.sampling_point_families()
-    ports = vps.test_port_families()
-    if not points and not ports:
+    if not vps.address_types_resolver().any():
         ec.alert("No families have an Address Type yet. Set them in Tool Configs > VESDA Tools - Config.",
                  title=TITLE)
         return
-    points_lower = set(n.lower() for n in points)
 
     device = vpl.pick_detector(doc, uidoc, TITLE)
     if device is None:
@@ -66,7 +64,7 @@ def main():
     if not allowed:
         return
 
-    plan = vpl.address_plan(doc, device, allowed, points_lower, set(n.lower() for n in ports))
+    plan = vpl.address_plan(doc, device, allowed)
     if not plan:
         ec.alert("No sampling points (families with an Address Type) were found on this detector's runs of "
                  "the ticked pipe types.", title=TITLE)

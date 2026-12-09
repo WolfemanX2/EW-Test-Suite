@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v13
+# vesda_pipe_swap module - version v14
 # Change log (last change first):
+#   v14 - VESDA Tools - Config v9: settings by type as well as by family - a type's Exclude from Swapping / Address
+#         Type wins over its family's (excluded_types, type_address_types); Selection / AddressTypes read them for
+#         an element (is_sampling takes a Selection); config_rows lists each family's types; save_settings.
 #   v13 - VESDA Tools - Config v8: loaded_families(doc) - the Pipe Fitting / Pipe Accessory families loaded in the
 #         project with their fitting kind (config_rows and the window's Refresh List).
 #   v12 - VESDA Tools - Config v7: the Sampling Point column is now Address Type - End Cap, Test Port, In Pipe, Barb
@@ -11,10 +14,6 @@
 #   v10 - VESDA Tools - Config v5 / VESDA Sampling Address v3: Sampling Point can also be Test Port - a third list,
 #         test_port_families (addressed P#:S#:TP); config_rows gives the column's text (Yes / No / Test Port);
 #         save_families takes the test ports.
-#   v9 - VESDA Tools - Config v4 / VESDA Sampling Address v1: a second list in the settings, sampling_point_families
-#        (the config's Sampling Point column: the families VESDA Sampling Address writes P#:S#:H# to); a settings
-#        file without it starts from the Exclude from Swapping list. config_rows gives both; save_families saves
-#        both (save_sampling_families kept for the old name). Config renamed VESDA Tools - Config.
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -34,6 +33,8 @@ replaces the sampling point tees and can break the run. This instead:
 Config        sampling_families() (Exclude from Swapping) / address_types() / address_type(family) (End Cap, Test
               Port, In Pipe, Barb, Capillary) / sampling_point_families() (all but Test Port) /
               test_port_families() / save_families(excluded, types) / config_rows(doc)
+              by type too: excluded_selection() / address_types_resolver() read an element's type first, then its
+              family; save_settings(families excluded, family types, type excluded, type types)
               sampling_tags() / save_tags(tags) / save_tag(category id, label): tags offered after addressing
 Run           is_run_part, is_sampling, collect_run(starts, follow_run)
 Swap          candidates / pick_part, Plan(...), Plan.apply(doc, target_type)  (call inside a transaction)"""
@@ -135,6 +136,73 @@ def test_port_families():
     return [n for n, kind in address_types().values() if kind == TEST_PORT]
 
 
+def type_key(family, type_name):
+    """'Family : Type' - how a type's settings are saved."""
+    return u"%s : %s" % (family, type_name)
+
+
+def element_type_key(el):
+    """'Family : Type' of a placed fitting / accessory, or ''."""
+    try:
+        return type_key(el.Symbol.Family.Name, ec.type_name(el.Symbol))
+    except Exception:
+        return u""
+
+
+def _settings():
+    return cs.read_json(config_path(), {}) or {}
+
+
+class Selection(object):
+    """Excluded from Swapping, read for an element: its type's setting if it has one, else its family's. Also
+    answers 'family name in selection' for older callers."""
+    def __init__(self, families, types):
+        self.families = set(f.lower() for f in families if f)
+        self.types = dict((k.lower(), bool(v)) for k, v in types.items() if k)
+
+    def __contains__(self, family_lower):
+        return family_lower in self.families
+
+    def __len__(self):
+        return len(self.families) + sum(1 for v in self.types.values() if v)
+
+    def matches(self, el):
+        key = element_type_key(el).lower()
+        if key in self.types:
+            return self.types[key]
+        return family_name(el).lower() in self.families
+
+
+def excluded_selection():
+    """Selection of the fittings Excluded from Swapping (by type, else by family)."""
+    data = _settings()
+    return Selection(data.get("sampling_families", []), data.get("excluded_types") or {})
+
+
+class AddressTypes(object):
+    """Address Type, read for an element: its type's setting if it has one (blank = none), else its family's."""
+    def __init__(self, families, types):
+        self.families = dict((low, kind) for low, (_, kind) in families.items())
+        self.types = dict((k.lower(), v if v in ADDRESS_TYPES else None) for k, v in types.items() if k)
+
+    def of(self, el):
+        key = element_type_key(el).lower()
+        if key in self.types:
+            return self.types[key]
+        return self.families.get(family_name(el).lower())
+
+    def get(self, family_lower, default=None):
+        return self.families.get(family_lower, default)
+
+    def any(self):
+        return bool(self.families) or any(self.types.values())
+
+
+def address_types_resolver():
+    """AddressTypes from VESDA Tools - Config."""
+    return AddressTypes(address_types(), _settings().get("type_address_types") or {})
+
+
 TAG_KEYS = {int(BuiltInCategory.OST_PipeFitting): "Pipe Fitting", int(BuiltInCategory.OST_PipeAccessory): "Pipe Accessory"}
 
 
@@ -177,7 +245,8 @@ def fitting_kind_name(family):
 
 
 def loaded_families(doc):
-    """[(family name, fitting kind)] of every Pipe Fitting and Pipe Accessory family loaded in the project."""
+    """[(family name, fitting kind, [type names])] of every Pipe Fitting and Pipe Accessory family loaded in the
+    project."""
     cat_ids = set(int(c) for c in SAMPLING_CATEGORIES)
     out = []
     for fam in FilteredElementCollector(doc).OfClass(Family):
@@ -186,42 +255,73 @@ def loaded_families(doc):
                 continue
         except Exception:
             continue
-        out.append((fam.Name, fitting_kind_name(fam)))
+        names = []
+        try:
+            for sid in fam.GetFamilySymbolIds():
+                names.append(ec.type_name(fam.Document.GetElement(sid)))
+        except Exception:
+            pass
+        out.append((fam.Name, fitting_kind_name(fam), sorted(n for n in names if n)))
     return out
 
 
 def config_rows(doc):
-    """[(family name, fitting kind or None if not loaded here, excluded, Address Type or "")] for the table: every
-    Pipe Fitting and Pipe Accessory family loaded in the project, plus families saved as excluded or with an Address
-    Type that aren't loaded here."""
-    excluded = set(n.lower() for n in sampling_families())
-    types = address_types()
+    """[dict] for the table, one per family: family, kind (None if not loaded here), excluded, address ("" = none),
+    types [dict: name, loaded, excluded, address] - each type's own setting, or its family's when it has none. Every
+    Pipe Fitting and Pipe Accessory family loaded in the project, plus families and types with saved settings that
+    aren't loaded here."""
+    data = _settings()
+    fam_excluded = set(n.lower() for n in data.get("sampling_families", []) if n)
+    fam_types = address_types()
+    type_excluded = dict((k, bool(v)) for k, v in (data.get("excluded_types") or {}).items() if k)
+    type_types = dict((k, v if v in ADDRESS_TYPES else u"") for k, v in (data.get("type_address_types") or {}).items()
+                      if k)
+    names = dict((n.lower(), n) for n in data.get("sampling_families", []) if n)
+    for low, (name, _) in fam_types.items():
+        names.setdefault(low, name)
+    saved_types = {}
+    for key in list(type_excluded) + list(type_types):
+        family, _, tname = key.partition(u" : ")
+        if tname:
+            names.setdefault(family.lower(), family)
+            saved_types.setdefault(family.lower(), set()).add(tname)
+    loaded = dict((n.lower(), (n, kind, types)) for n, kind, types in loaded_families(doc))
+    rows = []
+    for low in set(names) | set(loaded):
+        name, kind, here = loaded.get(low, (names.get(low), None, []))
+        f_excl = low in fam_excluded
+        f_addr = fam_types[low][1] if low in fam_types else u""
+        types = []
+        for tname in sorted(set(here) | saved_types.get(low, set()), key=lambda t: t.lower()):
+            key = type_key(name, tname)
+            match = [k for k in list(type_excluded) + list(type_types) if k.lower() == key.lower()]
+            k = match[0] if match else key
+            types.append({"name": tname, "loaded": tname in here,
+                          "excluded": type_excluded.get(k, f_excl), "address": type_types.get(k, f_addr)})
+        rows.append({"family": name, "kind": kind, "excluded": f_excl, "address": f_addr, "types": types})
+    return sorted(rows, key=lambda r: r["family"].lower())
 
-    def kind_of(low):
-        return types[low][1] if low in types else u""
 
-    saved = dict((n.lower(), n) for n in sampling_families())
-    for low, (name, _) in types.items():
-        saved.setdefault(low, name)
-    rows, seen = [], set()
-    for name, kind in loaded_families(doc):
-        low = name.lower()
-        rows.append((name, kind, low in excluded, kind_of(low)))
-        seen.add(low)
-    rows += [(n, None, low in excluded, kind_of(low)) for low, n in saved.items() if low not in seen]
-    return sorted(rows, key=lambda r: r[0].lower())
-
-
-def save_families(excluded, types=None):
-    """Save Exclude from Swapping (family names) and the Address Types ({family name: type}; None keeps them)."""
-    if types is None:
-        types = dict(address_types().values())
-    data = cs.read_json(config_path(), {}) or {}
-    data["sampling_families"] = sorted(set(n for n in excluded if n), key=lambda n: n.lower())
-    data["address_types"] = dict((n, k) for n, k in types.items() if n and k in ADDRESS_TYPES)
+def save_settings(families_excluded, family_types, types_excluded, types_address):
+    """Save Exclude from Swapping and Address Types by family ([names], {name: type}) and by type ({'Family : Type':
+    True / False}, {'Family : Type': type or ''}) - a type's entry wins over its family's."""
+    data = _settings()
+    data["sampling_families"] = sorted(set(n for n in families_excluded if n), key=lambda n: n.lower())
+    data["address_types"] = dict((n, k) for n, k in family_types.items() if n and k in ADDRESS_TYPES)
+    data["excluded_types"] = dict((k, bool(v)) for k, v in types_excluded.items() if k)
+    data["type_address_types"] = dict((k, v if v in ADDRESS_TYPES else u"") for k, v in types_address.items() if k)
     for old in ("sampling_point_families", "test_port_families"):
         data.pop(old, None)
     cs.write_json(config_path(), data)
+
+
+def save_families(excluded, types=None):
+    """Save Exclude from Swapping (family names) and the Address Types ({family name: type}; None keeps them); the
+    settings by type are kept."""
+    data = _settings()
+    if types is None:
+        types = dict(address_types().values())
+    save_settings(excluded, types, data.get("excluded_types") or {}, data.get("type_address_types") or {})
 
 
 def save_sampling_families(names):
@@ -255,8 +355,13 @@ def family_name(el):
 
 
 def is_sampling(el, names_lower):
-    """True for a fitting / accessory whose family is listed as a sampling point."""
-    return isinstance(el, FamilyInstance) and family_name(el).lower() in names_lower
+    """True for a fitting / accessory listed as a sampling point: names_lower is a Selection (by type, else by
+    family) or a set of family names."""
+    if not isinstance(el, FamilyInstance):
+        return False
+    if hasattr(names_lower, "matches"):
+        return names_lower.matches(el)
+    return family_name(el).lower() in names_lower
 
 
 def is_flex(el):

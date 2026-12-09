@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v9
+# VESDA Pipe Swap script - version v10
+# v10 - Exclude from Swapping read by type as well as by family (VESDA Tools - Config v9)
 # v9 - Multiple runs: select or preselect pipes on any number of runs, then choose Whole connected runs or Selected
 #      only; picks and the result are highlighted with their tags
 # v8 - fittings keep their family (Revit refuses another family with the error 'Changing the family for a MEP
@@ -13,7 +14,7 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v9"
+__title__ = "VESDA\nPipe Swap v10"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
@@ -108,15 +109,14 @@ def ask_picks(follow_run):
 
 
 def main():
-    sampling = vps.sampling_families()
-    if not sampling:
+    sampling_lower = vps.excluded_selection()     # by type, else by family
+    if not len(sampling_lower):
         answer = forms.CommandSwitchWindow.show(
             [CONTINUE, CANCEL],
             message="No sampling point families are set yet. Set them in Tool Configs > VESDA Tools - Config so "
                     "they're left alone.")
         if answer != CONTINUE:
             return
-    sampling_lower = set(n.lower() for n in sampling)
 
     pipe_types = sorted(FilteredElementCollector(doc).OfClass(PipeType).ToElements(), key=_type_name)
     if not pipe_types:

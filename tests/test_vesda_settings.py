@@ -1,0 +1,79 @@
+# -*- coding: utf-8 -*-
+"""lib/vesda_pipe_swap.py: VESDA Tools - Config's settings by family and by type (a type's setting wins)."""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import revit_stand_ins  # noqa: F401,E402  (fake Revit modules; puts lib\ on the path)
+import vesda_pipe_swap as vps  # noqa: E402
+
+
+class _Family(object):
+    def __init__(self, name):
+        self.Name = name
+
+
+class _Symbol(object):
+    def __init__(self, family, type_name):
+        self.Family = _Family(family)
+        self.Name = type_name
+
+
+class Fitting(vps.FamilyInstance):
+    def __init__(self, family, type_name):
+        self.Symbol = _Symbol(family, type_name)
+
+
+class ByType(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.path = os.path.join(self.folder, "vesda.json")
+        self._config_path = vps.config_path
+        vps.config_path = lambda: self.path
+        self._type_name = vps.ec.type_name
+        vps.ec.type_name = lambda t: t.Name
+
+    def tearDown(self):
+        vps.config_path = self._config_path
+        vps.ec.type_name = self._type_name
+        shutil.rmtree(self.folder)
+
+    def save(self, *args):
+        vps.save_settings(*args)
+        with open(self.path) as f:
+            return json.load(f)
+
+    def test_type_wins_over_family(self):
+        self.save(["Sampling Tee"], {"Sampling Tee": "In Pipe", "Cap": "End Cap"},
+                  {"Sampling Tee : 3/4 Tee": False}, {"Sampling Tee : Test Tee": "Test Port", "Cap : Plain": ""})
+        excluded = vps.excluded_selection()
+        self.assertTrue(vps.is_sampling(Fitting("Sampling Tee", "1/8 Tee"), excluded))      # from the family
+        self.assertFalse(vps.is_sampling(Fitting("Sampling Tee", "3/4 Tee"), excluded))     # its type says No
+        types = vps.address_types_resolver()
+        self.assertEqual(types.of(Fitting("Sampling Tee", "1/8 Tee")), "In Pipe")
+        self.assertEqual(types.of(Fitting("sampling tee", "TEST TEE")), "Test Port")          # names ignore case
+        self.assertEqual(types.of(Fitting("Cap", "Hole 5/32")), "End Cap")
+        self.assertIsNone(types.of(Fitting("Cap", "Plain")))                                   # type set to blank
+        self.assertIsNone(types.of(Fitting("Elbow", "90")))
+        self.assertTrue(types.any())
+
+    def test_older_callers_still_work(self):
+        self.save(["Sampling Tee"], {}, {}, {})
+        self.assertIn("sampling tee", vps.excluded_selection())                                # family name in set
+        self.assertTrue(vps.is_sampling(Fitting("Sampling Tee", "A"), set(["sampling tee"])))  # plain set of names
+
+    def test_save_families_keeps_the_settings_by_type(self):
+        self.save([], {}, {"Tee : A": True}, {"Tee : B": "Barb"})
+        vps.save_families(["Cap"], {"Cap": "End Cap"})
+        data = json.load(open(self.path))
+        self.assertEqual(data["excluded_types"], {"Tee : A": True})
+        self.assertEqual(data["type_address_types"], {"Tee : B": "Barb"})
+        self.assertEqual(data["sampling_families"], ["Cap"])
+
+
+if __name__ == "__main__":
+    unittest.main()

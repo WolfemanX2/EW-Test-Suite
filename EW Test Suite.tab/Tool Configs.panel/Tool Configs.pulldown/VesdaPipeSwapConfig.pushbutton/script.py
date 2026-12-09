@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v8
+# VESDA Tools - Config script - version v9
+# v9 - each family's types under it, set by family or by type (as in Auto Circuit Config)
 # v8 - Refresh List: adds loaded fitting / accessory families missing from the table, removes ones not loaded here
 # v7 - Address Type column (End Cap, Test Port, In Pipe, Barb, Capillary) replaces Sampling Point Yes / No / Test Port
 # v6 - Sampling Point Tags: the Pipe Fitting / Pipe Accessory tag VESDA Sampling Address offers after addressing
@@ -9,7 +10,7 @@
 # v3 - the families as a table: Family Name, Fitting Type, Exclude from Swapping (Yes / No) (lib/vesda_config_editor)
 # v2 - a new user starts from the office default (config/vesda_pipe_swap.default.json)
 # v1 - new: tick which pipe fitting / pipe accessory families are VESDA sampling points
-__title__ = "VESDA Tools - Config v8"
+__title__ = "VESDA Tools - Config v9"
 __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this project (one row per family) with their "
            "Fitting Type. Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family and updates the P# "
            "of its ADDRESS. Address Type (End Cap, Test Port, In Pipe, Barb, Capillary; blank = not a sampling "
@@ -18,7 +19,9 @@ __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this proj
            "Sampling Address offers to place on the sampling points it addressed. Families "
            "saved as excluded or with an Address Type that aren't loaded here are listed too so they're kept; "
            "Refresh List adds loaded families missing from the table and removes the ones not loaded here. Saved per user, by family name, so "
-           "it works in every project.")
+           "it works in every project." "\n\n"
+           "Double-click a family (or Expand All) to see its types: setting a family sets all its types; a type can "
+           "be set on its own, and the family then shows <varies>. A type's setting wins over its family's.")
 
 from pyrevit import revit
 
@@ -37,16 +40,19 @@ def main():
         return
     if result is None:
         return
-    excluded, types, tags = result
+    excluded, types, type_excluded, type_types, tags = result
     try:
-        vps.save_families(excluded, types)
+        vps.save_settings(excluded, types, type_excluded, type_types)
         vps.save_tags(tags)
     except Exception as ex:
         ec.alert("Could not save the settings:\n%s\n\nPath: %s" % (ex, vps.config_path()), title=TITLE)
         return
     def fams(n):
         return "%d famil%s" % (n, "y" if n == 1 else "ies")
-    ec.alert("Saved: %s excluded from swapping, %s with an Address Type." % (fams(len(excluded)), fams(len(types))),
+    by_type = len(set(list(type_excluded) + list(type_types)))
+    ec.alert("Saved: %s excluded from swapping, %s with an Address Type%s."
+             % (fams(len(excluded)), fams(len(types)),
+                (", %d type%s set on their own" % (by_type, "" if by_type == 1 else "s")) if by_type else ""),
              title=TITLE)
 
 

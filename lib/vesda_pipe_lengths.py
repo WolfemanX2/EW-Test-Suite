@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v14
+# vesda_pipe_lengths module - version v15
 # Change log (last change first):
+#   v15 - VESDA Tools - Config v9 / VESDA Sampling Address v7: Address Types read by type, else by family
+#         (address_types_lower returns vps.AddressTypes; kind_label and address_plan use it).
 #   v14 - VESDA Pipe Lengths v11 / Auto-Aspire v7: Kind of a sampling family is its Address Type from VESDA Tools -
 #         Config (End Cap, Test Port, In Pipe, Barb, Capillary); kind_label takes {family lower: Address Type}.
 #   v13 - Auto-Aspire v6 / VESDA Pipe Lengths v10 / VESDA Sampling Address v5: detectors picked by Select from List
@@ -9,8 +11,6 @@
 #   v12 - Auto-Aspire v1: parents / distances_from_start (each element's distance from the detector along the run)
 #         and bend_direction (a fitting's main and branch directions) split out for Auto-Aspire; no change in use.
 #   v11 - VESDA Pipe Lengths v9: feet and inches written without the hyphen: 25'10" (was 25' - 10").
-#   v10 - VESDA Pipe Lengths v8: Left / Right swapped - Right is now the right as seen standing in front of the
-#         detector (opposite its HandOrientation), as checked in Revit.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -474,9 +474,9 @@ TOTAL = u"TOTAL"
 
 
 def address_types_lower():
-    """{family name lower: Address Type} from VESDA Tools - Config."""
+    """The Address Types from VESDA Tools - Config: vps.AddressTypes (.of(element) - by type, else by family)."""
     import vesda_pipe_swap as vps
-    return dict((low, kind) for low, (_, kind) in vps.address_types().items())
+    return vps.address_types_resolver()
 
 
 def kind_label(el, kind, types_lower=None):
@@ -487,7 +487,10 @@ def kind_label(el, kind, types_lower=None):
     if kind in (PIPE, FLEX):
         return kind
     try:
-        typed = (types_lower or {}).get(vps.family_name(el).lower())
+        if hasattr(types_lower, "of"):
+            typed = types_lower.of(el)
+        else:
+            typed = (types_lower or {}).get(vps.family_name(el).lower())
     except Exception:
         typed = None
     if typed:
@@ -712,15 +715,15 @@ def choose_pipe_types(doc, devices, title):
 
 
 # ---------------- Sampling point ADDRESS (VESDA Sampling Address) ----------------
-def address_plan(doc, device, allowed_type_ids, sampling_lower, test_port_lower=()):
-    """[(run number, element, "P#:S#:H#" / "P#:S#:TP" or None)] for every sampling point (family name in
-    sampling_lower) or test port (in test_port_lower) on the detector's runs, in order. P# is the pipe type's number, as VESDA Pipe Swap reads it (the last number in the
+def address_plan(doc, device, allowed_type_ids, sampling_lower=None, test_port_lower=None):
+    """[(run number, element, "P#:S#:H#" / "P#:S#:TP" or None)] for every fitting with an Address Type (VESDA Tools -
+    Config, by type else by family; Test Port -> P#:S#:TP) on the detector's runs, in order (the two name sets are
+    no longer used). P# is the pipe type's number, as VESDA Pipe Swap reads it (the last number in the
     type name): of a rigid pipe joined to the sampling point, else the last rigid pipe before it in its section,
     else the run's first rigid pipe. None when no pipe type number is found."""
     import vesda_pipe_swap as vps
     import ew_common as ec
-    test_port_lower = set(test_port_lower)
-    every_lower = set(sampling_lower) | test_port_lower
+    types = vps.address_types_resolver()
     plan = []
     for run in trace_runs(doc, device, allowed_type_ids):
         els, kind = run.elements, run.kind
@@ -744,10 +747,10 @@ def address_plan(doc, device, allowed_type_ids, sampling_lower, test_port_lower=
                         first = n
 
         def is_sampling(i):
-            return kind(i) in (FITTING, ACCESSORY) and vps.is_sampling(els[i], every_lower)
+            return kind(i) in (FITTING, ACCESSORY) and types.of(els[i]) is not None
 
         def is_test_port(i):
-            return vps.is_sampling(els[i], test_port_lower)
+            return types.of(els[i]) == vps.TEST_PORT
 
         def port_of(i, n):
             import conduit_trace as ct

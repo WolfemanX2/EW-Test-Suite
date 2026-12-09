@@ -90,7 +90,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Sampling point families are never changed, nor flex pipes or fittings out on them. Pick a pipe, fitting or tag and choose Whole connected run (stops at equipment such as the detector) or Selected only. **Multiple runs:** select (or preselect) pipes on any number of runs, then choose to swap every connected run or only the selected pipes. If the run has several pipe types you choose which to change.
 - Every connection is checked afterwards; any that came apart are rejoined, or listed and left selected with the choice to keep or undo the swap.
 - ADDRESS follows the new type's number (the last number in the type name): swapped pipes are set to `<Panel #>: PORT 1` from the Panel # of the detector (Fire Alarm Device) the run connects to, or `ASD-##: PORT 1` if it has none, and sampling points on a swapped pipe (including those at the end of a flex pipe off a tee) `P4:S0:H3` → `P1:S0:H3` (S# and H# are not changed).
-- **VESDA Tools - Config:** a table of the Pipe Fitting / Pipe Accessory families (Family Name, Fitting Type, Exclude from Swapping Yes / No, Address Type End Cap / Test Port / In Pipe / Barb / Capillary or blank); set the families VESDA Pipe Swap must leave alone to Exclude = Yes, and give the sampling families VESDA Sampling Address and Auto-Aspire use an Address Type (saved per user by family name); Refresh List adds loaded families missing from the table and, after asking, removes the ones not loaded in this project (their settings go when you Save)
+- **VESDA Tools - Config:** a table of the Pipe Fitting / Pipe Accessory families (Family Name, Fitting Type, Exclude from Swapping Yes / No, Address Type End Cap / Test Port / In Pipe / Barb / Capillary or blank); set the families VESDA Pipe Swap must leave alone to Exclude = Yes, and give the sampling families VESDA Sampling Address and Auto-Aspire use an Address Type (saved per user by family name and type: double-click a family or Expand All to see its types; setting a family sets all its types, a type can be set on its own and the family then shows `<varies>`); Refresh List adds loaded families and types missing from the table and, after asking, removes the ones not loaded in this project (their settings go when you Save)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeLengths.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Pipe Lengths
 - Saves a CSV of the fittings on a VESDA detector's pipe runs (elbows, tees, sampling points, caps ...) in order of connection, each with the pipe before it: Distance from Previous, back to the previous fitting (the detector for the first, the tee for the first fitting on a branch, the flex for a flex drop), each pipe rounded up to the next 1/2" (5/8" → 1"). A run ending in a bare pipe gets an Open End row; each run ends with a total row of all its pipe.
@@ -308,15 +308,15 @@ share are in `lib/addressing_ui.py`.
 | Tag Shared Params | v1 |
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
-| VESDA Pipe Swap | v5 |
-| VESDA Tools - Config | v8 |
-| lib/vesda_pipe_swap.py | v13 |
+| VESDA Pipe Swap | v10 |
+| VESDA Tools - Config | v9 |
+| lib/vesda_pipe_swap.py | v14 |
 | VESDA Pipe Lengths | v11 |
-| VESDA Sampling Address | v6 |
+| VESDA Sampling Address | v7 |
 | Auto-Aspire | v8 |
 | lib/aspire_export.py | v8 |
-| lib/vesda_pipe_lengths.py | v14 |
-| lib/vesda_config_editor.py | v7 |
+| lib/vesda_pipe_lengths.py | v15 |
+| lib/vesda_config_editor.py | v8 |
 | lib/device_tags.py | v1 |
 | Save Position | v1 |
 | Apply Position | v2 |
