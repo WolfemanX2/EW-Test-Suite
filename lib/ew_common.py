@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v12
+# ew_common module - version v13
 # Change log (last change first):
+#   v13 - VESDA Pipe Lengths v1: csv_cell / write_csv - a CSV file Excel opens with symbols intact (UTF-8 with BOM).
 #   v12 - VESDA Pipe Swap v7: commit(quiet=) works - the warning rule is attached after the transaction starts (Revit
 #         resets failure options on Start, so it never ran) and passed to Commit; the same rule also answers OK to a
 #         Revit dialog box whose text it accepts while the change runs.
@@ -11,10 +12,6 @@
 #   v9 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: picking marks the element together with its tags - root_element,
 #        pick_key (the same key for an element, its nested families and its tags, so picking a device and then its
 #        tag is one pick) and with_tags (an element, its nested families and every tag hosted to any of them).
-#   v8 - Code audit (Link Clash v14 / Family Defaults Config v12): element_id (an ElementId from a number in any
-#        Revit version, replacing Link Clash's make_id), parse_length (a length typed in project units, moved
-#        here from conduit_routing so Family Defaults Config no longer loads the routing engine to read one) and
-#        bend_fitting (the bend a conduit type would use, for a clear message when it has none).
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -47,6 +44,9 @@ named_value          text of the parameter with a given name (case ignored) on a
 
 Windows:
 like_text            text made safe inside a DataView LIKE filter (a table's search box)
+
+Files:
+csv_cell / write_csv a CSV cell quoted when needed / rows written to a CSV file Excel opens with symbols intact
 
 Messages:
 alert                pyRevit's message box (forms.alert, same arguments) without the warning icon and sound"""
@@ -567,6 +567,21 @@ def like_text(text):
     for ch in text.replace("'", "''"):
         out.append("[%s]" % ch if ch in "[]*%" else ch)
     return "".join(out)
+
+
+# ---------- Files ----------
+def csv_cell(v):
+    """A value as a CSV cell, quoted when it holds a comma, quote or line break."""
+    v = u"" if v is None else u"%s" % v
+    return u'"%s"' % v.replace(u'"', u'""') if any(c in v for c in u',"\r\n') else v
+
+
+def write_csv(path, rows):
+    """Write rows (lists of values) to path as UTF-8 with a BOM, so Excel shows symbols such as the degree sign."""
+    import codecs
+    with codecs.open(path, "w", "utf-8-sig") as f:
+        for cells in rows:
+            f.write(u",".join(csv_cell(c) for c in cells) + u"\r\n")
 
 
 # ---------- Messages ----------
