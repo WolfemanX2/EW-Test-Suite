@@ -1,11 +1,30 @@
 {
+  "address_types": {
+    "ASD_RemotePointPro_ScrewAnchor_R22": "Capillary",
+    "NEX-VESDA-TESTPOINT - R22": "Test Port"
+  },
+  "excluded_types": {},
   "sampling_families": [
     "ASD-ConnectPointPro_Coupler_R22",
     "ASD-SP-Insert",
     "ASD_38-BARB-INS",
     "ASD_RemotePointPro_ScrewAnchor_R22",
-    "NEX-CONICAL SAMPLE POINT",
-    "NEX-VESDA-CONICAL SAMPLE POINT-R22",
     "NEX-VESDA-TESTPOINT - R22"
-  ]
+  ],
+  "tags": {
+    "Pipe Fitting": "NEX2-TAG-VESDA-HOLE : NEX2-TAG-VESDA-HOLE"
+  },
+  "type_address_types": {
+    "ASD-ConnectPointPro_Coupler_R22 : BARB_INS": "Barb",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 00": "In Pipe",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 1/4": "In Pipe",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 1/8": "In Pipe",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 11/64": "In Pipe",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 13/64": "In Pipe",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 3/32": "In Pipe",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 5/32": "In Pipe",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 5/64": "In Pipe",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 7/32": "In Pipe",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 9/64": "In Pipe"
+  }
 }
