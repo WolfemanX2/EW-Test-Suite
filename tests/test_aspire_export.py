@@ -43,7 +43,11 @@ class Matching(unittest.TestCase):
     def test_45_elbow_only_when_its_angle_is_not_90(self):
         self.assertTrue(ax.is_bend_45("NEX-ELBOW-VP-ELB-45", 45.0))
         self.assertFalse(ax.is_bend_45("NEX-ELBOW-VP-ELB-45", 90.0))
-        self.assertFalse(ax.is_bend_45("NEX-ELBOW-VP-ELB-90", 45.0))
+        self.assertTrue(ax.is_bend_45("NEX-ELBOW-VP-ELB-90", 45.0))        # the Angle decides, not the family
+        self.assertTrue(ax.is_bend_45("Elbow", 60.0))                      # closer to 45
+        self.assertFalse(ax.is_bend_45("Elbow", 70.0))                     # closer to 90
+        self.assertTrue(ax.is_bend_45("NEX-ELBOW-VP-ELB-45", None))        # no Angle: the family name
+        self.assertFalse(ax.is_bend_45("NEX-ELBOW-VP-ELB-90", None))
 
     def test_direction_letter_takes_the_larger_part(self):
         self.assertEqual(ax.direction_letter("Front"), "F")

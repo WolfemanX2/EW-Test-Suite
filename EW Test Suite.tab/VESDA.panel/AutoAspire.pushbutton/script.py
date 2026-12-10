@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v8
+# Auto-Aspire script - version v9
+# v9 - Bend 45 or 90 from the elbow's Angle (whichever it is closer to), not its family name
 # v8 - branches and tees as ASPIRE Branch / Tee sections; detection criteria (VEWFD, EWFD, Other: High / Low Sens)
 #      set the limit too, asked once for all detectors or per detector; only Union fittings are Socket Unions; bare
 #      ends become Test Points; two-letter directions
@@ -13,7 +14,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v8"
+__title__ = "Auto-Aspire v9"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -26,7 +27,8 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "drop leaves from, in the drop's direction, 15' of tube; a barb and the capillary off it are one). Hole "
            "size comes from the end of the type name (INSERT 5/64\" = 5/64\"). Each item has its distance from the "
            "previous one, rounded up to the next 1/2\".\n\n"
-           "A VP-ELB-45 elbow whose Angle isn't 90 degrees is a 45 degree bend; other elbows are 90 degree bends.\n\n"
+           "An elbow is a 45 or a 90 degree bend, whichever its Angle parameter is closer to (an elbow with no Angle: "
+           "45 if its family is VP-ELB-45).\n\n"
            "Project = the Revit file name, Installer = Nexus, Date = today. General: Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the detector's family or "
            "type name (asked if not found); End Cap Usage = Create a Balanced Design; detection criteria = "
            "asked (VEWFD, EWFD, or Other: High / Low Sens below / above 300fpm), which sets the NFPA-UL268 limit, "

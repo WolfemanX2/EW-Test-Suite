@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v8
+# aspire_export module - version v9
 # Change log (last change first):
+#   v9 - Auto-Aspire v9: Bend 45 or 90 from the elbow's Angle parameter (whichever it is closer to), not its family
+#        name; the family name (VP-ELB-45) only when the elbow has no Angle.
 #   v8 - Auto-Aspire v8: branches - a tee the run goes straight through is an ASPIRE Branch, a tee fed through its
 #        side is a Tee, each side a nested section; detection criteria (VEWFD, EWFD, High / Low Sens below / above
 #        300fpm) set the limit, target and thresholds; two-letter directions (BL, FR ...); Bend 45 id BEND_45;
@@ -12,12 +14,11 @@
 #        a list of Detector).
 #   v5 - Auto-Aspire v5: ASPIRE's full list of NFPA-UL268 7th Edition limits (from its General tab); VEWFD and EWFD
 #        first (UL268_MAIN), the rest under Other (UL268_OTHER); the High Airflow guess removed.
-#   v4 - Auto-Aspire v4: VEWFD and EWFD written as ASPIRE stores them (UL7_NFPA 76 - VEWFD / EWFD).
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
 One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads it), starting in Section0:
-    Elbow           -> Bend 90 (VP-ELB-90); a VP-ELB-45 family whose Angle isn't 90 degrees: Bend 45 (VP-ELB-45)
+    Elbow           -> Bend 90 (VP-ELB-90) or Bend 45 (VP-ELB-45), whichever its Angle parameter is closer to
     Union fitting   -> Socket Union (VP-UNION)
     Tee, run straight through          -> Branch (VP-TEE, DROPPIPE): the side outlet's pipe in a new section, then
                                           the run carrying on in another
@@ -152,10 +153,11 @@ def match_hole_size(name, default=DEFAULT_HOLE):
 
 
 def is_bend_45(family_name, angle_degrees):
-    """True for a VP-ELB-45 elbow whose Angle isn't 90 degrees."""
-    if BEND_45_FAMILY not in (family_name or u"").upper():
-        return False
-    return angle_degrees is None or abs(angle_degrees - 90.0) > 0.5
+    """True when the elbow's Angle is closer to 45 than to 90 degrees. Only an elbow with no Angle goes by its
+    family name (VP-ELB-45)."""
+    if angle_degrees is not None:
+        return abs(angle_degrees - 45.0) < abs(angle_degrees - 90.0)
+    return BEND_45_FAMILY in (family_name or u"").upper()
 
 
 def direction_letters(direction):
