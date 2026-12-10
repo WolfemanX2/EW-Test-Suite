@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v9
+# VESDA Tools - Config script - version v10
+# v10 - Pipe Accessory tag removed; Standard Hole Size (a hole of another size is addressed P#:S#:H#:size)
 # v9 - each family's types under it, set by family or by type (as in Auto Circuit Config)
 # v8 - Refresh List: adds loaded fitting / accessory families missing from the table, removes ones not loaded here
 # v7 - Address Type column (End Cap, Test Port, In Pipe, Barb, Capillary) replaces Sampling Point Yes / No / Test Port
@@ -15,13 +16,15 @@ __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this proj
            "Fitting Type. Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family and updates the P# "
            "of its ADDRESS. Address Type (End Cap, Test Port, In Pipe, Barb, Capillary; blank = not a sampling "
            "point): how VESDA Sampling Address addresses it (P#:S#:H#, Test Port P#:S#:TP) and what Auto-Aspire "
-           "exports it as (End Cap, Test Point, Hole, Capillary). Sampling Point Tags: the tag (Pipe Fitting / Pipe Accessory) VESDA "
+           "exports it as (End Cap, Test Point, Hole, Capillary). VESDA Sampling Address: the tag VESDA "
            "Sampling Address offers to place on the sampling points it addressed. Families "
            "saved as excluded or with an Address Type that aren't loaded here are listed too so they're kept; "
            "Refresh List adds loaded families missing from the table and removes the ones not loaded here. Saved per user, by family name, so "
            "it works in every project." "\n\n"
            "Double-click a family (or Expand All) to see its types: setting a family sets all its types; a type can "
-           "be set on its own, and the family then shows <varies>. A type's setting wins over its family's.")
+           "be set on its own, and the family then shows <varies>. A type's setting wins over its family's." "\n\n"
+           "Standard Hole Size: VESDA Sampling Address adds the size to the address of a hole of any other size "
+           "(P#:S#:H#:1/8\").")
 
 from pyrevit import revit
 
@@ -40,10 +43,11 @@ def main():
         return
     if result is None:
         return
-    excluded, types, type_excluded, type_types, tags = result
+    excluded, types, type_excluded, type_types, tags, hole_size = result
     try:
         vps.save_settings(excluded, types, type_excluded, type_types)
         vps.save_tags(tags)
+        vps.save_standard_hole_size(hole_size)
     except Exception as ex:
         ec.alert("Could not save the settings:\n%s\n\nPath: %s" % (ex, vps.config_path()), title=TITLE)
         return

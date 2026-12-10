@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v14
+# vesda_pipe_swap module - version v15
 # Change log (last change first):
+#   v15 - VESDA Tools - Config v10 / VESDA Sampling Address v9: standard_hole_size / save_standard_hole_size - a
+#         hole of another size is addressed P#:S#:H#:size.
 #   v14 - VESDA Tools - Config v9: settings by type as well as by family - a type's Exclude from Swapping / Address
 #         Type wins over its family's (excluded_types, type_address_types); Selection / AddressTypes read them for
 #         an element (is_sampling takes a Selection); config_rows lists each family's types; save_settings.
@@ -11,9 +13,6 @@
 #   v11 - VESDA Tools - Config v6 / VESDA Sampling Address v4: "tags" in the settings - the tag type for Pipe
 #         Fitting and for Pipe Accessory sampling points, offered after addressing (sampling_tags, save_tags,
 #         save_tag).
-#   v10 - VESDA Tools - Config v5 / VESDA Sampling Address v3: Sampling Point can also be Test Port - a third list,
-#         test_port_families (addressed P#:S#:TP); config_rows gives the column's text (Yes / No / Test Port);
-#         save_families takes the test ports.
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -218,6 +217,21 @@ def save_tags(tags):
     """Save {category id: label} (blank or missing = none)."""
     data = cs.read_json(config_path(), {}) or {}
     data["tags"] = dict((TAG_KEYS[cat], label) for cat, label in tags.items() if cat in TAG_KEYS and label)
+    cs.write_json(config_path(), data)
+
+
+def standard_hole_size():
+    """The Standard Hole Size ('5/64"' ...) from VESDA Tools - Config, or None: VESDA Sampling Address adds the size
+    to the address of a hole of any other size (P#:S#:H#:1/8")."""
+    return _settings().get("standard_hole_size") or None
+
+
+def save_standard_hole_size(size):
+    data = _settings()
+    if size:
+        data["standard_hole_size"] = size
+    else:
+        data.pop("standard_hole_size", None)
     cs.write_json(config_path(), data)
 
 

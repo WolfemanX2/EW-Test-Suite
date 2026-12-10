@@ -60,7 +60,8 @@ Every tool's settings window lives in the **Tool Configs** drop-down (its own pa
 - **P#** pipe number, read as VESDA Pipe Swap does (last number in the pipe type name) from the pipe the sampling point is on. **S#** section: S0 is the main run (the side of each tee with the most pipe), each branch the next number, in the same order as VESDA Pipe Lengths; flex drops stay in their section. **H#** hole: the section's sampling points in order of connection from the detector, from H1 on every section. A sampling point joined by flex pipe to a sampling point on the run copies that one's address (it isn't a hole of its own). Families set to Test Port get `P#:S#:TP` and aren't counted as holes.
 - **Tagging:** afterwards asks whether to tag the addressed sampling points in the active view with the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (chosen then and saved if none is set); ones already tagged with it in the view are skipped.
 - A Capillary joined by flex pipe to an addressed point on the run (e.g. its Barb) copies that address; otherwise it gets its own H#.
-- **VESDA Tools - Config:** Address Type column, Sampling Point Tags
+- A hole whose size (end of its type name) isn't the Standard Hole Size in VESDA Tools - Config gets the size added: `P#:S#:H#:1/8"`.
+- **VESDA Tools - Config:** Address Type column, sampling point tag, Standard Hole Size
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto-Aspire
 - Exports VESDA detectors' pipe runs straight to an ASPIRE project file (`.aspire`), every chosen detector in one file. Choose the detectors by Select from List (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in Model, then tick the pipe types to follow, as in VESDA Sampling Address.
@@ -189,9 +190,9 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | Auto Circuit Config | v14 |
 | Link Clash - Config | v6 |
 | Riser - Config | v22 |
-| VESDA Tools - Config | v9 |
+| VESDA Tools - Config | v10 |
 | VESDA Pipe Swap | v10 |
-| VESDA Sampling Address | v8 |
+| VESDA Sampling Address | v9 |
 | Auto-Aspire | v9 |
 | lib/addressing_ui.py | v4 |
 | lib/aspire_export.py | v9 |
@@ -220,7 +221,7 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/slc_config_editor.py | v4 |
 | lib/slc_riser.py | v27 |
 | lib/slc_session.py | v7 |
-| lib/vesda_config_editor.py | v8 |
-| lib/vesda_pipe_lengths.py | v15 |
-| lib/vesda_pipe_swap.py | v14 |
+| lib/vesda_config_editor.py | v9 |
+| lib/vesda_pipe_lengths.py | v16 |
+| lib/vesda_pipe_swap.py | v15 |
 | lib/vesdanet_riser.py | v5 |
