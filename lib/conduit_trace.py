@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_trace module - version v11
+# conduit_trace module - version v12
 # Change log (last change first):
+#   v12 - Code audit (VESDA Sampling Address v12 / Auto-Aspire v12): link_cache() - inside it
+#         connected_elements answers a repeat question from memory (the 1" check searches the model, and the
+#         VESDA traces ask about the same elements many times); only for read-only traces.
 #   v11 - VESDA Sampling Address v11 / Auto-Aspire v11 / VESDA Pipe Swap v12: the gap check also joins a fitting's
 #         open port to a straight pipe whose centre line runs within the gap of it, in line with the port, when
 #         that pipe's nearer end is open (a pipe that runs into or stops short inside the fitting); both ways.
@@ -14,8 +17,6 @@
 #        it is inside on a list instead of calling itself at each one, so a run with any number of tees in a row
 #        can't run out of stack (which could stop the tool, or Revit). Same order as before, checked on 20,000
 #        random conduit networks.
-#   v7 - Auto Circuit - SLC v3 / NAC v4 / Voice v4: follow / trace_downstream take prefer (devices the user
-#        chose): at a split their side comes first, ahead of the tee rule; end_on_its_side for a run to an end device.
 """Follows conduit from one device to the devices downstream of it, in order of connection.
 
 The one copy of the conduit tracing: used by Address NAC / Voice, Address SLC (through slc_addressing),
@@ -159,7 +160,7 @@ def overlaps_near(el, connector, gap, domain=CONDUIT):
             if ends is None and other is not None:          # fitting port -> pipe through it
                 a, b = other
                 if segment_distance(o, a, b)[0] <= gap + 1e-9 and in_line(connector.CoordinateSystem.BasisZ, a, b) \
-                        and _nearest(e, o, domain) is not None and not _nearest(e, o, domain).IsConnected:
+                        and not getattr(_nearest(e, o, domain), "IsConnected", True):
                     out.append(e)
             elif ends is not None and other is None:        # pipe end -> fitting port on its line
                 a, b = ends
@@ -176,12 +177,35 @@ def overlaps_near(el, connector, gap, domain=CONDUIT):
     return out
 
 
+_links = None       # {(element id, domain, gap): groups} while a link_cache is open
+
+
+class link_cache(object):
+    """with link_cache(): connected_elements answers a repeat question from memory instead of asking Revit again.
+    Only around read-only work: the model must not change inside it. Nested ones share the outer cache."""
+    def __enter__(self):
+        global _links
+        self.outer = _links is not None
+        if not self.outer:
+            _links = {}
+        return self
+
+    def __exit__(self, *args):
+        global _links
+        if not self.outer:
+            _links = None
+        return False
+
+
 def connected_elements(el, domain=CONDUIT, gap=None):
     """One list per conduit connector (or connector of the given domain) of el: the elements physically joined
     to that connector. With gap (feet), a connector that isn't connected gets the elements with an open end within
     gap of it (open_ends_near) or, failing that, a fitting / straight pipe overlap within gap (overlaps_near)."""
-    groups = []
     own = eid_int(el.Id)
+    key = (own, str(domain), gap)
+    if _links is not None and key in _links:
+        return [list(g) for g in _links[key]]
+    groups = []
     for c in conduit_connectors(el, domain):
         group = []
         try:
@@ -200,6 +224,8 @@ def connected_elements(el, domain=CONDUIT, gap=None):
         except Exception:
             pass
         groups.append(group)
+    if _links is not None:
+        _links[key] = [list(g) for g in groups]
     return groups
 
 

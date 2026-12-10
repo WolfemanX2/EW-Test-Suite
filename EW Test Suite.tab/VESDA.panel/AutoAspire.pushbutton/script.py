@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v11
+# Auto-Aspire script - version v12
+# v12 - code audit: the trace asks Revit about each element once (faster on big runs); no change in use
 # v11 - the 1" check also joins a fitting's open port to a pipe running into it; a detector's pipes go in PORT #
 #       order, and the summary notes when ASPIRE will number them differently (model pipes 2, 3, 4 -> ASPIRE 1, 2, 3)
 # v10 - pipe ends within 1" of each other count as joined; a branch with nothing joined on one side is reported
@@ -18,7 +19,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v11"
+__title__ = "Auto-Aspire v12"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "

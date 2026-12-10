@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v17
+# vesda_pipe_lengths module - version v18
 # Change log (last change first):
+#   v18 - Code audit (VESDA Sampling Address v12 / Auto-Aspire v12): address_plan runs inside
+#         conduit_trace.link_cache (each element's links asked of Revit once); its two unused name-set arguments
+#         are gone.
 #   v17 - VESDA Sampling Address v10 / Auto-Aspire v10: pipe ends within 1" count as joined (conduit_trace gap);
 #         leaving_direction finds the port across such a gap.
 #   v16 - VESDA Sampling Address v9: a hole whose size (end of its type name) isn't the Standard Hole Size in VESDA
@@ -9,9 +12,6 @@
 #         (address_types_lower returns vps.AddressTypes; kind_label and address_plan use it).
 #   v14 - VESDA Pipe Lengths v11 / Auto-Aspire v7: Kind of a sampling family is its Address Type from VESDA Tools -
 #         Config (End Cap, Test Port, In Pipe, Barb, Capillary); kind_label takes {family lower: Address Type}.
-#   v13 - Auto-Aspire v6 / VESDA Pipe Lengths v10 / VESDA Sampling Address v5: detectors picked by Select from List
-#         (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in
-#         Model, one or several (pick_detectors, vesda_detectors, is_vesda_name); choose_pipe_types takes several.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -729,12 +729,17 @@ def choose_pipe_types(doc, devices, title):
 
 
 # ---------------- Sampling point ADDRESS (VESDA Sampling Address) ----------------
-def address_plan(doc, device, allowed_type_ids, sampling_lower=None, test_port_lower=None):
+def address_plan(doc, device, allowed_type_ids):
     """[(run number, element, "P#:S#:H#" / "P#:S#:TP" or None)] for every fitting with an Address Type (VESDA Tools -
-    Config, by type else by family; Test Port -> P#:S#:TP) on the detector's runs, in order (the two name sets are
-    no longer used). P# is the pipe type's number, as VESDA Pipe Swap reads it (the last number in the
+    Config, by type else by family; Test Port -> P#:S#:TP) on the detector's runs, in order. P# is the pipe type's number, as VESDA Pipe Swap reads it (the last number in the
     type name): of a rigid pipe joined to the sampling point, else the last rigid pipe before it in its section,
     else the run's first rigid pipe. None when no pipe type number is found."""
+    import conduit_trace as ct
+    with ct.link_cache():
+        return _address_plan(doc, device, allowed_type_ids)
+
+
+def _address_plan(doc, device, allowed_type_ids):
     import vesda_pipe_swap as vps
     import ew_common as ec
     import aspire_export as ax                # match_hole_size: the size at the end of a type name

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v11
+# VESDA Sampling Address script - version v12
+# v12 - code audit: the trace asks Revit about each element once (faster on big runs); no change in use
 # v11 - the 1" check also joins a fitting's open port to a pipe running into it (fittings as well as pipes)
 # v10 - pipe ends within 1" of each other count as joined (pipes that look joined but aren't)
 # v9 - a hole whose size isn't the Standard Hole Size (VESDA Tools - Config) is addressed P#:S#:H#:size
@@ -16,7 +17,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v11"
+__title__ = "VESDA\nSampling Address v12"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with an Address Type in Tool Configs > VESDA Tools - Config are changed (End Cap, In Pipe, Barb, "
            "Capillary: P#:S#:H#; Test Port: P#:S#:TP).\n\n"

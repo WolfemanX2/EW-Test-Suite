@@ -49,12 +49,6 @@ class Matching(unittest.TestCase):
         self.assertTrue(ax.is_bend_45("NEX-ELBOW-VP-ELB-45", None))        # no Angle: the family name
         self.assertFalse(ax.is_bend_45("NEX-ELBOW-VP-ELB-90", None))
 
-    def test_direction_letter_takes_the_larger_part(self):
-        self.assertEqual(ax.direction_letter("Front"), "F")
-        self.assertEqual(ax.direction_letter("Left-Up"), "L")
-        self.assertEqual(ax.direction_letter("Down (branch Left)"), "D")
-        self.assertEqual(ax.direction_letter(""), None)
-
 
 def ft(feet, inches=0.0):
     return feet * 12.0 + inches

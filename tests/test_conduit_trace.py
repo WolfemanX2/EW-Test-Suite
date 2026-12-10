@@ -108,5 +108,29 @@ class GapGeometry(unittest.TestCase):
         self.assertFalse(ct.in_line(P(0, 1, 0), a, a))
 
 
+class LinkCache(unittest.TestCase):
+    def test_repeat_questions_come_from_memory_inside_only(self):
+        calls = []
+        real = ct.conduit_connectors
+
+        class El(object):
+            def __init__(self, i):
+                self.Id = revit_stand_ins.Id(i)
+        try:
+            ct.conduit_connectors = lambda el, domain=None: calls.append(el) or []
+            el = El(7)
+            with ct.link_cache():
+                ct.connected_elements(el)
+                ct.connected_elements(el)
+                with ct.link_cache():
+                    ct.connected_elements(el)
+            self.assertEqual(len(calls), 1)
+            ct.connected_elements(el)
+            self.assertEqual(len(calls), 2)
+            self.assertIsNone(ct._links)
+        finally:
+            ct.conduit_connectors = real
+
+
 if __name__ == "__main__":
     unittest.main()

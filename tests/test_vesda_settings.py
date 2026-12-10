@@ -66,14 +66,6 @@ class ByType(unittest.TestCase):
         self.assertIn("sampling tee", vps.excluded_selection())                                # family name in set
         self.assertTrue(vps.is_sampling(Fitting("Sampling Tee", "A"), set(["sampling tee"])))  # plain set of names
 
-    def test_save_families_keeps_the_settings_by_type(self):
-        self.save([], {}, {"Tee : A": True}, {"Tee : B": "Barb"})
-        vps.save_families(["Cap"], {"Cap": "End Cap"})
-        data = json.load(open(self.path))
-        self.assertEqual(data["excluded_types"], {"Tee : A": True})
-        self.assertEqual(data["type_address_types"], {"Tee : B": "Barb"})
-        self.assertEqual(data["sampling_families"], ["Cap"])
-
 
 if __name__ == "__main__":
     unittest.main()

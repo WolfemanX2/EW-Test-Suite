@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v16
+# vesda_pipe_swap module - version v17
 # Change log (last change first):
+#   v17 - Code audit (VESDA Pipe Swap v13): removed the unused TOOL, sampling_families,
+#         address_type, sampling_point_families, test_port_families, save_families and save_sampling_families
+#         (replaced by address_types_resolver / excluded_selection / save_settings).
 #   v16 - VESDA Pipe Swap v11: runs walked with conduit_trace's 1" gap (pipe ends that look joined but
 #         aren't).
 #   v15 - VESDA Tools - Config v10 / VESDA Sampling Address v9: standard_hole_size / save_standard_hole_size - a
@@ -10,8 +13,6 @@
 #         an element (is_sampling takes a Selection); config_rows lists each family's types; save_settings.
 #   v13 - VESDA Tools - Config v8: loaded_families(doc) - the Pipe Fitting / Pipe Accessory families loaded in the
 #         project with their fitting kind (config_rows and the window's Refresh List).
-#   v12 - VESDA Tools - Config v7: the Sampling Point column is now Address Type - End Cap, Test Port, In Pipe, Barb
-#         or Capillary (blank = not addressed), saved as address_types; older settings carry over (Yes -> In Pipe).
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -28,11 +29,9 @@ replaces the sampling point tees and can break the run. This instead:
     "ASD-##: PORT 1" when it has no Panel #; sampling points on a swapped pipe - on it, on a fitting of it, or at
     the end of a flex pipe off one of its tees - "P4:S0:H3" -> "P1:S0:H3".
 
-Config        sampling_families() (Exclude from Swapping) / address_types() / address_type(family) (End Cap, Test
-              Port, In Pipe, Barb, Capillary) / sampling_point_families() (all but Test Port) /
-              test_port_families() / save_families(excluded, types) / config_rows(doc)
-              by type too: excluded_selection() / address_types_resolver() read an element's type first, then its
-              family; save_settings(families excluded, family types, type excluded, type types)
+Config        excluded_selection() / address_types_resolver() (End Cap, Test Port, In Pipe, Barb, Capillary) read an
+              element's type first, then its family; address_types() by family; config_rows(doc);
+              save_settings(families excluded, family types, type excluded, type types)
               sampling_tags() / save_tags(tags) / save_tag(category id, label): tags offered after addressing
 Run           is_run_part, is_sampling, collect_run(starts, follow_run)
 Swap          candidates / pick_part, Plan(...), Plan.apply(doc, target_type)  (call inside a transaction)"""
@@ -48,7 +47,6 @@ import ew_common as ec          # shared helpers (lib/ew_common.py)
 import conduit_trace as ct      # connector walk (lib/conduit_trace.py), used here with the piping domain
 import config_store as cs       # settings files (lib/config_store.py)
 
-TOOL = "VESDA Pipe Swap"
 CONFIG_FILE = "vesda_pipe_swap.json"
 RUN_CATEGORIES = (BuiltInCategory.OST_PipeCurves, BuiltInCategory.OST_PipeFitting,
                   BuiltInCategory.OST_PipeAccessory, BuiltInCategory.OST_FlexPipeCurves)
@@ -84,12 +82,6 @@ def config_path():
     return path
 
 
-def sampling_families():
-    """Family names (as saved) that are sampling points."""
-    data = cs.read_json(config_path(), {}) or {}
-    return [n for n in data.get("sampling_families", []) if n]
-
-
 END_CAP, TEST_PORT, IN_PIPE, BARB, CAPILLARY = "End Cap", "Test Port", "In Pipe", "Barb", "Capillary"
 ADDRESS_TYPES = [END_CAP, TEST_PORT, IN_PIPE, BARB, CAPILLARY]   # the Address Type column; blank = not addressed
 
@@ -116,22 +108,6 @@ def address_types():
         if name:
             out[name.lower()] = (name, TEST_PORT)
     return out
-
-
-def address_type(family_name):
-    """The family's Address Type, or None."""
-    found = address_types().get((family_name or u"").lower())
-    return found[1] if found else None
-
-
-def sampling_point_families():
-    """Family names with an Address Type that is addressed P#:S#:H# (all but Test Port)."""
-    return [n for n, kind in address_types().values() if kind != TEST_PORT]
-
-
-def test_port_families():
-    """Family names with Address Type Test Port: addressed P#:S#:TP."""
-    return [n for n, kind in address_types().values() if kind == TEST_PORT]
 
 
 def type_key(family, type_name):
@@ -326,20 +302,6 @@ def save_settings(families_excluded, family_types, types_excluded, types_address
     for old in ("sampling_point_families", "test_port_families"):
         data.pop(old, None)
     cs.write_json(config_path(), data)
-
-
-def save_families(excluded, types=None):
-    """Save Exclude from Swapping (family names) and the Address Types ({family name: type}; None keeps them); the
-    settings by type are kept."""
-    data = _settings()
-    if types is None:
-        types = dict(address_types().values())
-    save_settings(excluded, types, data.get("excluded_types") or {}, data.get("type_address_types") or {})
-
-
-def save_sampling_families(names):
-    """Save the Exclude from Swapping list only (the Address Types are kept)."""
-    save_families(names)
 
 
 # ---------------- What's in a run ----------------
