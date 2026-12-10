@@ -195,6 +195,14 @@ class Addresses(unittest.TestCase):
                                      lambda i: i.startswith("T"))
         self.assertEqual(out, {"S1": "P2:S0:H1", "T1": "P2:S0:TP", "S2": "P2:S0:H2", "T2": "P2:S1:TP"})
 
+    def test_hole_of_another_size_gets_its_size(self):
+        order = [("S1", 0, None), ("S2", 0, None), ("T1", 0, None), ("Sx", 0, None)]
+        out = vpl.sampling_addresses(order, lambda i: i[0] in "ST", lambda i, n: 2,
+                                     lambda i: "S2" if i == "Sx" else None, lambda i: i.startswith("T"),
+                                     lambda i: u'1/8"' if i in ("S2", "T1") else None)
+        self.assertEqual(out, {"S1": "P2:S0:H1", "S2": u'P2:S0:H2:1/8"', "T1": "P2:S0:TP",
+                               "Sx": u'P2:S0:H2:1/8"'})           # a flex end copies the size too
+
     def test_no_pipe_number_leaves_it_out(self):
         out = vpl.sampling_addresses([("S1", 0, None)], lambda i: True, lambda i, n: None)
         self.assertEqual(out, {})

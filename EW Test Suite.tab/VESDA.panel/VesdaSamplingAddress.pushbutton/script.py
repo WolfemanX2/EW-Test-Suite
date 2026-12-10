@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v8
+# VESDA Sampling Address script - version v9
+# v9 - a hole whose size isn't the Standard Hole Size (VESDA Tools - Config) is addressed P#:S#:H#:size
 # v8 - asks first whether to address one detector or several; several are addressed together (one Undo, one tag
 #      question)
 # v7 - Address Types by type as well as by family (VESDA Tools - Config v9)
@@ -13,7 +14,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v8"
+__title__ = "VESDA\nSampling Address v9"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with an Address Type in Tool Configs > VESDA Tools - Config are changed (End Cap, In Pipe, Barb, "
            "Capillary: P#:S#:H#; Test Port: P#:S#:TP).\n\n"
@@ -24,6 +25,8 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "sampling point stays in the section it tees off.\n"
            "H# - the hole: counts the sampling points of each section in order of connection from the detector, "
            "starting again at H1 on each section.\n"
+           "A hole whose size (the end of its type name, e.g. INSERT 1/8\") isn't the Standard Hole Size set in "
+           "VESDA Tools - Config gets its size added: P#:S#:H#:1/8\".\n"
            "Test Ports get P#:S#:TP instead, and aren't counted as holes. A Capillary joined by flex pipe to an "
            "addressed point on the run (e.g. its Barb) copies that address; otherwise it gets its own H#.\n"
            "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "

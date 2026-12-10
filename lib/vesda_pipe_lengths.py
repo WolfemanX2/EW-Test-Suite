@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v15
+# vesda_pipe_lengths module - version v16
 # Change log (last change first):
+#   v16 - VESDA Sampling Address v9: a hole whose size (end of its type name) isn't the Standard Hole Size in VESDA
+#         Tools - Config is addressed P#:S#:H#:size (sampling_addresses size_of=).
 #   v15 - VESDA Tools - Config v9 / VESDA Sampling Address v7: Address Types read by type, else by family
 #         (address_types_lower returns vps.AddressTypes; kind_label and address_plan use it).
 #   v14 - VESDA Pipe Lengths v11 / Auto-Aspire v7: Kind of a sampling family is its Address Type from VESDA Tools -
@@ -10,7 +12,6 @@
 #         Model, one or several (pick_detectors, vesda_detectors, is_vesda_name); choose_pipe_types takes several.
 #   v12 - Auto-Aspire v1: parents / distances_from_start (each element's distance from the detector along the run)
 #         and bend_direction (a fitting's main and branch directions) split out for Auto-Aspire; no change in use.
-#   v11 - VESDA Pipe Lengths v9: feet and inches written without the hyphen: 25'10" (was 25' - 10").
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -236,12 +237,14 @@ def fitting_steps(order, links, is_pipe, inches):
     return out
 
 
-def sampling_addresses(order, is_sampling, port_of, copy_of=None, is_test_port=None):
+def sampling_addresses(order, is_sampling, port_of, copy_of=None, is_test_port=None, size_of=None):
     """{id: "P#:S#:H#"} for the sampling points in order (ordered_run's list). H# counts the sampling points of
     each section in order, from 1; port_of(id, index in order) -> the pipe number (P#) or None (then "P#" is
     left out: the address isn't written). copy_of(id) -> another sampling point's id, or None: the sampling point
     takes that one's address and isn't counted as a hole (one at the end of a flex pipe off a sampling tee).
-    is_test_port(id) -> True: addressed "P#:S#:TP" and not counted as a hole."""
+    is_test_port(id) -> True: addressed "P#:S#:TP" and not counted as a hole. size_of(id) -> a hole size to add
+    ("P#:S#:H#:1/8\"") or None."""
+    size_of = size_of or (lambda i: None)
     copy_of = copy_of or (lambda i: None)
     is_test_port = is_test_port or (lambda i: False)
     holes = {}
@@ -263,6 +266,9 @@ def sampling_addresses(order, is_sampling, port_of, copy_of=None, is_test_port=N
         port = port_of(i, n)
         if port is not None:
             out[i] = u"P%d:S%d:H%d" % (port, section, holes[section])
+            size = size_of(i)
+            if size:
+                out[i] += u":" + size
     for i, source in copies.items():
         if source in out:
             out[i] = out[source]
@@ -723,7 +729,9 @@ def address_plan(doc, device, allowed_type_ids, sampling_lower=None, test_port_l
     else the run's first rigid pipe. None when no pipe type number is found."""
     import vesda_pipe_swap as vps
     import ew_common as ec
+    import aspire_export as ax                # match_hole_size: the size at the end of a type name
     types = vps.address_types_resolver()
+    standard = vps.standard_hole_size()
     plan = []
     for run in trace_runs(doc, device, allowed_type_ids):
         els, kind = run.elements, run.kind
@@ -796,7 +804,17 @@ def address_plan(doc, device, allowed_type_ids, sampling_lower=None, test_port_l
                                 todo.append((j, flexed))
             return None
 
-        addresses = sampling_addresses(run.order, is_sampling, port_of, flex_source, is_test_port)
+        def size_of(i):
+            """The hole's size (end of its type name) when it isn't the Standard Hole Size, else None."""
+            if not standard:
+                return None
+            try:
+                size = ax.match_hole_size(ec.type_name(els[i].Symbol), default=None)
+            except Exception:
+                size = None
+            return size if size and size != standard else None
+
+        addresses = sampling_addresses(run.order, is_sampling, port_of, flex_source, is_test_port, size_of)
         for i, section, _ in run.order:
             if is_sampling(i):
                 plan.append((run.number, els[i], addresses.get(i)))

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v8
+# vesda_config_editor module - version v9
 # Change log (last change first):
+#   v9 - VESDA Tools - Config v10: Pipe Accessory tag removed (not used); Standard Hole Size setting (a hole of
+#        another size is addressed P#:S#:H#:size); show() returns it too.
 #   v8 - VESDA Tools - Config v9: each family's types listed under it (double-click a family, or Expand All), as in
 #        Auto Circuit Config: setting a family sets all its types, a type can be set on its own (the family then
 #        shows <varies>); Refresh List adds / removes types too; show() returns the settings by family and by type.
@@ -11,8 +13,6 @@
 #        (excluded, {family: Address Type}, tags).
 #   v5 - VESDA Tools - Config v6: Sampling Point Tags - the Pipe Fitting and Pipe Accessory tag VESDA Sampling
 #        Address offers to place after addressing; show() returns the tags too.
-#   v4 - VESDA Tools - Config v5: Sampling Point can be Yes, No or Test Port (Set Selected to Test Port button, Show
-#        Test Ports); show() returns (excluded, sampling points, test ports).
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table, each with its types under
 it (double-click a family's name, or Expand All), as in Auto Circuit Config.
 
@@ -20,9 +20,10 @@ Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting and renum
 Type: how VESDA Sampling Address and Auto-Aspire treat it (blank = not a sampling point). Setting a family sets all its
 types; a type can be set on its own, and its family then shows <varies>. A type's setting wins over its family's.
 Families and types with settings that aren't loaded in this project are listed too, so they're kept (Refresh List
-removes them, after asking). Sampling Point Tags: the tags offered after addressing.
+removes them, after asking). VESDA Sampling Address: the tag offered after addressing, and the Standard Hole Size (a hole of any other size is
+addressed P#:S#:H#:size).
 show(doc) -> (families excluded, {family: Address Type}, {'Family : Type': excluded}, {'Family : Type': Address Type},
-{category id: tag label}) after Save, else None."""
+{category id: tag label}, Standard Hole Size or None) after Save, else None."""
 import clr
 clr.AddReference("System.Data")             # needed before System.Data can be imported
 clr.AddReference("PresentationCore")
@@ -40,6 +41,7 @@ VARIES = "<varies>"
 NOT_LOADED = "(not loaded in this project)"
 OPEN, CLOSED = u"▾", u"▸"
 INDENT = u"      "
+NO_STANDARD = "(none)"
 
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -79,12 +81,14 @@ WINDOW_XAML = """
                                         Width="120"/>
             </DataGrid.Columns>
         </DataGrid>
-        <GroupBox Grid.Row="3" Header="Sampling Point Tags (offered after VESDA Sampling Address; skipped where already tagged)" Margin="0,10,0,0">
+        <GroupBox Grid.Row="3" Header="VESDA Sampling Address" Margin="0,10,0,0">
             <StackPanel Orientation="Horizontal" Margin="6">
-                <TextBlock Text="Pipe Fitting tag:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock Text="Sampling point tag:" VerticalAlignment="Center" Margin="0,0,6,0"
+                           ToolTip="Offered after addressing; sampling points that already have it in the view are skipped"/>
                 <ComboBox x:Name="tag_fitting_box" Width="300" Margin="0,0,16,0"/>
-                <TextBlock Text="Pipe Accessory tag:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <ComboBox x:Name="tag_accessory_box" Width="300"/>
+                <TextBlock Text="Standard Hole Size:" VerticalAlignment="Center" Margin="0,0,6,0"
+                           ToolTip="A hole of any other size is addressed P#:S#:H#:size, e.g. P1:S0:H3:1/8&quot;"/>
+                <ComboBox x:Name="hole_size_box" Width="100"/>
             </StackPanel>
         </GroupBox>
         <DockPanel Grid.Row="4" Margin="0,10,0,0" LastChildFill="False">
@@ -238,7 +242,7 @@ class VesdaConfigWindow(forms.WPFWindow):
     # ---------- Tags ----------
     def _tag_boxes(self):
         import device_tags as dt
-        return {dt.PIPE_FITTING: self.tag_fitting_box, dt.PIPE_ACCESSORY: self.tag_accessory_box}
+        return {dt.PIPE_FITTING: self.tag_fitting_box}
 
     def _show_tags(self, doc):
         import device_tags as dt
@@ -249,6 +253,9 @@ class VesdaConfigWindow(forms.WPFWindow):
                 items.append(saved[cat])        # kept even when it isn't loaded in this project
             box.ItemsSource = items
             box.SelectedItem = saved.get(cat) or dt.NONE_LABEL
+        import aspire_export as ax              # the hole sizes ASPIRE knows
+        self.hole_size_box.ItemsSource = [NO_STANDARD] + list(ax.HOLE_SIZES)
+        self.hole_size_box.SelectedItem = vps.standard_hole_size() or NO_STANDARD
 
     def _tags(self):
         import device_tags as dt
@@ -402,7 +409,9 @@ class VesdaConfigWindow(forms.WPFWindow):
                     type_types[vps.type_key(family, str(t["Type"]))] = str(t["Sampling"])
             elif addr:
                 fam_types[family] = addr
-        self.result = (fam_excluded, fam_types, type_excluded, type_types, self._tags())
+        size = self.hole_size_box.SelectedItem
+        self.result = (fam_excluded, fam_types, type_excluded, type_types, self._tags(),
+                       None if size in (None, NO_STANDARD) else u"%s" % size)
         self.Close()
 
     def cancel_click(self, sender, args):
@@ -411,7 +420,7 @@ class VesdaConfigWindow(forms.WPFWindow):
 
 def show(doc):
     """Shows the window; (families excluded, {family: Address Type}, {'Family : Type': excluded}, {'Family : Type':
-    Address Type}, {category id: tag}) after Save, else None."""
+    Address Type}, {category id: tag}, Standard Hole Size or None) after Save, else None."""
     rows = vps.config_rows(doc)
     if not rows:
         ec.alert("No Pipe Fitting or Pipe Accessory families are loaded in this project.", title=TITLE)
