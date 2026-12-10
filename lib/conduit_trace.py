@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_trace module - version v10
+# conduit_trace module - version v11
 # Change log (last change first):
+#   v11 - VESDA Sampling Address v11 / Auto-Aspire v11 / VESDA Pipe Swap v12: the gap check also joins a fitting's
+#         open port to a straight pipe whose centre line runs within the gap of it, in line with the port, when
+#         that pipe's nearer end is open (a pipe that runs into or stops short inside the fitting); both ways.
 #   v10 - VESDA Sampling Address v10 / Auto-Aspire v10 / VESDA Pipe Swap v11: connected_elements and walk take an
 #         optional gap: an end that isn't connected joins an open end of another element within that distance (a
 #         pipe that looks joined but isn't); PIPE_GAP = 1". Without gap nothing changes for the conduit tools.
@@ -13,8 +16,6 @@
 #        random conduit networks.
 #   v7 - Auto Circuit - SLC v3 / NAC v4 / Voice v4: follow / trace_downstream take prefer (devices the user
 #        chose): at a split their side comes first, ahead of the tee rule; end_on_its_side for a run to an end device.
-#   v6 - VESDA Pipe Swap v1: conduit_connectors, connected_elements and walk take an optional domain (default
-#        conduit, so nothing changes for the conduit tools); VESDA Pipe Swap walks pipe runs with Domain.DomainPiping.
 """Follows conduit from one device to the devices downstream of it, in order of connection.
 
 The one copy of the conduit tracing: used by Address NAC / Voice, Address SLC (through slc_addressing),
@@ -89,17 +90,103 @@ def open_ends_near(el, connector, gap, domain=CONDUIT):
     return out
 
 
+def segment_distance(p, a, b):
+    """(distance from point p to the segment a-b, position along it 0..1); points have X, Y, Z."""
+    d = (b.X - a.X, b.Y - a.Y, b.Z - a.Z)
+    v = (p.X - a.X, p.Y - a.Y, p.Z - a.Z)
+    length2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+    t = 0.0 if length2 <= 1e-12 else max(0.0, min(1.0, (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / length2))
+    q = (v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2])
+    return (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]) ** 0.5, t
+
+
+def in_line(direction, a, b, tolerance=0.9):
+    """True when direction (X, Y, Z, unit) runs along the segment a-b (|cos| of the angle at least tolerance)."""
+    d = (b.X - a.X, b.Y - a.Y, b.Z - a.Z)
+    length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) ** 0.5
+    if length <= 1e-9:
+        return False
+    return abs(direction.X * d[0] + direction.Y * d[1] + direction.Z * d[2]) / length >= tolerance
+
+
+def _line_ends(el):
+    """End points of a straight pipe or conduit (its location line), or None for fittings, devices and flex."""
+    try:
+        curve = el.Location.Curve
+        curve.Direction                         # only a Line has one
+        return curve.GetEndPoint(0), curve.GetEndPoint(1)
+    except Exception:
+        return None
+
+
+def _nearest(el, point, domain):
+    """el's connector of the domain nearest point, or None."""
+    best = None
+    for c in conduit_connectors(el, domain):
+        try:
+            d = c.Origin.DistanceTo(point)
+            if best is None or d < best[0]:
+                best = (d, c)
+        except Exception:
+            pass
+    return best[1] if best else None
+
+
+def overlaps_near(el, connector, gap, domain=CONDUIT):
+    """A fitting's open port and a straight pipe whose centre line passes within gap of it, in line with the port,
+    whose nearer end is open (the pipe runs into, or stops short inside, the fitting): from the fitting's port the
+    pipe, from the pipe's open end the fitting."""
+    from Autodesk.Revit.DB import FilteredElementCollector, BoundingBoxIntersectsFilter, Outline, XYZ
+    own, out = eid_int(el.Id), []
+    try:
+        o = connector.Origin
+        g = XYZ(gap, gap, gap)
+        ends = _line_ends(el)
+        if ends is None:
+            box = Outline(o - g, o + g)
+        else:
+            bb = el.get_BoundingBox(None)
+            box = Outline(bb.Min - g, bb.Max + g)
+        found = FilteredElementCollector(el.Document).WherePasses(BoundingBoxIntersectsFilter(box)) \
+            .WhereElementIsNotElementType()
+    except Exception:
+        return []
+    for e in found:
+        try:
+            if eid_int(e.Id) == own:
+                continue
+            other = _line_ends(e)
+            if ends is None and other is not None:          # fitting port -> pipe through it
+                a, b = other
+                if segment_distance(o, a, b)[0] <= gap + 1e-9 and in_line(connector.CoordinateSystem.BasisZ, a, b) \
+                        and _nearest(e, o, domain) is not None and not _nearest(e, o, domain).IsConnected:
+                    out.append(e)
+            elif ends is not None and other is None:        # pipe end -> fitting port on its line
+                a, b = ends
+                for c in conduit_connectors(e, domain):
+                    if c.IsConnected:
+                        continue
+                    p = c.Origin
+                    if segment_distance(p, a, b)[0] <= gap + 1e-9 and in_line(c.CoordinateSystem.BasisZ, a, b) \
+                            and connector.Origin.DistanceTo(p) <= _nearest(el, p, domain).Origin.DistanceTo(p) + 1e-9:
+                        out.append(e)
+                        break
+        except Exception:
+            pass
+    return out
+
+
 def connected_elements(el, domain=CONDUIT, gap=None):
     """One list per conduit connector (or connector of the given domain) of el: the elements physically joined
     to that connector. With gap (feet), a connector that isn't connected gets the elements with an open end within
-    gap of it (open_ends_near)."""
+    gap of it (open_ends_near) or, failing that, a fitting / straight pipe overlap within gap (overlaps_near)."""
     groups = []
     own = eid_int(el.Id)
     for c in conduit_connectors(el, domain):
         group = []
         try:
             if gap and not c.IsConnected:
-                group = open_ends_near(el, c, gap, domain)
+                group = open_ends_near(el, c, gap, domain) or overlaps_near(el, c, gap, domain)
             elif c.IsConnected:
                 for r in c.AllRefs:
                     try:

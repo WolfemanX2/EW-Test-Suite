@@ -111,7 +111,8 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Exports VESDA detectors' pipe runs straight to an ASPIRE project file (`.aspire`), every chosen detector in one file. Choose the detectors by Select from List (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in Model, then tick the pipe types to follow, as in VESDA Pipe Lengths.
 - Each run is a pipe (PORT #): elbows → Bend 90 or Bend 45, whichever the elbow's Angle parameter is closer to, Union fittings → Socket Union, a tee the run goes straight through → Branch (side outlet in a new section, the run carrying on in another), a tee fed through its side → Tee (each side its own section). Directions relative to the detector: F / B / L / R / U / D or two of them (BL, FR ...).
 - By Address Type: In Pipe → Hole, End Cap → End Cap, Test Port → Test Point (a run or branch ending in a bare pipe ends in a Test Point too), Barb / Capillary → Capillary (at the point on the run the drop leaves from, in the drop's direction, 15' tube; a barb and the capillary off it are one). Hole size from the end of the type name (INSERT 5/64" → 5/64"). Distances rounded up to the next 1/2"; a pipe's length is its pipe out to the last sample point of each section.
-- Pipe ends within 1" of each other count as joined (pipes that look joined but aren't), here and in VESDA Pipe Swap and Sampling Address. A branch fitting with nothing joined on one side is listed and selected before the export, which goes on only if you choose.
+- Pipe and fitting ends within 1" of each other count as joined (pipes that look joined but aren't), as does a fitting's open port with a pipe running into it or stopping just short, here and in VESDA Pipe Swap and Sampling Address. A branch fitting with nothing joined on one side is listed and selected before the export, which goes on only if you choose.
+- A detector's pipes go in PORT # order. ASPIRE numbers them from 1, so a detector using pipes 2, 3, 4 shows them in ASPIRE as pipes 1, 2, 3 (each keeps its PORT # name); the summary notes it.
 - Project = the Revit file name, Installer = Nexus, Date = today. Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the family or type name (asked if not found); End Cap Usage = Create a Balanced Design; detection criteria asked (VEWFD, EWFD, or Other: High / Low Sens below / above 300fpm), setting the NFPA-UL268 limit, target and thresholds; with several detectors, asks whether they all use the same criteria; Aspirator Speed 80% of the type's maximum (VEU 8, VEP / VEP-1 4, VES 8); safety factor 0%. ASPIRE recalculates flows, pressures and transport times.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
@@ -292,7 +293,7 @@ share are in `lib/addressing_ui.py`.
 | lib/nac_voice_eol.py | v1 |
 | lib/nac_voice_config_editor.py | v1 |
 | lib/nac_voice_types.py | v11 |
-| lib/conduit_trace.py | v10 |
+| lib/conduit_trace.py | v11 |
 | SLC Riser | v66 |
 | NAC Riser | v36 |
 | VESDANET Riser | v8 |
@@ -310,13 +311,13 @@ share are in `lib/addressing_ui.py`.
 | Tag Shared Params | v1 |
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
-| VESDA Pipe Swap | v11 |
+| VESDA Pipe Swap | v12 |
 | VESDA Tools - Config | v11 |
 | lib/vesda_pipe_swap.py | v16 |
 | VESDA Pipe Lengths | v11 |
-| VESDA Sampling Address | v10 |
-| Auto-Aspire | v10 |
-| lib/aspire_export.py | v10 |
+| VESDA Sampling Address | v11 |
+| Auto-Aspire | v11 |
+| lib/aspire_export.py | v11 |
 | lib/vesda_pipe_lengths.py | v17 |
 | lib/vesda_config_editor.py | v10 |
 | lib/device_tags.py | v1 |

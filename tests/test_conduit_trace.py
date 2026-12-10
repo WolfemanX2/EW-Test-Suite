@@ -84,5 +84,29 @@ class TraceDownstream(unittest.TestCase):
         self.assertEqual(order[:6], ["D1", "D2", "D3", "D4", "Db5", "D5"])
 
 
+class P(object):
+    def __init__(self, x, y, z):
+        self.X, self.Y, self.Z = x, y, z
+
+
+class GapGeometry(unittest.TestCase):
+    """The 1" check's geometry: a fitting port on (or near) a pipe's centre line, in line with it."""
+    def test_point_on_and_off_the_line(self):
+        a, b = P(0, 0, 0), P(10, 0, 0)
+        d, t = ct.segment_distance(P(4, 0.05, 0), a, b)
+        self.assertAlmostEqual(d, 0.05)
+        self.assertAlmostEqual(t, 0.4)
+        d, t = ct.segment_distance(P(10.05, 0, 0), a, b)     # just past the end
+        self.assertAlmostEqual(d, 0.05)
+        self.assertEqual(t, 1.0)
+        self.assertGreater(ct.segment_distance(P(5, 1, 0), a, b)[0], ct.PIPE_GAP)
+
+    def test_in_line(self):
+        a, b = P(0, 0, 0), P(0, 10, 0)
+        self.assertTrue(ct.in_line(P(0, -1, 0), a, b))
+        self.assertFalse(ct.in_line(P(1, 0, 0), a, b))
+        self.assertFalse(ct.in_line(P(0, 1, 0), a, a))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v10
+# Auto-Aspire script - version v11
+# v11 - the 1" check also joins a fitting's open port to a pipe running into it; a detector's pipes go in PORT #
+#       order, and the summary notes when ASPIRE will number them differently (model pipes 2, 3, 4 -> ASPIRE 1, 2, 3)
 # v10 - pipe ends within 1" of each other count as joined; a branch with nothing joined on one side is reported
 #       (and selected) before the export, which goes on only if you choose
 # v9 - Bend 45 or 90 from the elbow's Angle (whichever it is closer to), not its family name
@@ -16,7 +18,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v10"
+__title__ = "Auto-Aspire v11"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -39,7 +41,8 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "is opened." "\n\n"
            "Pipe ends within 1\" of each other count as joined (a pipe that looks joined but isn't). A branch "
            "fitting with nothing joined on one side is listed and selected before the export, which goes on only if "
-           "you choose.")
+           "you choose. ASPIRE numbers a detector's pipes from 1 (model pipes 2, 3, 4 show as 1, 2, 3); the summary "
+           "notes it.")
 
 from pyrevit import revit, forms
 import System
@@ -145,6 +148,11 @@ def main():
             if items:
                 pipes.append((run.port, items, length, holes))
         if pipes:
+            pipes.sort(key=lambda r: (0, int(r[0])) if (u"%s" % r[0]).isdigit() else (1, u"%s" % r[0]))
+            moved = ax.aspire_pipe_numbers([r[0] for r in pipes])
+            if moved:
+                notes.append(u"%s: ASPIRE numbers its pipes from 1, so %s (each keeps its PORT # name)."
+                             % (panel, u", ".join(u"model pipe %s is ASPIRE pipe %d" % m for m in moved)))
             detectors.append(ax.Detector(panel, dtype, chosen[label], pipes))
         else:
             notes.append("%s: no elbows, sample points or test ports on its runs of the ticked pipe types, so it "

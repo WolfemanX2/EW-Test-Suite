@@ -233,5 +233,12 @@ class Project(unittest.TestCase):
         self.assertEqual((hole.get("holediameter"), hole.get("distance")), ('5/64"', "30'"))
 
 
+class PipeNumbers(unittest.TestCase):
+    def test_model_pipes_two_to_four(self):
+        self.assertEqual(ax.aspire_pipe_numbers([2, 3, 4]), [(2, 1), (3, 2), (4, 3)])
+        self.assertEqual(ax.aspire_pipe_numbers([1, 2]), [])
+        self.assertEqual(ax.aspire_pipe_numbers([1, 3]), [(3, 2)])
+
+
 if __name__ == "__main__":
     unittest.main()
