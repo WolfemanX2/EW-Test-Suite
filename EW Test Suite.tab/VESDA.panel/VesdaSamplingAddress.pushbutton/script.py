@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v7
+# VESDA Sampling Address script - version v8
+# v8 - asks first whether to address one detector or several; several are addressed together (one Undo, one tag
+#      question)
 # v7 - Address Types by type as well as by family (VESDA Tools - Config v9)
 # v6 - families picked by Address Type (End Cap, In Pipe, Barb, Capillary: P#:S#:H#; Test Port: P#:S#:TP); a
 #      Capillary joined by flex to an addressed point on the run copies its address, else gets its own H#
@@ -26,6 +28,7 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "addressed point on the run (e.g. its Barb) copies that address; otherwise it gets its own H#.\n"
            "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "
            "sampling tee) gets the same ADDRESS as that one and isn't counted as a hole of its own.\n\n"
+           "First choose One Detector or Multiple Detectors. "
            "Select the detector (a Fire Alarm Device) or its tag first, or choose it when asked (Select from List: "
            "detectors with a Panel # parameter and VEP, VES or VEU in the family or type name; or Select in Model), then tick the pipe "
            "types to follow. Sections and holes are numbered the same way VESDA Pipe Lengths lists them.\n\n"
@@ -42,6 +45,7 @@ import vesda_pipe_lengths as vpl        # the trace, picking and address order (
 import device_tags as dt                # tagging after addressing (lib/device_tags.py)
 
 TITLE = "VESDA Sampling Address"
+ONE, SEVERAL = "One Detector", "Multiple Detectors"
 
 doc = revit.doc
 uidoc = revit.uidoc
@@ -53,21 +57,30 @@ def main():
                  title=TITLE)
         return
 
-    device = vpl.pick_detector(doc, uidoc, TITLE)
-    if device is None:
+    how = forms.CommandSwitchWindow.show([ONE, SEVERAL],
+                                         message="%s: update the sampling points of one detector or several?" % TITLE)
+    if not how:
         return
-    if not vpl.run_starts(device):
-        ec.alert("No pipe is connected to this device's pipe connectors.", title=TITLE)
+    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=(how == SEVERAL))
+    if not devices:
         return
+    with_pipe = [d for d in devices if vpl.run_starts(d)]
+    if not with_pipe:
+        ec.alert("No pipe is connected to the chosen detector%s' pipe connectors."
+                 % ("" if len(devices) == 1 else "s"), title=TITLE)
+        return
+    skipped_devices = len(devices) - len(with_pipe)
 
-    allowed = vpl.choose_pipe_types(doc, device, TITLE)
+    allowed = vpl.choose_pipe_types(doc, with_pipe, TITLE)
     if not allowed:
         return
 
-    plan = vpl.address_plan(doc, device, allowed)
+    plan = []
+    for device in with_pipe:
+        plan += vpl.address_plan(doc, device, allowed)
     if not plan:
-        ec.alert("No sampling points (families with an Address Type) were found on this detector's runs of "
-                 "the ticked pipe types.", title=TITLE)
+        ec.alert("No sampling points (families with an Address Type) were found on the chosen detector%s' runs "
+                 "of the ticked pipe types." % ("" if len(with_pipe) == 1 else "s"), title=TITLE)
         return
 
     result = {"changed": [], "same": [], "skipped": [], "no_port": []}
@@ -84,10 +97,9 @@ def main():
         ec.alert(error, title=TITLE)
         return
 
-    runs = len(set(r for r, _, _ in plan))
-    vpl.select_with_tags(doc, uidoc, [device] + [el for _, el, _ in plan])
-    lines = ["%d sampling point%s on %d run%s:" % (len(plan), "" if len(plan) == 1 else "s",
-                                                  runs, "" if runs == 1 else "s"),
+    vpl.select_with_tags(doc, uidoc, with_pipe + [el for _, el, _ in plan])
+    lines = ["%d sampling point%s on %d detector%s:" % (len(plan), "" if len(plan) == 1 else "s",
+                                                       len(with_pipe), "" if len(with_pipe) == 1 else "s"),
              "  %d ADDRESS updated" % len(result["changed"]),
              "  %d already correct" % len(result["same"])]
     if result["skipped"]:
@@ -96,6 +108,9 @@ def main():
     if result["no_port"]:
         lines.append("  %d not changed - no number in the pipe type's name for P#: %s"
                      % (len(result["no_port"]), ", ".join(str(ec.eid_int(e.Id)) for e in result["no_port"][:20])))
+    if skipped_devices:
+        lines.append("  %d detector%s left out - no pipe connected" % (skipped_devices,
+                                                                     "" if skipped_devices == 1 else "s"))
     ec.alert("\n".join(lines), title=TITLE)
 
     addressed = [el for _, el, address in plan if address is not None and el not in result["skipped"]]
