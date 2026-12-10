@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v9
+# VESDA Sampling Address script - version v10
+# v10 - pipe ends within 1" of each other count as joined (pipes that look joined but aren't)
 # v9 - a hole whose size isn't the Standard Hole Size (VESDA Tools - Config) is addressed P#:S#:H#:size
 # v8 - asks first whether to address one detector or several; several are addressed together (one Undo, one tag
 #      question)

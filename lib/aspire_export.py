@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v9
+# aspire_export module - version v10
 # Change log (last change first):
+#   v10 - Auto-Aspire v10: pipe ends within 1" of each other count as joined (conduit_trace.PIPE_GAP); a branch
+#         fitting (3+ pipe ports, no Address Type) with a port joined to nothing is listed in AspireRun.open_branches.
 #   v9 - Auto-Aspire v9: Bend 45 or 90 from the elbow's Angle parameter (whichever it is closer to), not its family
 #        name; the family name (VP-ELB-45) only when the elbow has no Angle.
 #   v8 - Auto-Aspire v8: branches - a tee the run goes straight through is an ASPIRE Branch, a tee fed through its
@@ -12,8 +14,6 @@
 #        per run point); Coupling fittings -> Socket Union.
 #   v6 - Auto-Aspire v6: several detectors in one project file - one <detectorinstallation> each (project_xml takes
 #        a list of Detector).
-#   v5 - Auto-Aspire v5: ASPIRE's full list of NFPA-UL268 7th Edition limits (from its General tab); VEWFD and EWFD
-#        first (UL268_MAIN), the rest under Other (UL268_OTHER); the High Airflow guess removed.
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
@@ -460,6 +460,7 @@ class AspireRun(object):
     def __init__(self, port, entries):
         self.port, self.entries = port, entries
         self.notes = []
+        self.open_branches = []     # branch fittings with a port joined to nothing (not even within 1")
 
 
 def runs_for_device(doc, device, allowed_type_ids):
@@ -585,10 +586,20 @@ def runs_for_device(doc, device, allowed_type_ids):
                 cur = sides[0] if sides else None
             return entries
 
+        import conduit_trace as ct
+        open_branches = []
+        for i, _, _ in run.order:
+            if is_pipe(i) or label_of(i) in ITEM_FOR:
+                continue
+            groups = ct.connected_elements(els[i], ct.PIPING, ct.PIPE_GAP)
+            if len(groups) >= 3 and any(not g for g in groups):
+                open_branches.append(els[i])
+
         notes = []
         start = run.order[0][0] if run.order else None
         tree = sequence(start) if start is not None else []
         r = AspireRun(port if port is not None else run.number, tree)
         r.notes = notes
+        r.open_branches = open_branches
         out.append(r)
     return out, elements

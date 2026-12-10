@@ -67,6 +67,7 @@ Every tool's settings window lives in the **Tool Configs** drop-down (its own pa
 - Exports VESDA detectors' pipe runs straight to an ASPIRE project file (`.aspire`), every chosen detector in one file. Choose the detectors by Select from List (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in Model, then tick the pipe types to follow, as in VESDA Sampling Address.
 - Each run is a pipe (PORT #): elbows → Bend 90 or Bend 45, whichever the elbow's Angle parameter is closer to, Union fittings → Socket Union, a tee the run goes straight through → Branch (side outlet in a new section, the run carrying on in another), a tee fed through its side → Tee (each side its own section). Directions relative to the detector: F / B / L / R / U / D or two of them (BL, FR ...).
 - By Address Type: In Pipe → Hole, End Cap → End Cap, Test Port → Test Point (a run or branch ending in a bare pipe ends in a Test Point too), Barb / Capillary → Capillary (at the point on the run the drop leaves from, in the drop's direction, 15' tube; a barb and the capillary off it are one). Hole size from the end of the type name (INSERT 5/64" → 5/64"). Distances rounded up to the next 1/2"; a pipe's length is its pipe out to the last sample point of each section.
+- Pipe ends within 1" of each other count as joined (pipes that look joined but aren't), here and in VESDA Pipe Swap and Sampling Address. A branch fitting with nothing joined on one side is listed and selected before the export, which goes on only if you choose.
 - Project = the Revit file name, Installer = Nexus, Date = today. Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the family or type name (asked if not found); End Cap Usage = Create a Balanced Design; detection criteria asked (VEWFD, EWFD, or Other: High / Low Sens below / above 300fpm), setting the NFPA-UL268 limit, target and thresholds; with several detectors, asks whether they all use the same criteria; Aspirator Speed 80% of the type's maximum (VEU 8, VEP / VEP-1 4, VES 8); safety factor 0%. ASPIRE recalculates flows, pressures and transport times.
 
 ## Install
@@ -191,11 +192,11 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | Link Clash - Config | v6 |
 | Riser - Config | v22 |
 | VESDA Tools - Config | v11 |
-| VESDA Pipe Swap | v10 |
-| VESDA Sampling Address | v9 |
-| Auto-Aspire | v9 |
+| VESDA Pipe Swap | v11 |
+| VESDA Sampling Address | v10 |
+| Auto-Aspire | v10 |
 | lib/addressing_ui.py | v4 |
-| lib/aspire_export.py | v9 |
+| lib/aspire_export.py | v10 |
 | lib/auto_circuit.py | v10 |
 | lib/circuit_config.py | v7 |
 | lib/circuit_config_editor.py | v14 |
@@ -203,7 +204,7 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/circuit_rules.py | v2 |
 | lib/clash_rules.py | v6 |
 | lib/conduit_routing.py | v8 |
-| lib/conduit_trace.py | v9 |
+| lib/conduit_trace.py | v10 |
 | lib/config_store.py | v2 |
 | lib/device_tags.py | v1 |
 | lib/ew_common.py | v13 |
@@ -222,6 +223,6 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/slc_riser.py | v27 |
 | lib/slc_session.py | v7 |
 | lib/vesda_config_editor.py | v10 |
-| lib/vesda_pipe_lengths.py | v16 |
-| lib/vesda_pipe_swap.py | v15 |
+| lib/vesda_pipe_lengths.py | v17 |
+| lib/vesda_pipe_swap.py | v16 |
 | lib/vesdanet_riser.py | v5 |

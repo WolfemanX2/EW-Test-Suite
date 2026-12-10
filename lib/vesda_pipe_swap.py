@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v15
+# vesda_pipe_swap module - version v16
 # Change log (last change first):
+#   v16 - VESDA Pipe Swap v11: runs walked with conduit_trace's 1" gap (pipe ends that look joined but
+#         aren't).
 #   v15 - VESDA Tools - Config v10 / VESDA Sampling Address v9: standard_hole_size / save_standard_hole_size - a
 #         hole of another size is addressed P#:S#:H#:size.
 #   v14 - VESDA Tools - Config v9: settings by type as well as by family - a type's Exclude from Swapping / Address
@@ -10,9 +12,6 @@
 #         project with their fitting kind (config_rows and the window's Refresh List).
 #   v12 - VESDA Tools - Config v7: the Sampling Point column is now Address Type - End Cap, Test Port, In Pipe, Barb
 #         or Capillary (blank = not addressed), saved as address_types; older settings carry over (Yes -> In Pipe).
-#   v11 - VESDA Tools - Config v6 / VESDA Sampling Address v4: "tags" in the settings - the tag type for Pipe
-#         Fitting and for Pipe Accessory sampling points, offered after addressing (sampling_tags, save_tags,
-#         save_tag).
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -397,7 +396,7 @@ def sampling_reached(pipes, sampling_lower):
     def enter(n):
         return is_run_part(n) and not is_pipe(n)
     for p in pipes:
-        parent, elements, order = ct.walk(p, enter, domain=ct.PIPING)
+        parent, elements, order = ct.walk(p, enter, domain=ct.PIPING, gap=ct.PIPE_GAP)
         for i, el in elements.items():
             if i != ec.eid(p) and is_sampling(el, sampling_lower):
                 out[i] = el
@@ -427,7 +426,7 @@ def collect_run(starts, follow_run):
             continue
         if ec.eid(s) in found:
             continue
-        parent, elements, order = ct.walk(s, is_run_part, domain=ct.PIPING)
+        parent, elements, order = ct.walk(s, is_run_part, domain=ct.PIPING, gap=ct.PIPE_GAP)
         found.update(elements)
     return list(found.values())
 
@@ -625,10 +624,10 @@ def detectors(pipes):
     for p in pipes:
         if ec.eid(p) in out:
             continue
-        parent, elements, order = ct.walk(p, is_run_part, domain=ct.PIPING)
+        parent, elements, order = ct.walk(p, is_run_part, domain=ct.PIPING, gap=ct.PIPE_GAP)
         found = None
         for el in elements.values():
-            for group in ct.connected_elements(el, ct.PIPING):
+            for group in ct.connected_elements(el, ct.PIPING, ct.PIPE_GAP):
                 for n in group:
                     if found is None and ec.is_device(n):
                         found = n
@@ -681,7 +680,7 @@ class Plan(object):
             # joined only to other fittings (an elbow on a tee) is part of the run and is swapped; one joined to flex
             # pipe but no rigid pipe (out on a sampling branch) is left as it is. Flex pipes are never changed.
             joined_pipes, on_flex = [], False
-            for group in ct.connected_elements(e, ct.PIPING):
+            for group in ct.connected_elements(e, ct.PIPING, ct.PIPE_GAP):
                 joined_pipes.extend(n for n in group if is_pipe(n))
                 on_flex = on_flex or any(is_flex(n) for n in group)
             if any(ec.eid(n) not in pipe_ids for n in joined_pipes):
@@ -710,7 +709,7 @@ class Plan(object):
         out = {}
         for e in self.pipes + self.fittings + self.sampling:
             out[ec.eid(e)] = e
-            for group in ct.connected_elements(e, ct.PIPING):
+            for group in ct.connected_elements(e, ct.PIPING, ct.PIPE_GAP):
                 for n in group:
                     out[ec.eid(n)] = n
         return out
