@@ -310,14 +310,14 @@ share are in `lib/addressing_ui.py`.
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
 | VESDA Pipe Swap | v10 |
-| VESDA Tools - Config | v10 |
+| VESDA Tools - Config | v11 |
 | lib/vesda_pipe_swap.py | v15 |
 | VESDA Pipe Lengths | v11 |
 | VESDA Sampling Address | v9 |
 | Auto-Aspire | v9 |
 | lib/aspire_export.py | v9 |
 | lib/vesda_pipe_lengths.py | v16 |
-| lib/vesda_config_editor.py | v9 |
+| lib/vesda_config_editor.py | v10 |
 | lib/device_tags.py | v1 |
 | Save Position | v1 |
 | Apply Position | v2 |

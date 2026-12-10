@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v10
+# VESDA Tools - Config script - version v11
+# v11 - 3/32" in the Standard Hole Size choices
 # v10 - Pipe Accessory tag removed; Standard Hole Size (a hole of another size is addressed P#:S#:H#:size)
 # v9 - each family's types under it, set by family or by type (as in Auto Circuit Config)
 # v8 - Refresh List: adds loaded fitting / accessory families missing from the table, removes ones not loaded here
@@ -11,7 +12,7 @@
 # v3 - the families as a table: Family Name, Fitting Type, Exclude from Swapping (Yes / No) (lib/vesda_config_editor)
 # v2 - a new user starts from the office default (config/vesda_pipe_swap.default.json)
 # v1 - new: tick which pipe fitting / pipe accessory families are VESDA sampling points
-__title__ = "VESDA Tools - Config v10"
+__title__ = "VESDA Tools - Config v11"
 __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this project (one row per family) with their "
            "Fitting Type. Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family and updates the P# "
            "of its ADDRESS. Address Type (End Cap, Test Port, In Pipe, Barb, Capillary; blank = not a sampling "

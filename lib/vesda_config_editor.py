@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v9
+# vesda_config_editor module - version v10
 # Change log (last change first):
+#   v10 - VESDA Tools - Config v11: 3/32" added to the Standard Hole Size choices (HOLE_SIZE_CHOICES).
 #   v9 - VESDA Tools - Config v10: Pipe Accessory tag removed (not used); Standard Hole Size setting (a hole of
 #        another size is addressed P#:S#:H#:size); show() returns it too.
 #   v8 - VESDA Tools - Config v9: each family's types listed under it (double-click a family, or Expand All), as in
@@ -11,8 +12,6 @@
 #   v6 - VESDA Tools - Config v7: Sampling Point column replaced by Address Type (End Cap, Test Port, In Pipe, Barb,
 #        Capillary, blank = not addressed); Set Selected sets the chosen column to the chosen value; show() returns
 #        (excluded, {family: Address Type}, tags).
-#   v5 - VESDA Tools - Config v6: Sampling Point Tags - the Pipe Fitting and Pipe Accessory tag VESDA Sampling
-#        Address offers to place after addressing; show() returns the tags too.
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table, each with its types under
 it (double-click a family's name, or Expand All), as in Auto Circuit Config.
 
@@ -42,6 +41,7 @@ NOT_LOADED = "(not loaded in this project)"
 OPEN, CLOSED = u"▾", u"▸"
 INDENT = u"      "
 NO_STANDARD = "(none)"
+HOLE_SIZE_CHOICES = ['5/64"', '3/32"', '1/8"', '9/64"', '5/32"', '11/64"', '3/16"', '13/64"', '1/4"']
 
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -253,8 +253,7 @@ class VesdaConfigWindow(forms.WPFWindow):
                 items.append(saved[cat])        # kept even when it isn't loaded in this project
             box.ItemsSource = items
             box.SelectedItem = saved.get(cat) or dt.NONE_LABEL
-        import aspire_export as ax              # the hole sizes ASPIRE knows
-        self.hole_size_box.ItemsSource = [NO_STANDARD] + list(ax.HOLE_SIZES)
+        self.hole_size_box.ItemsSource = [NO_STANDARD] + HOLE_SIZE_CHOICES
         self.hole_size_box.SelectedItem = vps.standard_hole_size() or NO_STANDARD
 
     def _tags(self):
