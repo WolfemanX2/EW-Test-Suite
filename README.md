@@ -190,7 +190,7 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | Auto Circuit Config | v14 |
 | Link Clash - Config | v6 |
 | Riser - Config | v22 |
-| VESDA Tools - Config | v10 |
+| VESDA Tools - Config | v11 |
 | VESDA Pipe Swap | v10 |
 | VESDA Sampling Address | v9 |
 | Auto-Aspire | v9 |
@@ -221,7 +221,7 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/slc_config_editor.py | v4 |
 | lib/slc_riser.py | v27 |
 | lib/slc_session.py | v7 |
-| lib/vesda_config_editor.py | v9 |
+| lib/vesda_config_editor.py | v10 |
 | lib/vesda_pipe_lengths.py | v16 |
 | lib/vesda_pipe_swap.py | v15 |
 | lib/vesdanet_riser.py | v5 |

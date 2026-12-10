@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v10
+# VESDA Tools - Config script - version v11
+# v11 - 3/32" in the Standard Hole Size choices
 # v10 - Pipe Accessory tag removed; Standard Hole Size (a hole of another size is addressed P#:S#:H#:size)
 # v9 - each family's types under it, set by family or by type (as in Auto Circuit Config)
 # v8 - Refresh List: adds loaded fitting / accessory families missing from the table, removes ones not loaded here
