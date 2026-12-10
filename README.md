@@ -64,7 +64,7 @@ Every tool's settings window lives in the **Tool Configs** drop-down (its own pa
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto-Aspire
 - Exports VESDA detectors' pipe runs straight to an ASPIRE project file (`.aspire`), every chosen detector in one file. Choose the detectors by Select from List (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in Model, then tick the pipe types to follow, as in VESDA Sampling Address.
-- Each run is a pipe (PORT #): elbows → Bend 90 (a VP-ELB-45 whose Angle isn't 90° → Bend 45), Union fittings → Socket Union, a tee the run goes straight through → Branch (side outlet in a new section, the run carrying on in another), a tee fed through its side → Tee (each side its own section). Directions relative to the detector: F / B / L / R / U / D or two of them (BL, FR ...).
+- Each run is a pipe (PORT #): elbows → Bend 90 or Bend 45, whichever the elbow's Angle parameter is closer to, Union fittings → Socket Union, a tee the run goes straight through → Branch (side outlet in a new section, the run carrying on in another), a tee fed through its side → Tee (each side its own section). Directions relative to the detector: F / B / L / R / U / D or two of them (BL, FR ...).
 - By Address Type: In Pipe → Hole, End Cap → End Cap, Test Port → Test Point (a run or branch ending in a bare pipe ends in a Test Point too), Barb / Capillary → Capillary (at the point on the run the drop leaves from, in the drop's direction, 15' tube; a barb and the capillary off it are one). Hole size from the end of the type name (INSERT 5/64" → 5/64"). Distances rounded up to the next 1/2"; a pipe's length is its pipe out to the last sample point of each section.
 - Project = the Revit file name, Installer = Nexus, Date = today. Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the family or type name (asked if not found); End Cap Usage = Create a Balanced Design; detection criteria asked (VEWFD, EWFD, or Other: High / Low Sens below / above 300fpm), setting the NFPA-UL268 limit, target and thresholds; with several detectors, asks whether they all use the same criteria; Aspirator Speed 80% of the type's maximum (VEU 8, VEP / VEP-1 4, VES 8); safety factor 0%. ASPIRE recalculates flows, pressures and transport times.
 
@@ -192,9 +192,9 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | VESDA Tools - Config | v9 |
 | VESDA Pipe Swap | v10 |
 | VESDA Sampling Address | v8 |
-| Auto-Aspire | v8 |
+| Auto-Aspire | v9 |
 | lib/addressing_ui.py | v4 |
-| lib/aspire_export.py | v8 |
+| lib/aspire_export.py | v9 |
 | lib/auto_circuit.py | v10 |
 | lib/circuit_config.py | v7 |
 | lib/circuit_config_editor.py | v14 |
