@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v10
+# VESDA Sampling Address script - version v12
+# v12 - code audit: the trace asks Revit about each element once (faster on big runs); no change in use
+# v11 - the 1" check also joins a fitting's open port to a pipe running into it (fittings as well as pipes)
 # v10 - pipe ends within 1" of each other count as joined (pipes that look joined but aren't)
 # v9 - a hole whose size isn't the Standard Hole Size (VESDA Tools - Config) is addressed P#:S#:H#:size
 # v8 - asks first whether to address one detector or several; several are addressed together (one Undo, one tag

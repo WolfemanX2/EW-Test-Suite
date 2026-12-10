@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v10
+# aspire_export module - version v12
 # Change log (last change first):
+#   v12 - Code audit (Auto-Aspire v12): runs_for_device runs inside conduit_trace.link_cache;
+#         direction_letter (unused) removed.
+#   v11 - Auto-Aspire v11: aspire_pipe_numbers - a detector's model pipe numbers against ASPIRE's 1, 2, 3 ... (e.g.
+#         pipes 2, 3, 4 on a detector with fewer than 4 pipes), for a note in the summary.
 #   v10 - Auto-Aspire v10: pipe ends within 1" of each other count as joined (conduit_trace.PIPE_GAP); a branch
 #         fitting (3+ pipe ports, no Address Type) with a port joined to nothing is listed in AspireRun.open_branches.
 #   v9 - Auto-Aspire v9: Bend 45 or 90 from the elbow's Angle parameter (whichever it is closer to), not its family
@@ -9,11 +13,6 @@
 #        side is a Tee, each side a nested section; detection criteria (VEWFD, EWFD, High / Low Sens below / above
 #        300fpm) set the limit, target and thresholds; two-letter directions (BL, FR ...); Bend 45 id BEND_45;
 #        only Union fittings are Socket Unions; a run or branch ending in a bare pipe ends in a Test Point.
-#   v7 - Auto-Aspire v7: Address Types from VESDA Tools - Config - In Pipe -> Hole, End Cap -> End Cap, Test Port ->
-#        Test Point, Barb / Capillary -> Capillary (at the point on the run, the drop's direction, 15' tube, one
-#        per run point); Coupling fittings -> Socket Union.
-#   v6 - Auto-Aspire v6: several detectors in one project file - one <detectorinstallation> each (project_xml takes
-#        a list of Detector).
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
@@ -168,12 +167,6 @@ def direction_letters(direction):
     if not letters or None in letters:
         return None
     return u"".join(sorted(set(letters), key=LETTER_ORDER.index))
-
-
-def direction_letter(direction):
-    """Kept for older callers: the first letter of direction_letters."""
-    letters = direction_letters(direction)
-    return letters[0] if letters else None
 
 
 def direction_vector(letters):
@@ -379,6 +372,12 @@ def _threshold(name, number, transport, minimum, setting, target=""):
         ("sensitivity.holeaggregation", "1"), ("displayen54target", target), ("sensitivity.targetachieved", "")])
 
 
+def aspire_pipe_numbers(ports):
+    """[(model pipe number, ASPIRE pipe number)] where they differ: ASPIRE numbers a detector's pipes 1, 2, 3 ... in
+    the order they're in the file, whatever the model's PORT # (each pipe keeps its PORT # name)."""
+    return [(p, n) for n, p in enumerate(ports, 1) if u"%s" % p != u"%d" % n]
+
+
 class Detector(object):
     """One detector installation: name (Panel #), type (VEU ...), criteria (a Criteria or its label), runs
     [(port, items, pipe length inches, sample points)]."""
@@ -466,6 +465,12 @@ class AspireRun(object):
 def runs_for_device(doc, device, allowed_type_ids):
     """([AspireRun], elements traced) - each run as a tree of Entry (lib/vesda_pipe_lengths): fittings in order with
     their kind, direction and distance from the detector; tees that split the run as SPLIT entries."""
+    import conduit_trace as ct
+    with ct.link_cache():
+        return _runs_for_device(doc, device, allowed_type_ids)
+
+
+def _runs_for_device(doc, device, allowed_type_ids):
     import ew_common as ec
     import vesda_pipe_swap as vps
     import vesda_pipe_lengths as vpl
@@ -586,7 +591,6 @@ def runs_for_device(doc, device, allowed_type_ids):
                 cur = sides[0] if sides else None
             return entries
 
-        import conduit_trace as ct
         open_branches = []
         for i, _, _ in run.order:
             if is_pipe(i) or label_of(i) in ITEM_FOR:

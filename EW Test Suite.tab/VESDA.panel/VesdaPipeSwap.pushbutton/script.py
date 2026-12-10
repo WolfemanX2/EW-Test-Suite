@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v11
+# VESDA Pipe Swap script - version v13
+# v13 - code audit: unused settings code removed from lib/vesda_pipe_swap; no change in use
+# v12 - the 1" check also joins a fitting's open port to a pipe running into it (fittings as well as pipes)
 # v11 - pipe ends within 1" of each other count as joined (pipes that look joined but aren't)
 # v10 - Exclude from Swapping read by type as well as by family (VESDA Tools - Config v9)
 # v9 - Multiple runs: select or preselect pipes on any number of runs, then choose Whole connected runs or Selected
