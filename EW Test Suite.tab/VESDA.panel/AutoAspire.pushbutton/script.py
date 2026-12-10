@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v9
+# Auto-Aspire script - version v10
+# v10 - pipe ends within 1" of each other count as joined; a branch with nothing joined on one side is reported
+#       (and selected) before the export, which goes on only if you choose
 # v9 - Bend 45 or 90 from the elbow's Angle (whichever it is closer to), not its family name
 # v8 - branches and tees as ASPIRE Branch / Tee sections; detection criteria (VEWFD, EWFD, Other: High / Low Sens)
 #      set the limit too, asked once for all detectors or per detector; only Union fittings are Socket Unions; bare
@@ -14,7 +16,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v9"
+__title__ = "Auto-Aspire v10"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -34,7 +36,10 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "asked (VEWFD, EWFD, or Other: High / Low Sens below / above 300fpm), which sets the NFPA-UL268 limit, "
            "target and thresholds too; with several detectors you choose whether they all use the same criteria; Aspirator Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fire 1 and "
            "Fire 2 shown, safety factor 0%. ASPIRE recalculates flows, pressures and transport times when the file "
-           "is opened.")
+           "is opened." "\n\n"
+           "Pipe ends within 1\" of each other count as joined (a pipe that looks joined but isn't). A branch "
+           "fitting with nothing joined on one side is listed and selected before the export, which goes on only if "
+           "you choose.")
 
 from pyrevit import revit, forms
 import System
@@ -122,7 +127,7 @@ def main():
     if not chosen:
         return
 
-    detectors, elements, unnamed = [], [], 0
+    detectors, elements, unnamed, open_branches = [], [], 0, []
     for device, dtype, label in zip(with_pipe, types, labels):
         panel = ec.named_value(device, "Panel #")
         if not panel:
@@ -134,6 +139,7 @@ def main():
         elements += traced
         pipes = []
         for run in runs:
+            open_branches += [(panel, run.port, b) for b in run.open_branches]
             items, length, holes, run_notes = ax.pipe_sections(run.entries, run.port)
             notes += [u"%s %s" % (panel, n) for n in run_notes + run.notes]
             if items:
@@ -147,6 +153,19 @@ def main():
         ec.alert("Nothing to export: no elbows, sample points or test ports were found on the chosen detectors' "
                  "runs of the ticked pipe types.", title=TITLE)
         return
+
+    if open_branches:
+        vpl.select_with_tags(doc, uidoc, [b for _, _, b in open_branches])
+        listed = ["%s PORT %s: %s (element %d)" % (p, port, vpl.element_name(doc, b), ec.eid_int(b.Id))
+                  for p, port, b in open_branches[:15]]
+        more = len(open_branches) - len(listed)
+        go = ec.alert("%d branch fitting%s with nothing joined on one side (not even within 1\"), so that side "
+                      "isn't in the export. They're selected in the model:\n\n%s%s"
+                      % (len(open_branches), "" if len(open_branches) == 1 else "s", "\n".join(listed),
+                         ("\n... and %d more" % more) if more > 0 else ""),
+                      sub_msg="Continue the export anyway?", title=TITLE, yes=True, no=True)
+        if not go:
+            return
 
     default = ("%s - %s" % (detectors[0].name, doc.Title)) if len(detectors) == 1 else doc.Title
     path = forms.save_file(file_ext="aspire", default_name=default, title="Save " + TITLE)

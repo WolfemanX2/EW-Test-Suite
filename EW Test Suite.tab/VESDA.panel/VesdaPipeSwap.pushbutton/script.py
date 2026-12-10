@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v10
+# VESDA Pipe Swap script - version v11
+# v11 - pipe ends within 1" of each other count as joined (pipes that look joined but aren't)
 # v10 - Exclude from Swapping read by type as well as by family (VESDA Tools - Config v9)
 # v9 - Multiple runs: select or preselect pipes on any number of runs, then choose Whole connected runs or Selected
 #      only; picks and the result are highlighted with their tags
@@ -14,7 +15,7 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v10"
+__title__ = "VESDA\nPipe Swap v11"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "

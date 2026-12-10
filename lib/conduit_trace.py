@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_trace module - version v9
+# conduit_trace module - version v10
 # Change log (last change first):
+#   v10 - VESDA Sampling Address v10 / Auto-Aspire v10 / VESDA Pipe Swap v11: connected_elements and walk take an
+#         optional gap: an end that isn't connected joins an open end of another element within that distance (a
+#         pipe that looks joined but isn't); PIPE_GAP = 1". Without gap nothing changes for the conduit tools.
 #   v9 - Auto Circuit - SLC v10 / NAC v9 / Voice v9: run_between / segment_between (the conduit and fittings
 #        between two devices), run_ends / segment_ends (the devices a run of conduit joins), conduits_leaving and
 #        is_conduit_fitting, for Add to Existing Circuit.
@@ -12,7 +15,6 @@
 #        chose): at a split their side comes first, ahead of the tee rule; end_on_its_side for a run to an end device.
 #   v6 - VESDA Pipe Swap v1: conduit_connectors, connected_elements and walk take an optional domain (default
 #        conduit, so nothing changes for the conduit tools); VESDA Pipe Swap walks pipe runs with Domain.DomainPiping.
-#   v5 - Code consolidation step 3 (no tool change): eid_int comes from ew_common.
 """Follows conduit from one device to the devices downstream of it, in order of connection.
 
 The one copy of the conduit tracing: used by Address NAC / Voice, Address SLC (through slc_addressing),
@@ -31,6 +33,7 @@ eid_int = ec.eid_int            # from ew_common
 
 CONDUIT = Domain.DomainCableTrayConduit
 PIPING = Domain.DomainPiping
+PIPE_GAP = 1.0 / 12.0           # feet: VESDA pipe ends this close count as joined (gap=PIPE_GAP)
 
 
 def conduit_connectors(el, domain=CONDUIT):
@@ -61,15 +64,43 @@ def conduit_connectors(el, domain=CONDUIT):
     return out
 
 
-def connected_elements(el, domain=CONDUIT):
+def open_ends_near(el, connector, gap, domain=CONDUIT):
+    """Elements (not el) with a connector of the domain that isn't connected, within gap (feet) of connector: the
+    pipe or fitting an open end almost meets."""
+    from Autodesk.Revit.DB import FilteredElementCollector, BoundingBoxIntersectsFilter, Outline, XYZ
+    try:
+        o = connector.Origin
+        box = Outline(o - XYZ(gap, gap, gap), o + XYZ(gap, gap, gap))
+        found = FilteredElementCollector(el.Document).WherePasses(BoundingBoxIntersectsFilter(box)) \
+            .WhereElementIsNotElementType()
+    except Exception:
+        return []
+    own, out = eid_int(el.Id), []
+    for e in found:
+        if eid_int(e.Id) == own:
+            continue
+        for c in conduit_connectors(e, domain):
+            try:
+                if not c.IsConnected and c.Origin.DistanceTo(o) <= gap + 1e-9:
+                    out.append(e)
+                    break
+            except Exception:
+                pass
+    return out
+
+
+def connected_elements(el, domain=CONDUIT, gap=None):
     """One list per conduit connector (or connector of the given domain) of el: the elements physically joined
-    to that connector."""
+    to that connector. With gap (feet), a connector that isn't connected gets the elements with an open end within
+    gap of it (open_ends_near)."""
     groups = []
     own = eid_int(el.Id)
     for c in conduit_connectors(el, domain):
         group = []
         try:
-            if c.IsConnected:
+            if gap and not c.IsConnected:
+                group = open_ends_near(el, c, gap, domain)
+            elif c.IsConnected:
                 for r in c.AllRefs:
                     try:
                         if r.ConnectorType == ConnectorType.Logical:
@@ -451,8 +482,9 @@ def conduit_length(el):
         return 0.0
 
 
-def walk(start, can_enter, limit=5000, domain=CONDUIT):
-    """Breadth-first walk over physically joined elements from start (joined through connectors of the domain).
+def walk(start, can_enter, limit=5000, domain=CONDUIT, gap=None):
+    """Breadth-first walk over physically joined elements from start (joined through connectors of the domain;
+    with gap, open ends within gap of each other count as joined).
     can_enter(element) -> False keeps the walk out of an element (it is not passed through).
     Returns (parent {id: parent id}, elements {id: element}, ids in the order reached)."""
     root = eid_int(start.Id)
@@ -462,7 +494,7 @@ def walk(start, can_enter, limit=5000, domain=CONDUIT):
         following = []
         for el in frontier:
             i = eid_int(el.Id)
-            for group in connected_elements(el, domain):
+            for group in connected_elements(el, domain, gap):
                 for n in group:
                     j = eid_int(n.Id)
                     if j in parent:

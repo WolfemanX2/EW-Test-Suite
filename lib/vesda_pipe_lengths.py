@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v16
+# vesda_pipe_lengths module - version v17
 # Change log (last change first):
+#   v17 - VESDA Sampling Address v10 / Auto-Aspire v10: pipe ends within 1" count as joined (conduit_trace gap);
+#         leaving_direction finds the port across such a gap.
 #   v16 - VESDA Sampling Address v9: a hole whose size (end of its type name) isn't the Standard Hole Size in VESDA
 #         Tools - Config is addressed P#:S#:H#:size (sampling_addresses size_of=).
 #   v15 - VESDA Tools - Config v9 / VESDA Sampling Address v7: Address Types read by type, else by family
@@ -10,8 +12,6 @@
 #   v13 - Auto-Aspire v6 / VESDA Pipe Lengths v10 / VESDA Sampling Address v5: detectors picked by Select from List
 #         (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in
 #         Model, one or several (pick_detectors, vesda_detectors, is_vesda_name); choose_pipe_types takes several.
-#   v12 - Auto-Aspire v1: parents / distances_from_start (each element's distance from the detector along the run)
-#         and bend_direction (a fitting's main and branch directions) split out for Auto-Aspire; no change in use.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -364,13 +364,21 @@ def leaving_direction(fitting, other_id):
         connectors = fitting.MEPModel.ConnectorManager.Connectors
     except Exception:
         return None
+    open_ends = []
     for c in connectors:
         try:
             for ref in c.AllRefs:
                 if ref.Owner is not None and ec.eid_int(ref.Owner.Id) == other_id:
                     return _xyz(c.CoordinateSystem.BasisZ)
+            if not c.IsConnected:
+                open_ends.append(c)
         except Exception:
             pass
+    # not joined: the open end that almost meets other_id (within conduit_trace.PIPE_GAP)
+    import conduit_trace as ct
+    for c in open_ends:
+        if any(ec.eid_int(e.Id) == other_id for e in ct.open_ends_near(fitting, c, ct.PIPE_GAP, ct.PIPING)):
+            return _xyz(c.CoordinateSystem.BasisZ)
     return None
 
 
@@ -391,7 +399,7 @@ def run_starts(device):
     """The elements joined to each pipe connector of the device: [(connector index, element)]."""
     import conduit_trace as ct
     out = []
-    for i, group in enumerate(ct.connected_elements(device, ct.PIPING)):
+    for i, group in enumerate(ct.connected_elements(device, ct.PIPING, ct.PIPE_GAP)):
         for el in group:
             out.append((i, el))
     return out
@@ -413,7 +421,7 @@ def connected_pipe_types(doc, device):
     for _, start in run_starts(device):
         if not enter(start):
             continue
-        parent, elements, order = ct.walk(start, enter, domain=ct.PIPING)
+        parent, elements, order = ct.walk(start, enter, domain=ct.PIPING, gap=ct.PIPE_GAP)
         for el in elements.values():
             if isinstance(el, (Pipe, FlexPipe)):
                 out[ec.eid_int(el.GetTypeId())] = (doc.GetElement(el.GetTypeId()), isinstance(el, FlexPipe))
@@ -426,7 +434,7 @@ def _neighbors(el_by_id):
 
     def neighbors(i):
         out = []
-        for group in ct.connected_elements(el_by_id[i], ct.PIPING):
+        for group in ct.connected_elements(el_by_id[i], ct.PIPING, ct.PIPE_GAP):
             for n in group:
                 j = ec.eid_int(n.Id)
                 el_by_id.setdefault(j, n)
@@ -762,7 +770,7 @@ def address_plan(doc, device, allowed_type_ids, sampling_lower=None, test_port_l
 
         def port_of(i, n):
             import conduit_trace as ct
-            for group in ct.connected_elements(els[i], ct.PIPING):
+            for group in ct.connected_elements(els[i], ct.PIPING, ct.PIPE_GAP):
                 for o in group:
                     j = ec.eid_int(o.Id)
                     if j in els and kind(j) == PIPE and number(j) is not None:
@@ -772,7 +780,7 @@ def address_plan(doc, device, allowed_type_ids, sampling_lower=None, test_port_l
         def on_run(i):
             """True for an element joined to a rigid pipe of the run."""
             import conduit_trace as ct
-            for group in ct.connected_elements(els[i], ct.PIPING):
+            for group in ct.connected_elements(els[i], ct.PIPING, ct.PIPE_GAP):
                 for o in group:
                     if ec.eid_int(o.Id) in els and kind(ec.eid_int(o.Id)) == PIPE:
                         return True
@@ -787,7 +795,7 @@ def address_plan(doc, device, allowed_type_ids, sampling_lower=None, test_port_l
             seen, todo, via_flex = set([i]), [(i, False)], False
             while todo:
                 cur, flexed = todo.pop()
-                for group in ct.connected_elements(els[cur], ct.PIPING):
+                for group in ct.connected_elements(els[cur], ct.PIPING, ct.PIPE_GAP):
                     for o in group:
                         j = ec.eid_int(o.Id)
                         if j in seen or j not in els:
