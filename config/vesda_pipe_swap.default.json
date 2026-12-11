@@ -1,7 +1,7 @@
 {
   "address_types": {
     "ASD_RemotePointPro_ScrewAnchor_R22": "Capillary",
-    "NEX-VESDA-TESTPOINT - R22": "Test Port"
+    "NEX-VESDA-TESTPOINT - R22": "Test Point"
   },
   "excluded_types": {},
   "sampling_families": [
@@ -16,15 +16,15 @@
   },
   "type_address_types": {
     "ASD-ConnectPointPro_Coupler_R22 : BARB_INS": "Barb",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 00": "In Pipe",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 1/4": "In Pipe",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 1/8": "In Pipe",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 11/64": "In Pipe",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 13/64": "In Pipe",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 3/32": "In Pipe",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 5/32": "In Pipe",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 5/64": "In Pipe",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 7/32": "In Pipe",
-    "ASD-ConnectPointPro_Coupler_R22 : INSERT 9/64": "In Pipe"
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 00": "Sampling Hole",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 1/4": "Sampling Hole",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 1/8": "Sampling Hole",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 11/64": "Sampling Hole",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 13/64": "Sampling Hole",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 3/32": "Sampling Hole",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 5/32": "Sampling Hole",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 5/64": "Sampling Hole",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 7/32": "Sampling Hole",
+    "ASD-ConnectPointPro_Coupler_R22 : INSERT 9/64": "Sampling Hole"
   }
 }

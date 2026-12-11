@@ -54,12 +54,24 @@ class ByType(unittest.TestCase):
         self.assertTrue(vps.is_sampling(Fitting("Sampling Tee", "1/8 Tee"), excluded))      # from the family
         self.assertFalse(vps.is_sampling(Fitting("Sampling Tee", "3/4 Tee"), excluded))     # its type says No
         types = vps.address_types_resolver()
-        self.assertEqual(types.of(Fitting("Sampling Tee", "1/8 Tee")), "In Pipe")
-        self.assertEqual(types.of(Fitting("sampling tee", "TEST TEE")), "Test Port")          # names ignore case
+        self.assertEqual(types.of(Fitting("Sampling Tee", "1/8 Tee")), "Sampling Hole")       # saved as In Pipe
+        self.assertEqual(types.of(Fitting("sampling tee", "TEST TEE")), "Test Point")         # names ignore case
         self.assertEqual(types.of(Fitting("Cap", "Hole 5/32")), "End Cap")
         self.assertIsNone(types.of(Fitting("Cap", "Plain")))                                   # type set to blank
         self.assertIsNone(types.of(Fitting("Elbow", "90")))
         self.assertTrue(types.any())
+
+    def test_aspire_fitting_types(self):
+        data = self.save([], {"Elbow": "Elbow 45", "Hole": "Sampling Hole"}, {}, {"Tee : Run": "Branch",
+                                                                                 "Old : A": "In Pipe"})
+        self.assertEqual(data["type_address_types"]["Old : A"], "Sampling Hole")              # old name saved as new
+        types = vps.address_types_resolver()
+        self.assertEqual(types.of(Fitting("Elbow", "45")), "Elbow 45")
+        self.assertIsNone(types.addressed(Fitting("Elbow", "45")))                             # not a sampling point
+        self.assertIsNone(types.addressed(Fitting("Tee", "Run")))
+        self.assertEqual(types.addressed(Fitting("Hole", "1/8")), "Sampling Hole")
+        self.save([], {"Elbow": "Elbow 90"}, {}, {})
+        self.assertFalse(vps.address_types_resolver().any())                                   # no sampling points
 
     def test_older_callers_still_work(self):
         self.save(["Sampling Tee"], {}, {}, {})

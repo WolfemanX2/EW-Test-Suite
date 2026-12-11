@@ -61,14 +61,14 @@ def port4():
         return E("Elbow", "Elbow", d, cum, angle=angle)
 
     def hole(cum):
-        return E("In Pipe", 'Insert : 1/8"', "", cum)
+        return E("Sampling Hole", 'Insert : 1/8"', "", cum)
     side_a = [bend(ft(62, 5.5), "Back-Left", 45), E("Capillary", 'Ceiling : 1/8"', "Down", ft(65, 5.5), key=1),
               hole(ft(71, 5.5)), hole(ft(83, 5.5)), hole(ft(95, 5.5)), bend(ft(101, 5), "Back-Right"),
               bend(ft(101, 7), "Down"), bend(ft(103, 10.5), "Left-Back"), bend(ft(105, 1.5), "Up"),
               bend(ft(107, 5), "Front-Left"), bend(ft(107, 7), "Back-Left"), hole(ft(112, 2.5)), hole(ft(124, 2.5)),
               hole(ft(136, 2.5)), hole(ft(148, 2.5)), hole(ft(160, 2.5)), bend(ft(164, 4), "Front-Left"),
               bend(ft(170), "Down"), bend(ft(172, 4), "Front-Left"), bend(ft(195, 10.5), "Back-Left"),
-              bend(ft(197, 5.5), "Down"), E("Test Port", "", "", ft(213, 6))]
+              bend(ft(197, 5.5), "Down"), E("Test Point", "", "", ft(213, 6))]
     tee = E(ax.SPLIT, "Tee", "Left", ft(60, 11.5), split=ax.TBRANCH, first=side_a,
             second=[E("End Cap", 'Cap : 5/32"', "", ft(63, 11.5))])
     branch = E(ax.SPLIT, "Tee", "Down", ft(60, 2.5), split=ax.BRANCH,
@@ -119,9 +119,9 @@ class Branches(unittest.TestCase):
 
     def test_carry_on_after_a_branch_keeps_its_hole_numbers(self):
         # second reference: after a Branch the run carries on in Section2, its holes still numbered Section0-n
-        entries = [E("In Pipe", "H", "", 120.0),
-                   E(ax.SPLIT, "Tee", "Right", 240.0, split=ax.BRANCH, first=[E("In Pipe", "H", "", 258.0)],
-                     second=[E("In Pipe", "H", "", 300.0), E("Test Port", "", "", 420.0)])]
+        entries = [E("Sampling Hole", "H", "", 120.0),
+                   E(ax.SPLIT, "Tee", "Right", 240.0, split=ax.BRANCH, first=[E("Sampling Hole", "H", "", 258.0)],
+                     second=[E("Sampling Hole", "H", "", 300.0), E("Test Point", "", "", 420.0)])]
         items, _, _, _ = ax.pipe_sections(entries, 1)
         names = [i.get("spname") for i in items[1]["sections"][1][1]]
         self.assertEqual(items[1]["sections"][0][0], "Section1")
@@ -159,10 +159,10 @@ class Criteria(unittest.TestCase):
 class RunItems(unittest.TestCase):
     def test_items_rel_and_distance(self):
         entries = [E("Elbow", "E", "Front", 180.0), E("Coupling", "C", "", 300.0),       # couplings are passed over
-                   E("In Pipe", "INSERT 5/64", "", 360.0, address="P1:S0:H1"),
-                   E("In Pipe", "Ceiling Insert", "", 400.0, address="P1:S0:H1"),      # flex end: same address
-                   E("In Pipe", "INSERT 5/64", "", 528.0, address="P1:S0:H2"),
-                   E("Test Port", "Test Point", "", 600.0, address="P1:S0:TP")]
+                   E("Sampling Hole", "INSERT 5/64", "", 360.0, address="P1:S0:H1"),
+                   E("Sampling Hole", "Ceiling Insert", "", 400.0, address="P1:S0:H1"),      # flex end: same address
+                   E("Sampling Hole", "INSERT 5/64", "", 528.0, address="P1:S0:H2"),
+                   E("Test Point", "Test Point", "", 600.0, address="P1:S0:TP")]
         items, length, holes, notes = ax.pipe_sections(entries, 1)
         self.assertEqual([i["type"] for i in items], ["Bend", "Hole", "Hole", "Testpoint"])
         self.assertEqual([i["rel"] for i in items], [180.0, 180.0, 168.0, 72.0])
@@ -198,7 +198,7 @@ class Project(unittest.TestCase):
     def test_project_file(self):
         items, length, holes, _ = ax.pipe_sections([E("Elbow", "E", "Right", 180.0),
                                                     E("Elbow", "E45", "Right", 180.0, angle=45),
-                                                    E("In Pipe", "INSERT 5/64", "", 360.0, address="P3:S0:H1")], 3)
+                                                    E("Sampling Hole", "INSERT 5/64", "", 360.0, address="P3:S0:H1")], 3)
         text = ax.project_xml("Job", "2026-12-08", [
             ax.Detector("ASD-1", "VEP", "High Sens (Below 300fpm)", [(3, items, length, holes)]),
             ax.Detector("ASD-2", "VEU", "VEWFD", [(1, items, length, holes)])])
@@ -232,6 +232,17 @@ class PipeNumbers(unittest.TestCase):
         self.assertEqual(ax.aspire_pipe_numbers([2, 3, 4]), [(2, 1), (3, 2), (4, 3)])
         self.assertEqual(ax.aspire_pipe_numbers([1, 2]), [])
         self.assertEqual(ax.aspire_pipe_numbers([1, 3]), [(3, 2)])
+
+
+class ForcedSplit(unittest.TestCase):
+    """A tee set to Branch or Tee in VESDA Tools - Config exports as that, whatever its geometry."""
+    def test_branch_runs_straight_through_the_most_opposite_side(self):
+        kind, straight = ax.forced_split(ax.SET_BRANCH, (0, 0, 1), {"a": (1, 0, 0), "b": (0.3, 0, -0.95)})
+        self.assertEqual((kind, straight), (ax.BRANCH, "b"))
+
+    def test_tee(self):
+        self.assertEqual(ax.forced_split(ax.SET_TEE, (0, 0, 1), {"a": (0, 0, -1), "b": (1, 0, 0)}),
+                         (ax.TBRANCH, None))
 
 
 if __name__ == "__main__":

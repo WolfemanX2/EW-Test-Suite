@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v17
+# vesda_pipe_swap module - version v18
 # Change log (last change first):
+#   v18 - VESDA Tools - Config v12: Address Type is now Aspire Fitting Type - Sampling Hole (was In Pipe),
+#         Capillary, Barb, End Cap, Test Point (was Test Port), Socket Union, Elbow 90 / 45, Branch, Tee; old names
+#         read as the new ones; AddressTypes.addressed (only the five sampling kinds are addressed).
 #   v17 - Code audit (VESDA Pipe Swap v13): removed the unused TOOL, sampling_families,
 #         address_type, sampling_point_families, test_port_families, save_families and save_sampling_families
 #         (replaced by address_types_resolver / excluded_selection / save_settings).
@@ -11,8 +14,6 @@
 #   v14 - VESDA Tools - Config v9: settings by type as well as by family - a type's Exclude from Swapping / Address
 #         Type wins over its family's (excluded_types, type_address_types); Selection / AddressTypes read them for
 #         an element (is_sampling takes a Selection); config_rows lists each family's types; save_settings.
-#   v13 - VESDA Tools - Config v8: loaded_families(doc) - the Pipe Fitting / Pipe Accessory families loaded in the
-#         project with their fitting kind (config_rows and the window's Refresh List).
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -29,7 +30,8 @@ replaces the sampling point tees and can break the run. This instead:
     "ASD-##: PORT 1" when it has no Panel #; sampling points on a swapped pipe - on it, on a fitting of it, or at
     the end of a flex pipe off one of its tees - "P4:S0:H3" -> "P1:S0:H3".
 
-Config        excluded_selection() / address_types_resolver() (End Cap, Test Port, In Pipe, Barb, Capillary) read an
+Config        excluded_selection() / address_types_resolver() (Aspire Fitting Type: Sampling Hole, Capillary, Barb,
+              End Cap, Test Point are sampling points; Socket Union, Elbow 90 / 45, Branch, Tee) read an
               element's type first, then its family; address_types() by family; config_rows(doc);
               save_settings(families excluded, family types, type excluded, type types)
               sampling_tags() / save_tags(tags) / save_tag(category id, label): tags offered after addressing
@@ -82,21 +84,33 @@ def config_path():
     return path
 
 
-END_CAP, TEST_PORT, IN_PIPE, BARB, CAPILLARY = "End Cap", "Test Port", "In Pipe", "Barb", "Capillary"
-ADDRESS_TYPES = [END_CAP, TEST_PORT, IN_PIPE, BARB, CAPILLARY]   # the Address Type column; blank = not addressed
+# The Aspire Fitting Type column (blank = none): what Auto-Aspire exports a fitting as. The first five are sampling
+# points, addressed by VESDA Sampling Address; the rest only force Auto-Aspire's choice (blank = read from the model).
+SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT = "Sampling Hole", "Capillary", "Barb", "End Cap", "Test Point"
+SOCKET_UNION, ELBOW_90, ELBOW_45, BRANCH, TEE = "Socket Union", "Elbow 90", "Elbow 45", "Branch", "Tee"
+ADDRESS_TYPES = [SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT, SOCKET_UNION, ELBOW_90, ELBOW_45, BRANCH, TEE]
+ADDRESSED = (SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT)
+IN_PIPE, TEST_PORT = SAMPLING_HOLE, TEST_POINT                  # the names before VESDA Tools - Config v12
+OLD_NAMES = {u"In Pipe": SAMPLING_HOLE, u"Test Port": TEST_POINT}
+
+
+def aspire_type(value):
+    """A saved Aspire Fitting Type (old names read as the new ones), or None."""
+    value = OLD_NAMES.get(value, value)
+    return value if value in ADDRESS_TYPES else None
 
 
 def address_types():
-    """{family name lower: (family name as saved, Address Type)}. A settings file from before the Address Type
-    column keeps its families: Sampling Point = Yes -> In Pipe, Test Port -> Test Port (and a file older than that:
-    the Exclude from Swapping list -> In Pipe)."""
+    """{family name lower: (family name as saved, Aspire Fitting Type)}. Old names carry over (In Pipe -> Sampling
+    Hole, Test Port -> Test Point), and so do older files: Sampling Point = Yes -> Sampling Hole, Test Port -> Test
+    Point (and a file older than that: the Exclude from Swapping list -> Sampling Hole)."""
     data = cs.read_json(config_path(), {}) or {}
     out = {}
     saved = data.get("address_types")
     if isinstance(saved, dict):
         for name, kind in saved.items():
-            if name and kind in ADDRESS_TYPES:
-                out[name.lower()] = (name, kind)
+            if name and aspire_type(kind):
+                out[name.lower()] = (name, aspire_type(kind))
         return out
     points = data.get("sampling_point_families")
     if points is None:
@@ -154,10 +168,11 @@ def excluded_selection():
 
 
 class AddressTypes(object):
-    """Address Type, read for an element: its type's setting if it has one (blank = none), else its family's."""
+    """Aspire Fitting Type, read for an element: its type's setting if it has one (blank = none), else its family's.
+    of(el) any type; addressed(el) only a sampling point's (Sampling Hole, Capillary, Barb, End Cap, Test Point)."""
     def __init__(self, families, types):
         self.families = dict((low, kind) for low, (_, kind) in families.items())
-        self.types = dict((k.lower(), v if v in ADDRESS_TYPES else None) for k, v in types.items() if k)
+        self.types = dict((k.lower(), aspire_type(v)) for k, v in types.items() if k)
 
     def of(self, el):
         key = element_type_key(el).lower()
@@ -165,11 +180,16 @@ class AddressTypes(object):
             return self.types[key]
         return self.families.get(family_name(el).lower())
 
+    def addressed(self, el):
+        kind = self.of(el)
+        return kind if kind in ADDRESSED else None
+
     def get(self, family_lower, default=None):
         return self.families.get(family_lower, default)
 
     def any(self):
-        return bool(self.families) or any(self.types.values())
+        """True when some family or type is a sampling point."""
+        return any(k in ADDRESSED for k in list(self.families.values()) + list(self.types.values()))
 
 
 def address_types_resolver():
@@ -263,8 +283,7 @@ def config_rows(doc):
     fam_excluded = set(n.lower() for n in data.get("sampling_families", []) if n)
     fam_types = address_types()
     type_excluded = dict((k, bool(v)) for k, v in (data.get("excluded_types") or {}).items() if k)
-    type_types = dict((k, v if v in ADDRESS_TYPES else u"") for k, v in (data.get("type_address_types") or {}).items()
-                      if k)
+    type_types = dict((k, aspire_type(v) or u"") for k, v in (data.get("type_address_types") or {}).items() if k)
     names = dict((n.lower(), n) for n in data.get("sampling_families", []) if n)
     for low, (name, _) in fam_types.items():
         names.setdefault(low, name)
@@ -292,13 +311,13 @@ def config_rows(doc):
 
 
 def save_settings(families_excluded, family_types, types_excluded, types_address):
-    """Save Exclude from Swapping and Address Types by family ([names], {name: type}) and by type ({'Family : Type':
+    """Save Exclude from Swapping and Aspire Fitting Types by family ([names], {name: type}) and by type ({'Family : Type':
     True / False}, {'Family : Type': type or ''}) - a type's entry wins over its family's."""
     data = _settings()
     data["sampling_families"] = sorted(set(n for n in families_excluded if n), key=lambda n: n.lower())
-    data["address_types"] = dict((n, k) for n, k in family_types.items() if n and k in ADDRESS_TYPES)
+    data["address_types"] = dict((n, aspire_type(k)) for n, k in family_types.items() if n and aspire_type(k))
     data["excluded_types"] = dict((k, bool(v)) for k, v in types_excluded.items() if k)
-    data["type_address_types"] = dict((k, v if v in ADDRESS_TYPES else u"") for k, v in types_address.items() if k)
+    data["type_address_types"] = dict((k, aspire_type(v) or u"") for k, v in types_address.items() if k)
     for old in ("sampling_point_families", "test_port_families"):
         data.pop(old, None)
     cs.write_json(config_path(), data)

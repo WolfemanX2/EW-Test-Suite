@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v10
+# vesda_config_editor module - version v11
 # Change log (last change first):
+#   v11 - VESDA Tools - Config v12: columns renamed Revit Fitting Type and Aspire Fitting Type; the Aspire Fitting
+#         Type choices are ASPIRE's fittings (Sampling Hole, Capillary, Barb, End Cap, Test Point, Socket Union,
+#         Elbow 90 / 45, Branch, Tee).
 #   v10 - VESDA Tools - Config v11: 3/32" added to the Standard Hole Size choices (HOLE_SIZE_CHOICES).
 #   v9 - VESDA Tools - Config v10: Pipe Accessory tag removed (not used); Standard Hole Size setting (a hole of
 #        another size is addressed P#:S#:H#:size); show() returns it too.
@@ -9,19 +12,16 @@
 #        shows <varies>); Refresh List adds / removes types too; show() returns the settings by family and by type.
 #   v7 - VESDA Tools - Config v8: Refresh List - adds fitting / accessory families loaded in the project but missing
 #        from the table and, after asking, removes the rows of families not loaded here (their settings go on Save).
-#   v6 - VESDA Tools - Config v7: Sampling Point column replaced by Address Type (End Cap, Test Port, In Pipe, Barb,
-#        Capillary, blank = not addressed); Set Selected sets the chosen column to the chosen value; show() returns
-#        (excluded, {family: Address Type}, tags).
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table, each with its types under
 it (double-click a family's name, or Expand All), as in Auto Circuit Config.
 
-Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting and renumbers the P# of its ADDRESS. Address
-Type: how VESDA Sampling Address and Auto-Aspire treat it (blank = not a sampling point). Setting a family sets all its
+Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting and renumbers the P# of its ADDRESS. Aspire
+Fitting Type: what Auto-Aspire exports it as; the sampling kinds are addressed by VESDA Sampling Address. Setting a family sets all its
 types; a type can be set on its own, and its family then shows <varies>. A type's setting wins over its family's.
 Families and types with settings that aren't loaded in this project are listed too, so they're kept (Refresh List
 removes them, after asking). VESDA Sampling Address: the tag offered after addressing, and the Standard Hole Size (a hole of any other size is
 addressed P#:S#:H#:size).
-show(doc) -> (families excluded, {family: Address Type}, {'Family : Type': excluded}, {'Family : Type': Address Type},
+show(doc) -> (families excluded, {family: Aspire Fitting Type}, {'Family : Type': excluded}, {'Family : Type': Aspire Fitting Type},
 {category id: tag label}, Standard Hole Size or None) after Save, else None."""
 import clr
 clr.AddReference("System.Data")             # needed before System.Data can be imported
@@ -57,10 +57,10 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting's type, and updates the P# of its ADDRESS (other fittings are swapped for the new pipe type's Routing Preferences parts). Address Type: End Cap, In Pipe, Barb and Capillary are addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address), Test Port P#:S#:TP; Auto-Aspire exports them as ASPIRE's End Cap, Hole, Capillary and Test Point. Blank = not a sampling point. Double-click a family to see its types: setting a family sets all its types; a type can be set on its own (the family then shows &lt;varies&gt;)."/>
+                   Text="Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting's type, and updates the P# of its ADDRESS (other fittings are swapped for the new pipe type's Routing Preferences parts). Aspire Fitting Type: what Auto-Aspire exports the fitting as. Sampling Hole, Capillary, Barb (a capillary on a flex drop) and End Cap are sampling points, addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address); Test Point is addressed P#:S#:TP. Socket Union, Elbow 90 / 45, Branch and Tee aren't addressed. Blank = Auto-Aspire reads elbows, tees and unions from the model. Double-click a family to see its types: setting a family sets all its types; a type can be set on its own (the family then shows &lt;varies&gt;)."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
-            <ComboBox x:Name="show_box" Width="150" Margin="10,0,0,0" DockPanel.Dock="Right"
+            <ComboBox x:Name="show_box" Width="170" Margin="10,0,0,0" DockPanel.Dock="Right"
                       SelectionChanged="filter_changed"/>
             <TextBlock Text="Show:" VerticalAlignment="Center" Margin="10,0,0,0" DockPanel.Dock="Right"/>
             <Button Content="Collapse All" Width="90" Margin="6,0,0,0" Click="collapse_click" DockPanel.Dock="Right"/>
@@ -74,11 +74,11 @@ WINDOW_XAML = """
             <DataGrid.Columns>
                 <DataGridTextColumn Header="" Binding="{Binding Arrow}" Width="24" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Family / Type" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
-                <DataGridTextColumn Header="Fitting Type" Binding="{Binding Kind}" Width="190" IsReadOnly="True"/>
+                <DataGridTextColumn Header="Revit Fitting Type" Binding="{Binding Kind}" Width="160" IsReadOnly="True"/>
                 <DataGridComboBoxColumn Header="Exclude from Swapping" SelectedItemBinding="{Binding Exclude}"
                                         Width="150"/>
-                <DataGridComboBoxColumn Header="Address Type" SelectedItemBinding="{Binding Sampling}"
-                                        Width="120"/>
+                <DataGridComboBoxColumn Header="Aspire Fitting Type" SelectedItemBinding="{Binding Sampling}"
+                                        Width="140"/>
             </DataGrid.Columns>
         </DataGrid>
         <GroupBox Grid.Row="3" Header="VESDA Sampling Address" Margin="0,10,0,0">
@@ -110,9 +110,9 @@ WINDOW_XAML = """
 """
 
 SHOW_ALL, SHOW_YES, SHOW_NO = "All families", "Excluded (Yes)", "Swapped (No)"
-SHOW_POINTS, SHOW_NONE = "Any Address Type", "No Address Type"
-NOT_ADDRESSED = ""           # a blank Address Type
-COL_EXCLUDE, COL_SAMPLING = "Exclude from Swapping", "Address Type"
+SHOW_POINTS, SHOW_NONE = "Any Aspire Fitting Type", "No Aspire Fitting Type"
+NOT_ADDRESSED = ""           # a blank Aspire Fitting Type
+COL_EXCLUDE, COL_SAMPLING = "Exclude from Swapping", "Aspire Fitting Type"
 COLUMNS = {COL_EXCLUDE: "Exclude", COL_SAMPLING: "Sampling"}
 DEFAULTS = {"Exclude": NO, "Sampling": NOT_ADDRESSED}
 
@@ -275,7 +275,7 @@ class VesdaConfigWindow(forms.WPFWindow):
         types = sum(len(v) for v in self.type_rows.values())
         yes = sum(1 for r in families if str(r["Exclude"]) in (YES, VARIES))
         typed = sum(1 for r in families if str(r["Sampling"]))
-        self.status_text.Text = "%d families (%d types), %d excluded, %d with an Address Type" % (
+        self.status_text.Text = "%d families (%d types), %d excluded, %d with an Aspire Fitting Type" % (
             len(families), types, yes, typed)
 
     def filter_changed(self, sender, args):
@@ -309,7 +309,7 @@ class VesdaConfigWindow(forms.WPFWindow):
         self._status()
 
     def column_changed(self, sender, args):
-        """The values the chosen column takes: Yes / No, or the Address Types ((none) = blank)."""
+        """The values the chosen column takes: Yes / No, or the Aspire Fitting Types ((none) = blank)."""
         if self.column_box.SelectedItem == COL_SAMPLING:
             self.value_box.ItemsSource = ["(none)"] + list(vps.ADDRESS_TYPES)
         else:
@@ -418,8 +418,8 @@ class VesdaConfigWindow(forms.WPFWindow):
 
 
 def show(doc):
-    """Shows the window; (families excluded, {family: Address Type}, {'Family : Type': excluded}, {'Family : Type':
-    Address Type}, {category id: tag}, Standard Hole Size or None) after Save, else None."""
+    """Shows the window; (families excluded, {family: Aspire Fitting Type}, {'Family : Type': excluded}, {'Family : Type':
+    Aspire Fitting Type}, {category id: tag}, Standard Hole Size or None) after Save, else None."""
     rows = vps.config_rows(doc)
     if not rows:
         ec.alert("No Pipe Fitting or Pipe Accessory families are loaded in this project.", title=TITLE)

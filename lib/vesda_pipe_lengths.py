@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v18
+# vesda_pipe_lengths module - version v19
 # Change log (last change first):
+#   v19 - VESDA Tools - Config v12 / VESDA Sampling Address v13: only the sampling kinds of the Aspire
+#         Fitting Type are addressed (types.addressed); kind_label returns any Aspire Fitting Type.
 #   v18 - Code audit (VESDA Sampling Address v12 / Auto-Aspire v12): address_plan runs inside
 #         conduit_trace.link_cache (each element's links asked of Revit once); its two unused name-set arguments
 #         are gone.
@@ -10,8 +12,6 @@
 #         Tools - Config is addressed P#:S#:H#:size (sampling_addresses size_of=).
 #   v15 - VESDA Tools - Config v9 / VESDA Sampling Address v7: Address Types read by type, else by family
 #         (address_types_lower returns vps.AddressTypes; kind_label and address_plan use it).
-#   v14 - VESDA Pipe Lengths v11 / Auto-Aspire v7: Kind of a sampling family is its Address Type from VESDA Tools -
-#         Config (End Cap, Test Port, In Pipe, Barb, Capillary); kind_label takes {family lower: Address Type}.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -494,8 +494,8 @@ def address_types_lower():
 
 
 def kind_label(el, kind, types_lower=None):
-    """The Kind cell: Pipe / Flex Pipe; the family's Address Type in VESDA Tools - Config (End Cap, Test Port, In
-    Pipe, Barb, Capillary); a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe
+    """The Kind cell: Pipe / Flex Pipe; the Aspire Fitting Type in VESDA Tools - Config (Sampling Hole, Capillary,
+    Barb, End Cap, Test Point, Socket Union, Elbow 90 / 45, Branch, Tee); else a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe
     accessories."""
     import vesda_pipe_swap as vps
     if kind in (PIPE, FLEX):
@@ -768,10 +768,10 @@ def _address_plan(doc, device, allowed_type_ids):
                         first = n
 
         def is_sampling(i):
-            return kind(i) in (FITTING, ACCESSORY) and types.of(els[i]) is not None
+            return kind(i) in (FITTING, ACCESSORY) and types.addressed(els[i]) is not None
 
         def is_test_port(i):
-            return types.of(els[i]) == vps.TEST_PORT
+            return types.addressed(els[i]) == vps.TEST_POINT
 
         def port_of(i, n):
             import conduit_trace as ct

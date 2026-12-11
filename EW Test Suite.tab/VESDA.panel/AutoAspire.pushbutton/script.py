@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v12
+# Auto-Aspire script - version v13
+# v13 - by Aspire Fitting Type (VESDA Tools - Config v12): Sampling Hole -> Hole, Test Point -> Test Point; a family
+#       set to Socket Union, Elbow 90 / 45, Branch or Tee exports as that (blank: read from the model)
 # v12 - code audit: the trace asks Revit about each element once (faster on big runs); no change in use
 # v11 - the 1" check also joins a fitting's open port to a pipe running into it; a detector's pipes go in PORT #
 #       order, and the summary notes when ASPIRE will number them differently (model pipes 2, 3, 4 -> ASPIRE 1, 2, 3)
@@ -19,7 +21,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v12"
+__title__ = "Auto-Aspire v13"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -27,8 +29,9 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "Every detector goes into one ASPIRE file. Then tick the pipe types to follow (as VESDA Pipe Lengths). Each run is a pipe (PORT #, the pipe type's number): its elbows "
            "become bends with their direction relative to the detector (F / B / L / R / U / D, or two of them such "
            "as BL), Union fittings become socket unions, a tee the run goes straight through becomes a Branch and a "
-           "tee fed through its side a Tee, each side in its own section. Sampling families go by their Address Type in VESDA Tools - Config: In Pipe -> Hole, "
-           "End Cap -> End Cap, Test Port -> Test Point, Barb / Capillary -> Capillary (at the point on the run the "
+           "tee fed through its side a Tee, each side in its own section. Fittings go by their Aspire Fitting Type in VESDA Tools - Config: Sampling Hole -> Hole, "
+           "End Cap -> End Cap, Test Point -> Test Point, Socket Union, Elbow 90 / 45, Branch and Tee -> those "
+           "(whatever the model says), Barb / Capillary -> Capillary (at the point on the run the "
            "drop leaves from, in the drop's direction, 15' of tube; a barb and the capillary off it are one). Hole "
            "size comes from the end of the type name (INSERT 5/64\" = 5/64\"). Each item has its distance from the "
            "previous one, rounded up to the next 1/2\".\n\n"
