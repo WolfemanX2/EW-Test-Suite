@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# addressing_ui module - version v4
+# addressing_ui module - version v5
 # Change log (last change first):
+#   v5 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: CountDialog's Remember Choice box (remember_text) and
+#        SlcCountRules.REMEMBER_TEXT / remember_count, offered when a type's count isn't set.
 #   v4 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5): its message boxes are ec.alert, pyRevit's box without
 #        the warning icon and its sound.
 #   v3 - Auto Circuit - SLC v1: SlcCountRules.CONFIG_NAME, the config named in its questions (Address SLC - Config,
@@ -18,6 +20,7 @@ NewLoopDialog        N#, L# and the starting module / detector numbers of a new 
 CountDialog          how many SLC addresses to fill on a device, and which kind
 SlcCountRules        how many SLC addresses a device gets from its rule, asking (CountDialog) only when needed
 NewCircuitDialog     power supply, circuit and starting device number of a new NAC / Voice circuit"""
+import System
 from pyrevit import forms
 
 import slc_addressing as slc
@@ -157,6 +160,7 @@ COUNT_XAML = """
             <TextBlock x:Name="count_label" Text="Addresses to fill:" Width="170" VerticalAlignment="Center"/>
             <ComboBox x:Name="count_box" MinWidth="110"/>
         </StackPanel>
+        <CheckBox x:Name="remember_box" Margin="0,0,0,14" Visibility="Collapsed"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="OK" Width="84" Margin="0,0,8,0" IsDefault="True" Click="ok_click"/>
             <Button Content="__SKIP__" Width="__SKIP_WIDTH__" IsCancel="True" Click="skip_click"/>
@@ -173,13 +177,17 @@ class CountDialog(forms.WPFWindow):
     title / skip_text / skip_width: the window title and the skip button ('Skip Device' in Address SLC,
     'Don\'t Address' in Auto-Circuit)."""
     def __init__(self, message, choices, default_count, default_kind, lock_kind, count_label,
-                 title="Address SLC", skip_text="Skip Device", skip_width=90):
+                 title="Address SLC", skip_text="Skip Device", skip_width=90, remember_text=None):
         xaml = (COUNT_XAML.replace("__TITLE__", _xml(title)).replace("__SKIP__", _xml(skip_text))
                 .replace("__SKIP_WIDTH__", str(skip_width)))
         forms.WPFWindow.__init__(self, xaml, literal_string=True)
         self.result = None
+        self.remember = False       # the Remember Choice box was ticked (shown only with remember_text)
         self.choices = choices
         self.msg_text.Text = message
+        if remember_text:
+            self.remember_box.Content = remember_text
+            self.remember_box.Visibility = System.Windows.Visibility.Visible
         if count_label:
             self.count_label.Text = count_label
 
@@ -208,6 +216,7 @@ class CountDialog(forms.WPFWindow):
             return
         label, count = self.choices[i]
         self.result = (count, slc.KINDS[max(self.kind_box.SelectedIndex, 0)], label)
+        self.remember = bool(self.remember_box.IsChecked)
         self.Close()
 
     def skip_click(self, sender, args):
@@ -231,6 +240,7 @@ class SlcCountRules(object):
     SKIP_TEXT = "Skip Device"
     SKIP_WIDTH = 90
     CONFIG_NAME = "Address SLC - Config"     # where a type's rule is defined, named in the questions
+    REMEMBER_TEXT = None    # set (e.g. "Remember Choice") to offer saving the answer for the type: remember_count
 
     def init_count_rules(self):
         self.last_choice = {}       # Family : Type -> (count, kind) chosen last, the window's default
@@ -244,6 +254,10 @@ class SlcCountRules(object):
     def skipped(self, text):
         pass
 
+    def remember_count(self, key, count, kind):
+        """Remember Choice was ticked: save the kind and count for this type (the Auto Circuit tools do)."""
+        pass
+
     def resolve_count_and_kind(self, key, element_id, rule, total):
         """How many addresses to fill and of which kind (total = the device's writable address parameters).
         Returns (count, kind, option label or None), or None when the device is not addressed."""
@@ -254,7 +268,7 @@ class SlcCountRules(object):
                             "%s\nThis type is not defined in %s.\nIt has %d address parameter(s). Choose the "
                             "address kind and how many to fill.\n(Define the type in %s to keep it.)"
                             % (key, self.CONFIG_NAME, total, self.CONFIG_NAME),
-                            [(None, i) for i in range(1, total + 1)], total, slc.MODULE, False, None)
+                            [(None, i) for i in range(1, total + 1)], total, slc.MODULE, False, None, True)
 
         kind = rule["kind"]
         name = slc.KIND_NAMES[kind]
@@ -294,16 +308,18 @@ class SlcCountRules(object):
         return self.ask(key,
                         "%s\nDefined as a %s, but the number of addresses is not defined.\nThis device has %d "
                         "address parameters. How many do you want to fill?" % (key, name, total),
-                        [(None, i) for i in range(1, total + 1)], total, kind, True, None)
+                        [(None, i) for i in range(1, total + 1)], total, kind, True, None, True)
 
-    def ask(self, key, message, choices, default_count, default_kind, lock_kind, count_label):
-        """Shows CountDialog, defaulting to the last answer for this type. (count, kind, label) or None."""
+    def ask(self, key, message, choices, default_count, default_kind, lock_kind, count_label, can_remember=False):
+        """Shows CountDialog, defaulting to the last answer for this type. (count, kind, label) or None.
+        can_remember: the type's count isn't set, so Remember Choice is offered (with REMEMBER_TEXT)."""
         if key in self.last_choice:
             default_count = self.last_choice[key][0]
             if not lock_kind:
                 default_kind = self.last_choice[key][1]
         dlg = CountDialog(self.before_ask(message), choices, default_count, default_kind, lock_kind, count_label,
-                          title=self.COUNT_TITLE, skip_text=self.SKIP_TEXT, skip_width=self.SKIP_WIDTH)
+                          title=self.COUNT_TITLE, skip_text=self.SKIP_TEXT, skip_width=self.SKIP_WIDTH,
+                          remember_text=self.REMEMBER_TEXT if can_remember else None)
         dlg.ShowDialog()
         if dlg.result is None:
             self.skipped("Skipped - no addresses assigned.")
@@ -312,6 +328,8 @@ class SlcCountRules(object):
         if lock_kind:
             kind = default_kind
         self.last_choice[key] = (count, kind)
+        if dlg.remember:
+            self.remember_count(key, count, kind)
         return count, kind, label
 
 # ---------- New NAC / Voice circuit ----------

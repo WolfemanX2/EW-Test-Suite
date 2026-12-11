@@ -265,9 +265,9 @@ share are in `lib/addressing_ui.py`.
 
 | File | Version |
 |---|---|
-| Auto Circuit - SLC | v11 |
-| Auto Circuit - NAC | v10 |
-| Auto Circuit - Voice | v10 |
+| Auto Circuit - SLC | v12 |
+| Auto Circuit - NAC | v11 |
+| Auto Circuit - Voice | v11 |
 | lib/auto_circuit.py | v11 |
 | lib/circuit_rules.py | v2 |
 | lib/ew_common.py | v13 |

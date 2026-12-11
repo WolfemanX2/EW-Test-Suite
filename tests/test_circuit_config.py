@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """lib/circuit_config.py: the Auto Circuit Config settings the Auto Circuit tools read."""
 import os
+import shutil
+import tempfile
 import sys
 import unittest
 
@@ -66,3 +68,45 @@ class DeviceTags(unittest.TestCase):
 
     def test_a_file_without_tags_has_none(self):
         self.assertEqual(cc.normalize({})["tags"], {})
+
+
+class RememberChoice(unittest.TestCase):
+    """Remember Choice (Auto Circuit tools): an answer for a type with no default is saved on that type only."""
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.path = os.path.join(self.folder, "circuit_config.json")
+        self.saved_path = cc.config_path
+        cc.config_path = lambda: self.path
+        disk = cc.empty()
+        disk["families"]["Horn Strobe"] = {"mounting": "Wall"}
+        disk["types"]["Horn Strobe : 75cd"] = {"device_type": cc.NAC_ONLY}
+        cc.write(self.path, disk)
+
+    def tearDown(self):
+        cc.config_path = self.saved_path
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def test_saved_on_the_type_not_its_family(self):
+        cfg = cc.load()
+        self.assertIsNone(cc.remember(cfg, "Horn Strobe : 15cd", device_type=cc.NAC_AND_VOICE))
+        disk = cc.load()
+        self.assertEqual(disk["types"]["Horn Strobe : 15cd"]["device_type"], cc.NAC_AND_VOICE)
+        self.assertEqual(disk["families"]["Horn Strobe"], {"mounting": "Wall"})       # family untouched
+        self.assertEqual(cc.setting(disk, "Horn Strobe : 75cd", "device_type"), cc.NAC_ONLY)  # sibling untouched
+        self.assertEqual(cc.setting(cfg, "Horn Strobe : 15cd", "device_type"), cc.NAC_AND_VOICE)  # running cfg
+
+    def test_slc_count_becomes_a_one_subgroup_address_group(self):
+        cfg = cc.load()
+        self.assertIsNone(cc.remember(cfg, "Monitor : Dual", device_type=cc.MODULE, count=2))
+        disk = cc.load()
+        group = disk["types"]["Monitor : Dual"]["address_group"]
+        self.assertEqual(cc.subgroups(disk, group), [(u"", 2)])
+        self.assertEqual(cc.subgroups(cfg, group), [(u"", 2)])
+        self.assertNotIn("Monitor", disk["families"])
+
+    def test_conduit_type_and_the_rest_of_the_file_kept(self):
+        cfg = cc.load()
+        self.assertIsNone(cc.remember(cfg, "Horn Strobe : 15cd", conduit_type="Conduit with Fittings: EMT - NAC"))
+        disk = cc.load()
+        self.assertEqual(disk["types"]["Horn Strobe : 15cd"], {"conduit_type": "Conduit with Fittings: EMT - NAC"})
+        self.assertEqual(disk["types"]["Horn Strobe : 75cd"], {"device_type": cc.NAC_ONLY})

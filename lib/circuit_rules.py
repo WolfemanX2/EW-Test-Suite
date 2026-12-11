@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# circuit_rules module - version v2
+# circuit_rules module - version v3
 # Change log (last change first):
+#   v3 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: _View.forget(key), so a type saved with Remember Choice is read again.
 #   v2 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
 #        AutoCircuitConfig.pushbutton) (comments only).
 #   v1 - Auto Circuit - SLC / NAC / Voice v1: Family Defaults Config read the way the addressing sessions read
@@ -35,6 +36,10 @@ class _View(object):
 
     def __contains__(self, key):
         return self.get(key) is not None
+
+    def forget(self, key):
+        """Read the type again next time (its settings were just saved with Remember Choice)."""
+        self._cache.pop(key, None)
 
     def _value(self, key):
         raise NotImplementedError

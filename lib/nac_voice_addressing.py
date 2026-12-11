@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# nac_voice_addressing module - version v13
+# nac_voice_addressing module - version v14
 # Change log (last change first):
+#   v14 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: device_label offers a Remember Choice switch (REMEMBER_TEXT) and calls
+#        remember_label.
 #   v13 - Auto Circuit - NAC v8 / Voice v8: picking a device marks it - the devices addressed this run are selected
 #         with all of their tags (mark) - and the device just addressed picked again (directly or by its tag) is not
 #         addressed twice (same_as_last, ew_common.pick_key).
@@ -11,8 +13,6 @@
 #        and, to an end device, the end device's side (conduit_trace.end_on_its_side), not the side the tee rule puts first.
 #   v10 - Auto Circuit - NAC v3 / Auto Circuit - Voice v3: max current counts only the devices already on the
 #        circuit numbered before the next address (up to the starting device), not ones after it.
-#   v9 - Auto Circuit - NAC v1 / Auto Circuit - Voice v1: hooks for the Auto Circuit tools: Session.load_table(),
-#        CONFIG_HINT (the config named when a type is asked about) and settings_line() (named in the report).
 """Address NAC and Address Voice: the shared addressing session (split from Address NAC / Voice v7).
 
 NAC Address = N#-#.#  (power supply - circuit . device order), NAC Circuit = N#-#
@@ -258,6 +258,8 @@ class Session(object):
 
     prefer = ()     # element ids of devices the user chose ahead of a run (Auto Circuit's next device)
 
+    REMEMBER_TEXT = None    # set (e.g. "Remember Choice") to offer saving a type's answer: remember_label
+
     def __init__(self, kind):
         self.kind = kind
         self.finished = False       # the user chose Finish after an automatic run
@@ -326,11 +328,21 @@ class Session(object):
             if show:
                 self.show(el)   # found by the tool, not picked: show which one it is
                 message = "Element %d\n%s" % (nv.eid_int(el.Id), message)
-            label = forms.CommandSwitchWindow.show(options, message=message)
+            if self.REMEMBER_TEXT:
+                picked = forms.CommandSwitchWindow.show(options, switches=[self.REMEMBER_TEXT], message=message)
+                label, switches = picked if isinstance(picked, tuple) else (picked, {})
+            else:
+                label, switches = forms.CommandSwitchWindow.show(options, message=message), {}
             if not label:
                 return None
+            if (switches or {}).get(self.REMEMBER_TEXT):
+                self.remember_label(key, label)
         self.session_types[key] = label
         return label
+
+    def remember_label(self, key, label):
+        """Remember Choice was switched on: save the device type for this type (the Auto Circuit tools do)."""
+        pass
 
     def targets_for(self, el, kinds):
         """({kind: (address param, circuit param or None)}, [missing address parameter names])."""

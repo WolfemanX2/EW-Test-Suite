@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v11
+# auto_circuit module - version v12
 # Change log (last change first):
+#   v12 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: Remember Choice on the questions about a type with no default (SLC
+#        kind / count, NAC / Voice device type, conduit type: choose_conduit_type) saves it on that type.
 #   v11 - Auto Circuit - SLC v11 / NAC v10 / Voice v10: after Readdress and Reroute and Readdress, asks whether to tag
 #         the devices addressed with the tag set in Auto Circuit Config's Device Tags (offer_tags, lib/device_tags);
 #         devices that already have that tag in the view are skipped.
@@ -13,10 +15,6 @@
 #   v8 - Auto Circuit - SLC v8 / NAC v7 / Voice v7: Route Conduit - New Conduit Route for NAC and Voice too
 #        (ROUTE_KINDS removed); Family Defaults Config is renamed Auto Circuit Config (button folder
 #        AutoCircuitConfig.pushbutton).
-#   v7 - Auto Circuit - SLC v7: close wall devices - two Wall devices next to each other in a route whose insertion
-#        points are within Family Defaults Config's Close wall devices (default 2'-0", 0 = never) are joined by the
-#        shortest route from any connector at any height (close_wall_links, device_point); they need no top connector
-#        for that link.
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
 main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Auto Circuit Config.
 
@@ -49,8 +47,8 @@ from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 import re
 
-from Autodesk.Revit.DB import TransactionGroup, Transaction, ElementId
-from Autodesk.Revit.DB.Electrical import Conduit
+from Autodesk.Revit.DB import TransactionGroup, Transaction, ElementId, FilteredElementCollector
+from Autodesk.Revit.DB.Electrical import Conduit, ConduitType
 from System.Collections.Generic import List
 from pyrevit import revit, forms, script
 
@@ -75,6 +73,7 @@ MANUAL = "Readdress Manually (in order of selection)"
 AUTOMATIC = "Readdress Automatically (in order of conduit connection)"
 NEW_ROUTE = "New Conduit Route"
 ADD_TO_CIRCUIT = "Add to Existing Circuit"
+REMEMBER = "Remember Choice"    # saves an answer for a type that has no default into Auto Circuit Config
 AFTER_HIGHEST = "Address new devices after the highest address on the circuit"
 READDRESS_FULL = "Readdress full circuit (from the device they follow, then everything after them)"
 
@@ -233,11 +232,48 @@ def conduit_types(doc, cfg, seq, keys, title, default=None):
                  title=title)
     if any(t is None for t in out):
         if default is None:
-            default = cr.choose_default_type()
+            unset = []
+            for el in seq[:-1]:
+                key = keys[ec.eid(el)]
+                if not cc.setting(cfg, key, "conduit_type") and key not in unset:
+                    unset.append(key)
+            default = choose_conduit_type(doc, cfg, unset, title)
         if default is None:
             return None
         out = [t if t is not None else default for t in out]
     return out
+
+
+def choose_conduit_type(doc, cfg, unset, title):
+    """The conduit type for runs leaving devices with none set, asked once (a project with one type: that one).
+    Remember Choice saves it on each of those types (not their families) in Auto Circuit Config. None if
+    cancelled."""
+    types = list(FilteredElementCollector(doc).OfClass(ConduitType))
+    if not types:
+        ec.alert("No conduit types in this project.", title=title)
+        return None
+    if len(types) == 1:
+        return types[0]
+    names = dict((mounting_rules.conduit_type_label(t), t) for t in types)
+    message = "No conduit type is set in %s for:\n%s\n\nWhich conduit type should their runs use?" % (
+        CONFIG_NAME, "\n".join(unset[:8]) + ("\n... and %d more" % (len(unset) - 8) if len(unset) > 8 else ""))
+    switches = [REMEMBER] if unset else []
+    picked = forms.CommandSwitchWindow.show(sorted(names), switches=switches, message=message)
+    label, chosen = picked if isinstance(picked, tuple) else (picked, {})
+    if not label:
+        return None
+    if (chosen or {}).get(REMEMBER):
+        failed = []
+        for key in unset:
+            error = cc.remember(cfg, key, conduit_type=label)
+            if error:
+                failed.append("%s: %s" % (key, error))
+        if failed:
+            ec.alert("Remember Choice could not save to %s:\n\n%s" % (CONFIG_NAME, "\n".join(failed)), title=title)
+        else:
+            forms.toast("Saved '%s' as the conduit type of %d type(s) in %s." % (label, len(unset), CONFIG_NAME),
+                        title=title)
+    return names[label]
 
 
 def elevations(doc, cfg, link_types, level, title):
@@ -409,6 +445,18 @@ class SlcReaddress(_Preset, slc_session.Session):
         self.table = rules.SlcRules(self.cfg)
         return True
 
+    REMEMBER_TEXT = REMEMBER
+
+    def remember_count(self, key, count, kind):
+        """Remember Choice: the type (not its family) gets this Device Type and an Address Group of that count."""
+        device_type = cc.DETECTOR if kind == slc.DETECTOR else cc.MODULE
+        error = cc.remember(self.cfg, key, device_type=device_type, count=count)
+        self.table.forget(key)
+        if error:
+            self.problems.append("%s: Remember Choice could not save to %s: %s" % (key, CONFIG_NAME, error))
+        else:
+            self.runs.append("Remembered in %s: %s = %s, %d address(es)" % (CONFIG_NAME, key, device_type, count))
+
     def settings_line(self):
         return "%s: `%s`" % (CONFIG_NAME, cc.config_path())
 
@@ -443,6 +491,18 @@ class NacReaddress(_Preset, nva.Session):
 
     def load_table(self):
         return rules.NacLabels(self.cfg)
+
+    REMEMBER_TEXT = REMEMBER
+
+    def remember_label(self, key, label):
+        """Remember Choice: the type (not its family) gets this Device Type."""
+        error = cc.remember(self.cfg, key, device_type=label)
+        if self.table is not None:
+            self.table.forget(key)
+        if error:
+            self.problems.append("%s: Remember Choice could not save to %s: %s" % (key, CONFIG_NAME, error))
+        else:
+            self.runs.append("Remembered in %s: %s = %s" % (CONFIG_NAME, key, label))
 
     def settings_line(self):
         return "%s: `%s`" % (CONFIG_NAME, cc.config_path())

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_config module - version v8
+# circuit_config module - version v9
 # Change log (last change first):
+#   v9 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: remember() - Remember Choice saves an answer on the Family : Type only
+#        (never its family), in the file and the running config.
 #   v8 - Auto Circuit Config v15 / Auto Circuit - SLC v11 / NAC v10 / Voice v10: "tags" - the tag type ('Family :
 #        Type') each Auto Circuit tool offers to place on the devices it addressed (SLC / N / V); save_tag.
 #   v7 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
@@ -8,8 +10,6 @@
 #   v6 - Family Defaults Config v13 / Auto Circuit - SLC v7: close_wall_distance (CLOSE_WALL_DEFAULT 2'-0"), the
 #        distance within which two wall devices in a route are joined by the shortest route.
 #   v5 - Family Defaults Config v11 (cleanup): the unused FIELDS list removed.
-#   v4 - Family Defaults Config v8: "detection" - the Detect Types in Project rules and the default conduit type per
-#        Device Type (lib/family_detection.py); a file without them gets the starting rules.
 """The Auto Circuit settings: one file, %APPDATA%\\pyRevit\\EWTestSuite\\circuit_config.json, edited with
 Auto Circuit Config.
 
@@ -242,6 +242,32 @@ def load():
 
 def save(cfg):
     write(config_path(), cfg)
+
+
+def remember(cfg, key, device_type=None, conduit_type=None, count=None):
+    """Remember Choice: saves what was chosen for one 'Family : Type' while a tool ran, on that TYPE only (never
+    its family, so the family's other types are left as they are), in the file and in the running cfg.
+    count: an Address Group of one subgroup with that many addresses (made if there is none). The rest of the
+    file is kept as it is on disk. Returns None, or the reason it wasn't saved."""
+    fields = {}
+    if device_type in DEVICE_TYPES:
+        fields["device_type"] = device_type
+    if _text(conduit_type):
+        fields["conduit_type"] = _text(conduit_type)
+    try:
+        disk = load()
+        group = _count_group(disk, count) if count else None
+        for c in (disk, cfg):
+            entry = c["types"].setdefault(key, {})
+            entry.update(fields)
+            if group:
+                if subgroups(c, group) is None:
+                    c["address_groups"].append((group, [(u"", count)]))
+                entry["address_group"] = group
+        save(disk)
+    except Exception as ex:
+        return u"%s" % ex
+    return None
 
 
 def save_tag(kind, label):
