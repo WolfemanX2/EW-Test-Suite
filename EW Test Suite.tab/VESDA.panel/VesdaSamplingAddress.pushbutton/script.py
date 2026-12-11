@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v15
+# VESDA Sampling Address script - version v16
+# v16 - a fitting type on the runs with no Aspire Fitting Type is shown (the view zoomed to one) and asked for;
+#       Remember Choice saves it on the type in VESDA Tools - Config; closing the question stops the tool
 # v15 - pipe ADDRESS format '<Panel #>: PORT #' (e.g. VEP-1: PORT 2)
 # v14 - also fills the pipes' ADDRESS as '<Panel #> - PORT #' (PORT # = the pipe type's number, as the other VESDA
 #       tools read it); tagging only Sampling Holes, Capillaries, End Caps and Test Points (not Barbs)
@@ -22,7 +24,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v15"
+__title__ = "VESDA\nSampling Address v16"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
            "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"
@@ -48,7 +50,9 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "Tagging: afterwards the tool asks whether to tag the addressed Sampling Holes, Capillaries, End Caps and "
            "Test Points (not Barbs) in the active view with "
            "the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (if none is set you choose one, and it "
-           "is saved there). Sampling points that already have that tag in the view are skipped.")
+           "is saved there). Sampling points that already have that tag in the view are skipped." "\n\n"
+           "A fitting type on the runs with no Aspire Fitting Type yet is shown (the view zoomed to one) and you're "
+           "asked what it is; Remember Choice saves the answer on the type in VESDA Tools - Config.")
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import Transaction
@@ -66,12 +70,6 @@ uidoc = revit.uidoc
 
 
 def main():
-    if not vps.address_types_resolver().any():
-        ec.alert("No families are set as sampling points yet (Aspire Fitting Type Sampling Hole, Capillary, Barb, "
-                 "End Cap or Test Point). Set them in Tool Configs > VESDA Tools - Config.",
-                 title=TITLE)
-        return
-
     how = forms.CommandSwitchWindow.show([ONE, SEVERAL],
                                          message="%s: update the sampling points of one detector or several?" % TITLE)
     if not how:
@@ -90,9 +88,13 @@ def main():
     if not allowed:
         return
 
+    types, remembered, problems = vpl.ask_undefined(doc, uidoc, with_pipe, allowed, TITLE)
+    if types is None:
+        return
+
     plan, pipes = [], []
     for device in with_pipe:
-        plan += vpl.address_plan(doc, device, allowed)
+        plan += vpl.address_plan(doc, device, allowed, types)
         pipes += vpl.pipe_addresses(doc, device, allowed)
     if not plan:
         ec.alert("No sampling points (families with a sampling Aspire Fitting Type) were found on the chosen detector%s' runs "
@@ -138,12 +140,14 @@ def main():
         if piped["no_port"]:
             lines.append("  %d not changed - no number in the pipe type's name: %s"
                          % (len(piped["no_port"]), ", ".join(str(ec.eid_int(e.Id)) for e in piped["no_port"][:20])))
+    if remembered:
+        lines.append("Remembered in VESDA Tools - Config: " + "; ".join(remembered))
+    lines += problems
     if skipped_devices:
         lines.append("  %d detector%s left out - no pipe connected" % (skipped_devices,
                                                                      "" if skipped_devices == 1 else "s"))
     ec.alert("\n".join(lines), title=TITLE)
 
-    types = vps.address_types_resolver()
     addressed = [el for _, el, address in plan if address is not None and el not in result["skipped"]
                  and types.addressed(el) in vps.TAGGED]          # not Barbs
     dt.offer(doc, uidoc, addressed, vps.sampling_tags(), TITLE, "VESDA Tools - Config", save_label=vps.save_tag)

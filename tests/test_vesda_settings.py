@@ -57,7 +57,7 @@ class ByType(unittest.TestCase):
         self.assertEqual(types.of(Fitting("Sampling Tee", "1/8 Tee")), "Sampling Hole")       # saved as In Pipe
         self.assertEqual(types.of(Fitting("sampling tee", "TEST TEE")), "Test Point")         # names ignore case
         self.assertEqual(types.of(Fitting("Cap", "Hole 5/32")), "End Cap")
-        self.assertIsNone(types.of(Fitting("Cap", "Plain")))                                   # type set to blank
+        self.assertEqual(types.of(Fitting("Cap", "Plain")), "End Cap")                        # blank type: its family
         self.assertIsNone(types.of(Fitting("Elbow", "90")))
         self.assertTrue(types.any())
 
@@ -66,12 +66,25 @@ class ByType(unittest.TestCase):
                                                                                  "Old : A": "In Pipe"})
         self.assertEqual(data["type_address_types"]["Old : A"], "Sampling Hole")              # old name saved as new
         types = vps.address_types_resolver()
-        self.assertEqual(types.of(Fitting("Elbow", "45")), "Elbow 45")
+        self.assertEqual(types.of(Fitting("Elbow", "45")), "Elbow")                           # Elbow 45 -> Elbow
         self.assertIsNone(types.addressed(Fitting("Elbow", "45")))                             # not a sampling point
         self.assertIsNone(types.addressed(Fitting("Tee", "Run")))
         self.assertEqual(types.addressed(Fitting("Hole", "1/8")), "Sampling Hole")
-        self.save([], {"Elbow": "Elbow 90"}, {}, {})
+        self.save([], {"Elbow": "Elbow"}, {}, {})
         self.assertFalse(vps.address_types_resolver().any())                                   # no sampling points
+
+    def test_undefined_asked_and_remembered(self):
+        self.save([], {"Elbow": "Elbow"}, {}, {"Tee : Run": "N/A"})
+        types = vps.address_types_resolver()
+        self.assertFalse(types.undefined(Fitting("Elbow", "90")))
+        self.assertEqual(types.of(Fitting("Tee", "Run")), "N/A")
+        self.assertTrue(types.undefined(Fitting("Tee", "Side")))
+        types.set("Tee : Side", "Tee")                                       # this run only
+        self.assertEqual(types.of(Fitting("Tee", "Side")), "Tee")
+        self.assertTrue(vps.address_types_resolver().undefined(Fitting("Tee", "Side")))
+        self.assertIsNone(vps.remember_type("Tee : Side", "Branch"))         # Remember Choice: on the type
+        self.assertEqual(vps.address_types_resolver().of(Fitting("Tee", "Side")), "Branch")
+        self.assertTrue(vps.address_types_resolver().undefined(Fitting("Tee", "Other")))
 
     def test_older_callers_still_work(self):
         self.save(["Sampling Tee"], {}, {}, {})

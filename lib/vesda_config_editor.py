@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v12
+# vesda_config_editor module - version v13
 # Change log (last change first):
+#   v13 - VESDA Tools - Config v14: columns Family / Type | Revit Fitting Type | Aspire Fitting Type | Exclude
+#         from Swapping; Aspire Fitting Type Elbow (one option) and N/A; blank = not set yet; Reset User Config
+#         (clears every setting, kept when you Save); 'Show shared families' (hidden by default).
 #   v12 - VESDA Tools - Config v13: families and types not loaded in this project are hidden by default (their
 #         settings are still kept); 'Show families not in this project' shows them.
 #   v11 - VESDA Tools - Config v12: columns renamed Revit Fitting Type and Aspire Fitting Type; the Aspire Fitting
@@ -9,9 +12,6 @@
 #   v10 - VESDA Tools - Config v11: 3/32" added to the Standard Hole Size choices (HOLE_SIZE_CHOICES).
 #   v9 - VESDA Tools - Config v10: Pipe Accessory tag removed (not used); Standard Hole Size setting (a hole of
 #        another size is addressed P#:S#:H#:size); show() returns it too.
-#   v8 - VESDA Tools - Config v9: each family's types listed under it (double-click a family, or Expand All), as in
-#        Auto Circuit Config: setting a family sets all its types, a type can be set on its own (the family then
-#        shows <varies>); Refresh List adds / removes types too; show() returns the settings by family and by type.
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table, each with its types under
 it (double-click a family's name, or Expand All), as in Auto Circuit Config.
 
@@ -57,7 +57,7 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting's type, and updates the P# of its ADDRESS (other fittings are swapped for the new pipe type's Routing Preferences parts). Aspire Fitting Type: what Auto-Aspire exports the fitting as. Sampling Hole, Capillary, Barb (a capillary on a flex drop) and End Cap are sampling points, addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address); Test Point is addressed P#:S#:TP. Socket Union, Elbow 90 / 45, Branch and Tee aren't addressed. Blank = Auto-Aspire reads elbows, tees and unions from the model. Double-click a family to see its types: setting a family sets all its types; a type can be set on its own (the family then shows &lt;varies&gt;)."/>
+                   Text="Aspire Fitting Type: what Auto-Aspire exports the fitting as. Sampling Hole, Capillary, Barb (a capillary on a flex drop) and End Cap are sampling points, addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address); Test Point is addressed P#:S#:TP. Elbow: 45 or 90 from its Angle parameter. N/A: left out of the ASPIRE export. Blank = not set yet: Auto-Aspire and VESDA Sampling Address show you the fitting and ask (Remember Choice saves the answer here, on its type). Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting's type, and updates the P# of its ADDRESS. Double-click a family to see its types: setting a family sets all its types; a type can be set on its own (the family then shows &lt;varies&gt;)."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <ComboBox x:Name="show_box" Width="170" Margin="10,0,0,0" DockPanel.Dock="Right"
@@ -66,6 +66,9 @@ WINDOW_XAML = """
             <CheckBox x:Name="unloaded_box" Content="Show families not in this project" VerticalAlignment="Center"
                       Margin="10,0,0,0" DockPanel.Dock="Right" Checked="filter_changed" Unchecked="filter_changed"
                       ToolTip="Families and types that aren't loaded in this project are hidden unless this is ticked. Their settings are kept either way."/>
+            <CheckBox x:Name="shared_box" Content="Show shared families" VerticalAlignment="Center"
+                      Margin="10,0,0,0" DockPanel.Dock="Right" Checked="filter_changed" Unchecked="filter_changed"
+                      ToolTip="Shared families (usually nested in other fittings) are hidden unless this is ticked. Their settings are kept either way."/>
             <Button Content="Collapse All" Width="90" Margin="6,0,0,0" Click="collapse_click" DockPanel.Dock="Right"/>
             <Button Content="Expand All" Width="90" Margin="10,0,0,0" Click="expand_click" DockPanel.Dock="Right"/>
             <TextBox x:Name="search_box" TextChanged="filter_changed"/>
@@ -78,10 +81,10 @@ WINDOW_XAML = """
                 <DataGridTextColumn Header="" Binding="{Binding Arrow}" Width="24" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Family / Type" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Revit Fitting Type" Binding="{Binding Kind}" Width="160" IsReadOnly="True"/>
-                <DataGridComboBoxColumn Header="Exclude from Swapping" SelectedItemBinding="{Binding Exclude}"
-                                        Width="150"/>
                 <DataGridComboBoxColumn Header="Aspire Fitting Type" SelectedItemBinding="{Binding Sampling}"
                                         Width="140"/>
+                <DataGridComboBoxColumn Header="Exclude from Swapping" SelectedItemBinding="{Binding Exclude}"
+                                        Width="150"/>
             </DataGrid.Columns>
         </DataGrid>
         <GroupBox Grid.Row="3" Header="VESDA Sampling Address" Margin="0,10,0,0">
@@ -103,6 +106,8 @@ WINDOW_XAML = """
             <Button Content="Set Selected" Width="100" Click="set_click" DockPanel.Dock="Left"/>
             <Button Content="Refresh List" Width="100" Margin="16,0,0,0" Click="refresh_click" DockPanel.Dock="Left"
                     ToolTip="Add families and types loaded in this project that are missing from the table, and remove the ones that aren't loaded here"/>
+            <Button Content="Reset User Config" Width="120" Margin="8,0,0,0" Click="reset_click" DockPanel.Dock="Left"
+                    ToolTip="Clear every setting: all Aspire Fitting Types blank, nothing excluded, no tag, no Standard Hole Size (kept only when you Save)"/>
             <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
             <Button Content="Save" Width="80" Margin="0,0,8,0" IsDefault="True" Click="save_click"
                     DockPanel.Dock="Right"/>
@@ -113,23 +118,24 @@ WINDOW_XAML = """
 """
 
 SHOW_ALL, SHOW_YES, SHOW_NO = "All families", "Excluded (Yes)", "Swapped (No)"
-SHOW_POINTS, SHOW_NONE = "Any Aspire Fitting Type", "No Aspire Fitting Type"
-NOT_ADDRESSED = ""           # a blank Aspire Fitting Type
+SHOW_POINTS, SHOW_NONE = "Any Aspire Fitting Type", "Not set (blank)"
+NOT_ADDRESSED = ""           # a blank Aspire Fitting Type: not set yet (the tools ask)
 COL_EXCLUDE, COL_SAMPLING = "Exclude from Swapping", "Aspire Fitting Type"
 COLUMNS = {COL_EXCLUDE: "Exclude", COL_SAMPLING: "Sampling"}
 DEFAULTS = {"Exclude": NO, "Sampling": NOT_ADDRESSED}
 
 
 class VesdaConfigWindow(forms.WPFWindow):
-    def __init__(self, rows, doc=None):
+    def __init__(self, rows, doc=None, shared=None):
         forms.WPFWindow.__init__(self, WINDOW_XAML, literal_string=True)
         self.result = None
         self.doc = doc
         self._busy = False                  # True while a family's value is copied to its types (or back)
         self.family_rows, self.type_rows = {}, {}
+        self.shared = shared or set()       # shared families (lower case), hidden unless Show shared families
         self.table = DataTable("families")
         text = clr.GetClrType(String)
-        for col in ("Arrow", "Name", "Family", "Type", "Kind", "Exclude", "Sampling"):
+        for col in ("Arrow", "Name", "Family", "Type", "Kind", "Exclude", "Sampling", "Shared"):
             self.table.Columns.Add(col, text)
         for col in ("IsFamily", "Expanded"):
             self.table.Columns.Add(col, clr.GetClrType(Boolean))
@@ -143,9 +149,9 @@ class VesdaConfigWindow(forms.WPFWindow):
         self.table.ColumnChanged += self._value_changed
         self.view = self.table.DefaultView
         self.view.Sort = "Family ASC, IsFamily DESC, Type ASC"
-        self.grid.Columns[3].ItemsSource = [YES, NO, VARIES]
-        self.grid.Columns[4].ItemsSource = [NOT_ADDRESSED] + list(vps.ADDRESS_TYPES) + [VARIES]
-        self.column_box.ItemsSource = [COL_EXCLUDE, COL_SAMPLING]
+        self.grid.Columns[3].ItemsSource = [NOT_ADDRESSED] + list(vps.ADDRESS_TYPES) + [VARIES]
+        self.grid.Columns[4].ItemsSource = [YES, NO, VARIES]
+        self.column_box.ItemsSource = [COL_SAMPLING, COL_EXCLUDE]
         self.column_box.SelectedIndex = 0
         self.show_box.ItemsSource = [SHOW_ALL, SHOW_YES, SHOW_NO, SHOW_POINTS, SHOW_NONE] + list(vps.ADDRESS_TYPES)
         self.column_changed(None, None)
@@ -161,6 +167,7 @@ class VesdaConfigWindow(forms.WPFWindow):
         row["Arrow"], row["Name"], row["Family"], row["Type"] = u"", family, family, u""
         row["Kind"] = kind or NOT_LOADED
         row["Exclude"], row["Sampling"] = excluded, address
+        row["Shared"] = YES if family.lower() in self.shared else NO
         row["IsFamily"], row["Expanded"] = True, False
         self.table.Rows.Add(row)
         self.family_rows[family] = row
@@ -173,6 +180,7 @@ class VesdaConfigWindow(forms.WPFWindow):
         row["Arrow"], row["Name"], row["Family"], row["Type"] = u"", INDENT + type_name, family, type_name
         row["Kind"] = u"" if loaded else NOT_LOADED
         row["Exclude"], row["Sampling"] = excluded, address
+        row["Shared"] = frow["Shared"]
         row["IsFamily"], row["Expanded"] = False, bool(frow["Expanded"])
         self.table.Rows.Add(row)
         self.type_rows[family].append(row)
@@ -280,6 +288,8 @@ class VesdaConfigWindow(forms.WPFWindow):
         typed = sum(1 for r in families if str(r["Sampling"]))
         self.status_text.Text = "%d families (%d types), %d excluded, %d with an Aspire Fitting Type" % (
             len(families), types, yes, typed)
+        if self.shared:
+            self.status_text.Text += ", %d shared" % sum(1 for r in families if str(r["Shared"]) == YES)
 
     def filter_changed(self, sender, args):
         rules = ["(IsFamily = True OR Expanded = True)"]
@@ -289,6 +299,8 @@ class VesdaConfigWindow(forms.WPFWindow):
             rules.append("(Family LIKE '*%s*' OR Type LIKE '*%s*' OR Kind LIKE '*%s*')" % (like, like, like))
         if not self.unloaded_box.IsChecked:
             rules.append("Kind <> '%s'" % NOT_LOADED.replace("'", "''"))    # not loaded here: hidden, still saved
+        if not self.shared_box.IsChecked:
+            rules.append("Shared <> '%s'" % YES)                            # shared families: hidden, still saved
         show = self.show_box.SelectedItem
 
         def value(col, wanted):
@@ -334,6 +346,10 @@ class VesdaConfigWindow(forms.WPFWindow):
             return
         self._commit_edits()
         loaded = dict((name.lower(), (name, kind, types)) for name, kind, types in vps.loaded_families(self.doc))
+        try:
+            self.shared = vps.shared_families(self.doc)
+        except Exception:
+            pass
         added = 0
         self._busy = True
         try:
@@ -397,6 +413,29 @@ class VesdaConfigWindow(forms.WPFWindow):
         self._status()
         self.status_text.Text += "  |  Refreshed: %d added, %d removed" % (added, removed)
 
+    def reset_click(self, sender, args):
+        """Reset User Config: every Aspire Fitting Type blank, nothing excluded, no tag, no Standard Hole Size."""
+        go = ec.alert("Reset your VESDA Tools - Config?",
+                      sub_msg="Every Aspire Fitting Type is cleared (the tools will ask again), nothing is Excluded from "
+                              "Swapping, and the tag and Standard Hole Size are cleared. Nothing is saved until you "
+                              "click Save; Cancel keeps your current settings.",
+                      title=TITLE, yes=True, no=True)
+        if not go:
+            return
+        import device_tags as dt
+        self._commit_edits()
+        self._busy = True
+        try:
+            for rows in [list(self.family_rows.values())] + list(self.type_rows.values()):
+                for r in rows:
+                    r["Exclude"], r["Sampling"] = NO, NOT_ADDRESSED
+        finally:
+            self._busy = False
+        self.tag_fitting_box.SelectedItem = dt.NONE_LABEL
+        self.hole_size_box.SelectedItem = NO_STANDARD
+        self._status()
+        self.status_text.Text += "  |  Reset - click Save to keep it"
+
     def save_click(self, sender, args):
         self._commit_edits()
         fam_excluded, fam_types, type_excluded, type_types = [], {}, {}, {}
@@ -429,6 +468,10 @@ def show(doc):
     if not rows:
         ec.alert("No Pipe Fitting or Pipe Accessory families are loaded in this project.", title=TITLE)
         return None
-    w = VesdaConfigWindow(rows, doc)
+    try:
+        shared = vps.shared_families(doc)
+    except Exception:
+        shared = set()
+    w = VesdaConfigWindow(rows, doc, shared)
     w.ShowDialog()
     return w.result

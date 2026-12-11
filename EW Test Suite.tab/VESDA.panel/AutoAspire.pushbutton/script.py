@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v13
+# Auto-Aspire script - version v14
+# v14 - a fitting type on the runs with no Aspire Fitting Type is shown (the view zoomed to one) and asked for;
+#       Remember Choice saves it on the type; Elbow (45 / 90 from its Angle parameter) and N/A (left out)
 # v13 - by Aspire Fitting Type (VESDA Tools - Config v12): Sampling Hole -> Hole, Test Point -> Test Point; a family
 #       set to Socket Union, Elbow 90 / 45, Branch or Tee exports as that (blank: read from the model)
 # v12 - code audit: the trace asks Revit about each element once (faster on big runs); no change in use
@@ -21,7 +23,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v13"
+__title__ = "Auto-Aspire v14"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -30,8 +32,9 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "become bends with their direction relative to the detector (F / B / L / R / U / D, or two of them such "
            "as BL), Union fittings become socket unions, a tee the run goes straight through becomes a Branch and a "
            "tee fed through its side a Tee, each side in its own section. Fittings go by their Aspire Fitting Type in VESDA Tools - Config: Sampling Hole -> Hole, "
-           "End Cap -> End Cap, Test Point -> Test Point, Socket Union, Elbow 90 / 45, Branch and Tee -> those "
-           "(whatever the model says), Barb / Capillary -> Capillary (at the point on the run the "
+           "End Cap -> End Cap, Test Point -> Test Point, Elbow -> Bend (45 or 90 from its Angle parameter), "
+           "Socket Union, Branch and Tee -> those, N/A -> left out. A fitting type with none set yet is shown "
+           "(the view zoomed to one) and asked for; Remember Choice saves it on the type, Barb / Capillary -> Capillary (at the point on the run the "
            "drop leaves from, in the drop's direction, 15' of tube; a barb and the capillary off it are one). Hole "
            "size comes from the end of the type name (INSERT 5/64\" = 5/64\"). Each item has its distance from the "
            "previous one, rounded up to the next 1/2\".\n\n"
@@ -122,6 +125,10 @@ def main():
     allowed = vpl.choose_pipe_types(doc, with_pipe, TITLE)
     if not allowed:
         return
+    aspire_types, remembered, problems = vpl.ask_undefined(doc, uidoc, with_pipe, allowed, TITLE)
+    if aspire_types is None:
+        return
+    notes += problems
     types, labels = [], []
     for device in with_pipe:
         label = ec.named_value(device, "Panel #") or "element %d" % ec.eid_int(device.Id)
@@ -142,7 +149,7 @@ def main():
             panel = "VESDA %d" % unnamed
             notes.append("A detector (element %d) has no Panel #, so its Detector Name is %s."
                          % (ec.eid_int(device.Id), panel))
-        runs, traced = ax.runs_for_device(doc, device, allowed)
+        runs, traced = ax.runs_for_device(doc, device, allowed, aspire_types)
         elements += traced
         pipes = []
         for run in runs:
@@ -197,6 +204,8 @@ def main():
         lines.append("%s (%s, %s): %d pipe%s, %d sample point%s, %s of pipe"
                      % (d.name, d.type, d.criteria.label, len(d.runs), "" if len(d.runs) == 1 else "s", holes,
                         "" if holes == 1 else "s", ax.aspire_length(sum(p[2] for p in d.runs))))
+    if remembered:
+        lines += ["", "Remembered in VESDA Tools - Config: " + "; ".join(remembered)]
     if notes:
         lines += ["", "Check in ASPIRE:"] + ["- " + n for n in notes]
     ec.alert("\n".join(lines), title=TITLE)

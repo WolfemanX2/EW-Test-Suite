@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v13
+# aspire_export module - version v14
 # Change log (last change first):
+#   v14 - Auto-Aspire v14: Aspire Fitting Type Elbow (angle from its Angle parameter; Elbow 90 / 45 gone) and
+#         N/A (left out of the export); runs_for_device takes the answers to the undefined-fitting questions (types=).
 #   v13 - VESDA Tools - Config v12 / Auto-Aspire v13: Aspire Fitting Types - Sampling Hole / Test Point
 #         (were In Pipe / Test Port); a family set to Socket Union, Elbow 90 / 45, Branch or Tee exports as that
 #         (blank: read from the model as before). Fix: conduit_trace imported in _runs_for_device (the v12 audit
@@ -11,8 +13,6 @@
 #         pipes 2, 3, 4 on a detector with fewer than 4 pipes), for a note in the summary.
 #   v10 - Auto-Aspire v10: pipe ends within 1" of each other count as joined (conduit_trace.PIPE_GAP); a branch
 #         fitting (3+ pipe ports, no Address Type) with a port joined to nothing is listed in AspireRun.open_branches.
-#   v9 - Auto-Aspire v9: Bend 45 or 90 from the elbow's Angle parameter (whichever it is closer to), not its family
-#        name; the family name (VP-ELB-45) only when the elbow has no Angle.
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
@@ -23,7 +23,7 @@ One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads
                                           the run carrying on in another
     Tee fed through its side outlet    -> Tee (Tbranch, VP-TEE): the side with the most pipe keeps the section's
                                           name, the other side a new section
-    and by Aspire Fitting Type (VESDA Tools - Config; Socket Union, Elbow 90 / 45, Branch, Tee force those); hole size from the end of the type name (INSERT 5/64" -> 5/64"):
+    and by Aspire Fitting Type (VESDA Tools - Config; Socket Union, Elbow, Branch, Tee force those; N/A is left out); hole size from the end of the type name (INSERT 5/64" -> 5/64"):
     Sampling Hole   -> Hole
     End Cap         -> Endcap
     Test Point      -> Testpoint (VSP-TP-KIT-US); a run or branch ending in a bare pipe ends in one too
@@ -102,8 +102,8 @@ UNION_ITEM, BRANCH, TBRANCH = "Union", "Branch", "Tbranch"
 SAMPLING_HOLE, END_CAP, TEST_POINT, BARB, CAPILLARY = u"Sampling Hole", u"End Cap", u"Test Point", u"Barb", u"Capillary"
 IN_PIPE, TEST_PORT = SAMPLING_HOLE, TEST_POINT     # the names before VESDA Tools - Config v12
 ELBOW, UNION = u"Elbow", u"Union"                  # a fitting's Part Type
-SOCKET_UNION, ELBOW_90, ELBOW_45 = u"Socket Union", u"Elbow 90", u"Elbow 45"   # Aspire Fitting Types that force
-SET_BRANCH, SET_TEE = u"Branch", u"Tee"                                         # the export (VESDA Tools - Config)
+SOCKET_UNION, NA = u"Socket Union", u"N/A"        # Aspire Fitting Types (VESDA Tools - Config); N/A: left out
+SET_BRANCH, SET_TEE = u"Branch", u"Tee"            # force the split kind
 SPLIT = u"Split"                                   # an Entry standing for a tee that splits the run
 ITEM_FOR = {SAMPLING_HOLE: HOLE, END_CAP: ENDCAP, TEST_POINT: TESTPOINT, BARB: CAPILLARY_ITEM,
             CAPILLARY: CAPILLARY_ITEM}
@@ -482,22 +482,22 @@ class AspireRun(object):
         self.open_branches = []     # branch fittings with a port joined to nothing (not even within 1")
 
 
-def runs_for_device(doc, device, allowed_type_ids):
+def runs_for_device(doc, device, allowed_type_ids, types=None):
     """([AspireRun], elements traced) - each run as a tree of Entry (lib/vesda_pipe_lengths): fittings in order with
     their kind, direction and distance from the detector; tees that split the run as SPLIT entries."""
     import conduit_trace as ct
     with ct.link_cache():
-        return _runs_for_device(doc, device, allowed_type_ids)
+        return _runs_for_device(doc, device, allowed_type_ids, types)
 
 
-def _runs_for_device(doc, device, allowed_type_ids):
+def _runs_for_device(doc, device, allowed_type_ids, types=None):
     import conduit_trace as ct
     import ew_common as ec
     import vesda_pipe_swap as vps
     import vesda_pipe_lengths as vpl
     traced = vpl.trace_runs(doc, device, allowed_type_ids)
     axes = vpl.detector_axes(device)
-    types_lower = vpl.address_types_lower()
+    types_lower = types or vpl.address_types_lower()   # with the answers to vpl.ask_undefined
     out, elements = [], []
     for run in traced:
         els, kind, links = run.elements, run.kind, run.links
@@ -546,9 +546,7 @@ def _runs_for_device(doc, device, allowed_type_ids):
         def entry(i, label, direction=None, at=None, key=None):
             el = els[i]
             angle = 90
-            if label in (ELBOW_90, ELBOW_45):            # set in VESDA Tools - Config
-                label, angle = ELBOW, 45 if label == ELBOW_45 else 90
-            elif label == ELBOW:
+            if label == ELBOW:                           # 45 or 90 from its Angle parameter
                 try:
                     family = el.Symbol.Family.Name
                 except Exception:
@@ -587,7 +585,7 @@ def _runs_for_device(doc, device, allowed_type_ids):
                 if label == BARB:
                     drop = [b for b in branches if not has_rigid(b)]
                     entries.append(entry(cur, label, direction_to(cur, drop[0]) if drop else u"", key=cur))
-                elif label in ITEM_FOR or label in (ELBOW, UNION, ELBOW_90, ELBOW_45):
+                elif label in ITEM_FOR or label in (ELBOW, UNION):          # N/A and others: left out
                     entries.append(entry(cur, label))
                 sides = [c for c in children(cur) if has_rigid(c)]
                 for d in [c for c in children(cur) if not has_rigid(c)]:
