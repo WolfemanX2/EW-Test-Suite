@@ -2,7 +2,8 @@
 # aspire_export module - version v12
 # Change log (last change first):
 #   v12 - Code audit (Auto-Aspire v12): runs_for_device runs inside conduit_trace.link_cache;
-#         direction_letter (unused) removed.
+#         direction_letter (unused) removed. Fix: conduit_trace imported in _runs_for_device again (Auto-Aspire
+#         stopped with "global name 'ct' is not defined").
 #   v11 - Auto-Aspire v11: aspire_pipe_numbers - a detector's model pipe numbers against ASPIRE's 1, 2, 3 ... (e.g.
 #         pipes 2, 3, 4 on a detector with fewer than 4 pipes), for a note in the summary.
 #   v10 - Auto-Aspire v10: pipe ends within 1" of each other count as joined (conduit_trace.PIPE_GAP); a branch
@@ -471,6 +472,7 @@ def runs_for_device(doc, device, allowed_type_ids):
 
 
 def _runs_for_device(doc, device, allowed_type_ids):
+    import conduit_trace as ct
     import ew_common as ec
     import vesda_pipe_swap as vps
     import vesda_pipe_lengths as vpl
