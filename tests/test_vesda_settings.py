@@ -79,5 +79,22 @@ class ByType(unittest.TestCase):
         self.assertTrue(vps.is_sampling(Fitting("Sampling Tee", "A"), set(["sampling tee"])))  # plain set of names
 
 
+
+class PipeAddress(unittest.TestCase):
+    def test_format(self):
+        real = vps.ec.named_value
+        try:
+            vps.ec.named_value = lambda el, name: "VEP-1" if name == "Panel #" else ""
+            self.assertEqual(vps.pipe_address(object(), 2), "VEP-1 - PORT 2")
+            vps.ec.named_value = lambda el, name: ""
+            self.assertEqual(vps.pipe_address(object(), 3), "ASD-## - PORT 3")
+        finally:
+            vps.ec.named_value = real
+        self.assertEqual(vps.pipe_address(None, 1), "ASD-## - PORT 1")
+
+    def test_tagged_kinds(self):
+        self.assertNotIn(vps.BARB, vps.TAGGED)
+        self.assertEqual(set(vps.TAGGED), set([vps.SAMPLING_HOLE, vps.CAPILLARY, vps.END_CAP, vps.TEST_POINT]))
+
 if __name__ == "__main__":
     unittest.main()

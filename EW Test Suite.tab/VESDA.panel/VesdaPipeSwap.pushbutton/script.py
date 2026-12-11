@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v13
+# VESDA Pipe Swap script - version v14
+# v14 - pipe ADDRESS written '<Panel #> - PORT 1' (was '<Panel #> - PORT 1'), as VESDA Sampling Address writes it
 # v13 - code audit: unused settings code removed from lib/vesda_pipe_swap; no change in use
 # v12 - the 1" check also joins a fitting's open port to a pipe running into it (fittings as well as pipes)
 # v11 - pipe ends within 1" of each other count as joined (pipes that look joined but aren't)
@@ -17,7 +18,7 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v13"
+__title__ = "VESDA\nPipe Swap v14"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
@@ -30,7 +31,7 @@ __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlik
            "Afterwards every connection is checked; any that came apart are rejoined, or left selected and listed.\n\n"
            "ADDRESS is renumbered to the new type's number (the last number in its name, e.g. 'VESDA Pipe 1' = 1): "
            "swapped pipes are set to '<Panel #>: PORT 1', Panel # taken from the detector (Fire Alarm Device) the run "
-           "connects to, or 'ASD-##: PORT 1' if it has none; sampling points on a swapped pipe, including those at the end of a flex pipe off a tee, "
+           "connects to, or 'ASD-## - PORT 1' if it has none; sampling points on a swapped pipe, including those at the end of a flex pipe off a tee, "
            "'P4:S0:H3' become 'P1:S0:H3' (S# and H# are not changed).")
 
 from pyrevit import revit, forms
