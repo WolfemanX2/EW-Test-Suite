@@ -61,7 +61,7 @@ Every tool's settings window lives in the **Tool Configs** drop-down (its own pa
 - Also fills each rigid pipe's ADDRESS on the runs as `<Panel #>: PORT #` (e.g. `VEP-1: PORT 2`), PORT # being the pipe type's number as above (`ASD-##` when the detector has no Panel #). Tagging afterwards covers Sampling Holes, Capillaries, End Caps and Test Points only (not Barbs).
 - **Tagging:** afterwards asks whether to tag the addressed sampling points in the active view with the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (chosen then and saved if none is set); ones already tagged with it in the view are skipped.
 - A Capillary joined by flex pipe to an addressed point on the run (e.g. its Barb) copies that address; otherwise it gets its own H#.
-- A hole whose size (end of its type name) isn't the Standard Hole Size in VESDA Tools - Config gets the size added: `P#:S#:H#:1/8"`.
+- A hole whose size (end of its type name) isn't the Standard Hole Size in VESDA Tools - Config gets the size added: `P#:S#:H#:1/8"`. A Barb with a Capillary off it (and the Capillary) take the size from the Capillary's type name, else the Barb's.
 - **VESDA Tools - Config:** Aspire Fitting Type column, sampling point tag, Standard Hole Size
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto-Aspire
@@ -196,7 +196,7 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | Riser - Config | v23 |
 | VESDA Tools - Config | v16 |
 | VESDA Pipe Swap | v17 |
-| VESDA Sampling Address | v19 |
+| VESDA Sampling Address | v20 |
 | Auto-Aspire | v19 |
 | lib/addressing_ui.py | v4 |
 | lib/aspire_export.py | v17 |
@@ -226,6 +226,6 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/slc_riser.py | v27 |
 | lib/slc_session.py | v7 |
 | lib/vesda_config_editor.py | v15 |
-| lib/vesda_pipe_lengths.py | v25 |
+| lib/vesda_pipe_lengths.py | v26 |
 | lib/vesda_pipe_swap.py | v23 |
 | lib/vesdanet_riser.py | v5 |

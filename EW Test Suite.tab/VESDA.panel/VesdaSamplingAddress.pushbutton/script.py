@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v19
+# VESDA Sampling Address script - version v20
+# v20 - a Barb with a Capillary off it (and the Capillary) get the :size from the Capillary's type name
 # v19 - shared families nested in other families are left out of the runs (not asked about, addressed or
 #       tagged); a pipe joined to one counts as joined to the family it's nested in
 # v18 - Remember Choice starts ticked when asked about a fitting type with no Aspire Fitting Type
