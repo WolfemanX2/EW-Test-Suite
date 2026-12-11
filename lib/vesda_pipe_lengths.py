@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v25
+# vesda_pipe_lengths module - version v26
 # Change log (last change first):
+#   v26 - VESDA Sampling Address v20: the :size of a point on the run with a Capillary off it by flex (e.g. a
+#         Barb) comes from the Capillary's type name (the point's own only when the Capillary's has none), as
+#         Auto-Aspire sizes them; the Capillary copies that address.
 #   v25 - VESDA Sampling Address v19 / Auto-Aspire v17: runs leave out shared families nested in other families
 #         (conduit_trace v13); leaving_direction reads a connector joined to a nested part as joined to its family.
 #   v24 - VESDA Sampling Address v18 / Auto-Aspire v16: ask_undefined's Remember Choice starts ticked.
@@ -10,7 +13,6 @@
 #   v22 - VESDA Sampling Address v16 / Auto-Aspire v14: ask_undefined - each fitting type on the runs with no Aspire
 #         Fitting Type is shown (zoomed to one) and asked for, Remember Choice saving it on the type; address_plan
 #         takes those answers (types=).
-#   v21 - VESDA Sampling Address v15: pipe_addresses writes "<Panel #>: PORT <n>".
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -904,14 +906,25 @@ def _address_plan(doc, device, allowed_type_ids, types=None):
                                 todo.append((j, flexed))
             return None
 
+        def own_size(i):
+            try:
+                return ax.match_hole_size(ec.type_name(els[i].Symbol), default=None)
+            except Exception:
+                return None
+
+        capillary_size = {}               # point on the run -> the size of the Capillary off it by flex
+        for j, _, _ in run.order:
+            if is_sampling(j) and types.addressed(els[j]) == vps.CAPILLARY and own_size(j):
+                source = flex_source(j)
+                if source is not None and source not in capillary_size:
+                    capillary_size[source] = own_size(j)
+
         def size_of(i):
-            """The hole's size (end of its type name) when it isn't the Standard Hole Size, else None."""
+            """The hole's size when it isn't the Standard Hole Size, else None: a Capillary's off this point by
+            flex (a Barb and its Capillary are one hole), else the end of its own type name."""
             if not standard:
                 return None
-            try:
-                size = ax.match_hole_size(ec.type_name(els[i].Symbol), default=None)
-            except Exception:
-                size = None
+            size = capillary_size.get(i) or own_size(i)
             return size if size and size != standard else None
 
         addresses = sampling_addresses(run.order, is_sampling, port_of, flex_source, is_test_port, size_of)
