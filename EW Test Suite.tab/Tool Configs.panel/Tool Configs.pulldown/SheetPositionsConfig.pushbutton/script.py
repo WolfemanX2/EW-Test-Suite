@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-# Sheet Positions - Config script - version v3
+# Sheet Positions - Config script - version v4
+# v4 - fix: the window failed to open with "No module named Data" (lib/sheet_positions_editor v3)
 # v3 - Title Horizontal / Title Vertical columns: the view title spot a position holds (blank = none)
 # v2 - all positions in one editable table: Name, Assigned Views, Horizontal Offset, Vertical Offset (and Anchor);
 #      Delete Selected and Unassign Selected Views; offers to move the views of positions whose offsets changed
 # v1 - new: list, rename and delete saved sheet positions; unassign selected views
-__title__ = "Sheet Positions - Config v3"
+__title__ = "Sheet Positions - Config v4"
 __doc__ = ("Every position saved with Save Position in this project, in a table: Name, Assigned Views, Horizontal "
            "Offset, Vertical Offset, Title Horizontal, Title Vertical and Anchor. Type over a name or an offset to "
            "change it (offsets are in the "

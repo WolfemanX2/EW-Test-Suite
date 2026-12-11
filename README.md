@@ -326,9 +326,9 @@ share are in `lib/addressing_ui.py`.
 | Save Position | v2 |
 | Apply Position | v3 |
 | Sync Positions | v2 |
-| Sheet Positions - Config | v3 |
+| Sheet Positions - Config | v4 |
 | lib/sheet_positions.py | v4 |
-| lib/sheet_positions_editor.py | v2 |
+| lib/sheet_positions_editor.py | v3 |
 | Grid Bubbles | v4 |
 | lib/grid_bubbles.py | v3 |
 

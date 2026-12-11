@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# sheet_positions_editor module - version v2
+# sheet_positions_editor module - version v3
 # Change log (last change first):
+#   v3 - Sheet Positions - Config v4: load System.Data / PresentationCore / PresentationFramework before importing
+#        from them (the window failed with "No module named Data").
 #   v2 - Sheet Positions - Config v3: Title Horizontal / Title Vertical columns (the saved view title spot; blank =
 #        none); a new title spot can be typed in, and clearing both removes it.
 #   v1 - Sheet Positions - Config v2: new - the saved positions as an editable table (Name, Assigned Views,
@@ -14,6 +16,9 @@ insertion point (blank when the position doesn't hold one). Saving returns the e
 stores it and offers to move the views of changed positions.
 """
 import clr
+clr.AddReference("System.Data")             # needed before System.Data can be imported
+clr.AddReference("PresentationCore")
+clr.AddReference("PresentationFramework")   # System.Windows.Controls (DataGridEditingUnit)
 from System import String, Int32
 from System.Data import DataTable, DataRowState
 from pyrevit import forms
