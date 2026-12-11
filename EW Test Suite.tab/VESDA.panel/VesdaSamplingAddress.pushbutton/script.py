@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v12
+# VESDA Sampling Address script - version v13
+# v13 - sampling points by Aspire Fitting Type (VESDA Tools - Config v12): Sampling Hole, Capillary, Barb, End Cap -
+#       P#:S#:H#; Test Point - P#:S#:TP; the other Aspire Fitting Types aren't addressed
 # v12 - code audit: the trace asks Revit about each element once (faster on big runs); no change in use
 # v11 - the 1" check also joins a fitting's open port to a pipe running into it (fittings as well as pipes)
 # v10 - pipe ends within 1" of each other count as joined (pipes that look joined but aren't)
@@ -19,8 +21,8 @@
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
 __title__ = "VESDA\nSampling Address"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
-           "families with an Address Type in Tool Configs > VESDA Tools - Config are changed (End Cap, In Pipe, Barb, "
-           "Capillary: P#:S#:H#; Test Port: P#:S#:TP).\n\n"
+           "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
+           "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"
            "P# - the pipe number, read the way VESDA Pipe Swap reads it: the last number in the pipe type's name "
            "('VESDA Pipe 1' = 1), from the pipe the sampling point is on.\n"
            "S# - the section: S0 is the main run, carrying on along the side of each tee with the most pipe; each "
@@ -30,7 +32,7 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "starting again at H1 on each section.\n"
            "A hole whose size (the end of its type name, e.g. INSERT 1/8\") isn't the Standard Hole Size set in "
            "VESDA Tools - Config gets its size added: P#:S#:H#:1/8\".\n"
-           "Test Ports get P#:S#:TP instead, and aren't counted as holes. A Capillary joined by flex pipe to an "
+           "Test Points get P#:S#:TP instead, and aren't counted as holes. A Capillary joined by flex pipe to an "
            "addressed point on the run (e.g. its Barb) copies that address; otherwise it gets its own H#.\n"
            "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "
            "sampling tee) gets the same ADDRESS as that one and isn't counted as a hole of its own.\n\n"
@@ -59,7 +61,8 @@ uidoc = revit.uidoc
 
 def main():
     if not vps.address_types_resolver().any():
-        ec.alert("No families have an Address Type yet. Set them in Tool Configs > VESDA Tools - Config.",
+        ec.alert("No families are set as sampling points yet (Aspire Fitting Type Sampling Hole, Capillary, Barb, "
+                 "End Cap or Test Point). Set them in Tool Configs > VESDA Tools - Config.",
                  title=TITLE)
         return
 
@@ -85,7 +88,7 @@ def main():
     for device in with_pipe:
         plan += vpl.address_plan(doc, device, allowed)
     if not plan:
-        ec.alert("No sampling points (families with an Address Type) were found on the chosen detector%s' runs "
+        ec.alert("No sampling points (families with a sampling Aspire Fitting Type) were found on the chosen detector%s' runs "
                  "of the ticked pipe types." % ("" if len(with_pipe) == 1 else "s"), title=TITLE)
         return
 
