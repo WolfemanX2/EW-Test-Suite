@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v20
+# vesda_pipe_lengths module - version v21
 # Change log (last change first):
+#   v21 - VESDA Sampling Address v15: pipe_addresses writes "<Panel #>: PORT <n>".
 #   v20 - VESDA Sampling Address v14: pipe_addresses - each rigid pipe of the runs with "<Panel #> - PORT
 #         <n>" (n: the pipe type's number, as VESDA Pipe Swap reads it).
 #   v19 - VESDA Tools - Config v12 / VESDA Sampling Address v13: only the sampling kinds of the Aspire
@@ -10,8 +11,6 @@
 #         are gone.
 #   v17 - VESDA Sampling Address v10 / Auto-Aspire v10: pipe ends within 1" count as joined (conduit_trace gap);
 #         leaving_direction finds the port across such a gap.
-#   v16 - VESDA Sampling Address v9: a hole whose size (end of its type name) isn't the Standard Hole Size in VESDA
-#         Tools - Config is addressed P#:S#:H#:size (sampling_addresses size_of=).
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -730,7 +729,7 @@ def choose_pipe_types(doc, devices, title):
 
 # ---------------- Sampling point ADDRESS (VESDA Sampling Address) ----------------
 def pipe_addresses(doc, device, allowed_type_ids):
-    """[(pipe, "<Panel #> - PORT <n>" or None)] for each rigid pipe on the detector's runs of the allowed types. n is
+    """[(pipe, "<Panel #>: PORT <n>" or None)] for each rigid pipe on the detector's runs of the allowed types. n is
     the pipe type's number, read as VESDA Pipe Swap reads it (the last number in the type name); None when it has
     none. No Panel #: ASD-## (as VESDA Pipe Swap)."""
     import conduit_trace as ct
