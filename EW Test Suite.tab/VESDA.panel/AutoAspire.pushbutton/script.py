@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v18
+# Auto-Aspire script - version v19
+# v19 - a Barb and its Capillary take the hole size from the Capillary's type name (the Barb's only when the
+#       Capillary's has none)
 # v18 - Branch and Tee options gone: every tee set to Branch / Tee is read from the model (Branch where the
 #       run goes straight through, else Tee)
 # v17 - shared families nested in other families are left out of the runs (not asked about or exported); a
