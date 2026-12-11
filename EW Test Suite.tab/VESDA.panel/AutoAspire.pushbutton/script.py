@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v15
+# Auto-Aspire script - version v16
+# v16 - Remember Choice starts ticked when asked about a fitting type with no Aspire Fitting Type
 # v15 - code audit: asks Select Single Instance / Select Multiple Instances first (skipped when detectors are
 #       selected already); each element's pipe links read once for the whole run; Branch / Tee option
 # v14 - a fitting type on the runs with no Aspire Fitting Type is shown (the view zoomed to one) and asked for;
@@ -25,7 +26,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v15"
+__title__ = "Auto-Aspire v16"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -37,7 +38,7 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "End Cap -> End Cap, Test Point -> Test Point, Elbow -> Bend (45 or 90 from its Angle parameter), "
            "Socket Union, Branch and Tee -> those, Branch / Tee -> Branch where the run goes straight through, else Tee, "
            "N/A -> left out. A fitting type with none set yet is shown "
-           "(the view zoomed to one) and asked for; Remember Choice saves it on the type, Barb / Capillary -> Capillary (at the point on the run the "
+           "(the view zoomed to one) and asked for; Remember Choice (ticked to start with) saves it on the type, Barb / Capillary -> Capillary (at the point on the run the "
            "drop leaves from, in the drop's direction, 15' of tube; a barb and the capillary off it are one). Hole "
            "size comes from the end of the type name (INSERT 5/64\" = 5/64\"). Each item has its distance from the "
            "previous one, rounded up to the next 1/2\".\n\n"

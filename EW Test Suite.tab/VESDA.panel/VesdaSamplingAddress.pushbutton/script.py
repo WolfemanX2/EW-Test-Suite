@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v17
+# VESDA Sampling Address script - version v18
+# v18 - Remember Choice starts ticked when asked about a fitting type with no Aspire Fitting Type
 # v17 - code audit: Select Single Instance / Select Multiple Instances (as the other tools; skipped when
 #       detectors are selected already); each element's pipe links read once for the whole run
 # v16 - a fitting type on the runs with no Aspire Fitting Type is shown (the view zoomed to one) and asked for;
@@ -26,7 +27,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v17"
+__title__ = "VESDA\nSampling Address v18"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
            "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"
@@ -55,7 +56,7 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (if none is set you choose one, and it "
            "is saved there). Sampling points that already have that tag in the view are skipped." "\n\n"
            "A fitting type on the runs with no Aspire Fitting Type yet is shown (the view zoomed to one) and you're "
-           "asked what it is; Remember Choice saves the answer on the type in VESDA Tools - Config.")
+           "asked what it is; Remember Choice (ticked to start with) saves the answer on the type in VESDA Tools - Config.")
 
 from pyrevit import revit
 from Autodesk.Revit.DB import Transaction

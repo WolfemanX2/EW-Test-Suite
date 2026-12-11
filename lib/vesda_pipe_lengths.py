@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v23
+# vesda_pipe_lengths module - version v24
 # Change log (last change first):
+#   v24 - VESDA Sampling Address v18 / Auto-Aspire v16: ask_undefined's Remember Choice starts ticked.
 #   v23 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15): pick_detectors asks Select Single Instance /
 #         Select Multiple Instances itself (several=None) unless detectors are selected already; address_types_lower
 #         removed (vps.address_types_resolver); ask_undefined checks each type once; unused via_flex removed.
@@ -10,8 +11,6 @@
 #   v21 - VESDA Sampling Address v15: pipe_addresses writes "<Panel #>: PORT <n>".
 #   v20 - VESDA Sampling Address v14: pipe_addresses - each rigid pipe of the runs with "<Panel #> - PORT
 #         <n>" (n: the pipe type's number, as VESDA Pipe Swap reads it).
-#   v19 - VESDA Tools - Config v12 / VESDA Sampling Address v13: only the sampling kinds of the Aspire
-#         Fitting Type are addressed (types.addressed); kind_label returns any Aspire Fitting Type.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -799,9 +798,10 @@ def ask_undefined(doc, uidoc, devices, allowed_type_ids, title):
         el = first[key]
         zoom_to(doc, uidoc, el)
         message = (u"%s (element %d, selected in the view) has no Aspire Fitting Type in VESDA Tools - Config.%s\n\n"
-                   u"What is it? Tick Remember Choice to save it for this type. N/A leaves it out of the ASPIRE export."
+                   u"What is it? Remember Choice (on) saves it for this type; untick it to use it for this run only. N/A leaves it out of the ASPIRE export."
                    % (key, ec.eid_int(el.Id), (u"  (%d of %d)" % (n, len(keys))) if len(keys) > 1 else u""))
-        picked = forms.CommandSwitchWindow.show(list(vps.ADDRESS_TYPES), switches=[REMEMBER], message=message)
+        picked = forms.CommandSwitchWindow.show(list(vps.ADDRESS_TYPES), switches={REMEMBER: True},   # on
+                                                message=message)
         value, switches = picked if isinstance(picked, tuple) else (picked, {})
         if not value:
             return None, remembered, errors
