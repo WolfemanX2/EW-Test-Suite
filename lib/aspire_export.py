@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v16
+# aspire_export module - version v17
 # Change log (last change first):
+#   v17 - Auto-Aspire v19: a Barb and the Capillary dropping from it (one ASPIRE Capillary) take the hole size
+#         from the Capillary's type name (the Barb's only when the Capillary's has none); before, the Barb's name
+#         came first and a Barb without a size gave the default.
 #   v16 - VESDA Tools - Config v16 / Auto-Aspire v18: Branch and Tee no longer force the split kind (those options
 #         are gone; Branch / Tee is picked per fitting from the model): forced_split and SET_BRANCH / SET_TEE removed.
 #   v15 - VESDA Tools - Config v15 / code audit: "Branch / Tee" picks Branch or Tbranch from the model per
@@ -12,8 +15,6 @@
 #         (were In Pipe / Test Port); a family set to Socket Union, Elbow 90 / 45, Branch or Tee exports as that
 #         (blank: read from the model as before). Fix: conduit_trace imported in _runs_for_device (the v12 audit
 #         dropped it: Auto-Aspire stopped with "global name 'ct' is not defined").
-#   v12 - Code audit (Auto-Aspire v12): runs_for_device runs inside conduit_trace.link_cache;
-#         direction_letter (unused) removed.
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
@@ -30,6 +31,7 @@ One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads
     Test Point      -> Testpoint (VSP-TP-KIT-US); a run or branch ending in a bare pipe ends in one too
     Barb, Capillary -> Capillary (E700-CAP-KIT) at the point on the run the drop leaves from, in the drop's
                        direction, 15' of 0.375" tube; a Barb and the Capillary dropping from it are one item
+                       (hole size from the Capillary's type name, else the Barb's)
 Directions are relative to the detector: F / B / L / R / U / D, or two of them for an angle (BL, FR ...). Each item
 has rel (the pipe since the item before it in its section, or since the tee) and distance (from the detector). Other
 fittings (couplings, caps without an Aspire Fitting Type ...) are passed over. A pipe's length is its pipe out to the last
@@ -212,7 +214,15 @@ class Entry(object):
 def pipe_sections(entries, port):
     """(items, pipe length inches, sample points, notes) for one run: items in order as dicts with type, rel and
     distance (inches) and their type's details; a Branch / Tbranch item has "sections": [(name, items), ...]."""
-    ctx = {"counter": 0, "seen": set(), "keys": set(), "numbers": {}, "notes": [], "holes": 0}
+    ctx = {"counter": 0, "seen": {}, "keys": {}, "numbers": {}, "notes": [], "holes": 0}
+
+    def merge_size(earlier, e):
+        """A Barb and its Capillary are one item: the Capillary's hole size wins, the Barb's fills in."""
+        if earlier is None or e.kind not in (BARB, CAPILLARY) or earlier["type"] != CAPILLARY_ITEM:
+            return
+        size = match_hole_size(e.name, default=None)
+        if size and (e.kind == CAPILLARY or not earlier.get("sized")):
+            earlier["hole"], earlier["sized"] = size, True
 
     def item_for(e, logical):
         if e.kind == ELBOW:
@@ -225,16 +235,20 @@ def pipe_sections(entries, port):
             return {"type": UNION_ITEM}
         if e.kind in ITEM_FOR:
             if e.address and e.address in ctx["seen"]:
+                merge_size(ctx["seen"][e.address], e)
                 return None
             if e.key is not None and e.key in ctx["keys"]:
+                merge_size(ctx["keys"][e.key], e)
                 return None
-            if e.address:
-                ctx["seen"].add(e.address)
-            if e.key is not None:
-                ctx["keys"].add(e.key)
             n = ctx["numbers"].get(logical, 0) + 1
             ctx["numbers"][logical] = n
-            item = {"type": ITEM_FOR[e.kind], "hole": match_hole_size(e.name), "spname": u"%s:%s-%d" % (port, logical, n)}
+            size = match_hole_size(e.name, default=None)
+            item = {"type": ITEM_FOR[e.kind], "hole": size or DEFAULT_HOLE, "sized": bool(size),
+                    "spname": u"%s:%s-%d" % (port, logical, n)}
+            if e.address:
+                ctx["seen"][e.address] = item
+            if e.key is not None:
+                ctx["keys"][e.key] = item
             if item["type"] == CAPILLARY_ITEM:
                 item["direction"] = direction_letters(e.direction) or "D"
             if item["type"] in SAMPLE_ITEMS:

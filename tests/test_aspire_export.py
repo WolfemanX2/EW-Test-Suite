@@ -189,7 +189,7 @@ class RunItems(unittest.TestCase):
         self.assertEqual((union.get("typedesc"), union.get("bompartid"), union.get("id")),
                          ("Socket Union", "VP-UNION", "UNION"))
         self.assertEqual((cap.get("tubelength"), cap.get("bompartid"), cap.get("holediameter"), cap.get("direction")),
-                         ("15'", "E700-CAP-KIT", '1/8"', "D"))
+                         ("15'", "E700-CAP-KIT", '5/64"', "D"))     # the Capillary's size, not the Barb's
         self.assertEqual((cap_end.get("type"), cap_end.get("id"), cap_end.get("spname")),
                          ("Endcap", "ENDCAP", "1:Section0-3"))
 
@@ -232,6 +232,25 @@ class PipeNumbers(unittest.TestCase):
         self.assertEqual(ax.aspire_pipe_numbers([2, 3, 4]), [(2, 1), (3, 2), (4, 3)])
         self.assertEqual(ax.aspire_pipe_numbers([1, 2]), [])
         self.assertEqual(ax.aspire_pipe_numbers([1, 3]), [(3, 2)])
+
+
+class CapillaryHoleSize(unittest.TestCase):
+    """A Barb and the Capillary off it are one ASPIRE Capillary: the Capillary's hole size wins."""
+    def test_capillary_size_over_barb(self):
+        entries = [E("Barb", "Coupler : BARB_INS", "Down", 240.0, address="P1:S0:H1", key=7),
+                   E("Capillary", 'Anchor : 3/16"', "Down", 240.0, address="P1:S0:H1", key=7),
+                   E("Barb", 'Coupler : BARB 1/8"', "Down", 300.0, key=8),
+                   E("Capillary", "Anchor : Plain", "Down", 300.0, key=8),
+                   E("Capillary", 'Anchor : 9/64"', "Down", 360.0, key=9)]
+        items, _, holes, _ = ax.pipe_sections(entries, 1)
+        self.assertEqual([i["hole"] for i in items], ['3/16"', '1/8"', '9/64"'])
+        self.assertEqual(holes, 3)
+
+    def test_capillary_first_then_barb(self):
+        entries = [E("Capillary", 'Anchor : 5/32"', "Down", 240.0, key=7),
+                   E("Barb", 'Coupler : BARB 1/8"', "Down", 240.0, key=7)]
+        items, _, _, _ = ax.pipe_sections(entries, 1)
+        self.assertEqual([i["hole"] for i in items], ['5/32"'])
 
 
 if __name__ == "__main__":

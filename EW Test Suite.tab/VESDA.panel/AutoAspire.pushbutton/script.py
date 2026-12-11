@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v18
+# Auto-Aspire script - version v19
+# v19 - a Barb and its Capillary take the hole size from the Capillary's type name (the Barb's only when the
+#       Capillary's has none)
 # v18 - Branch and Tee options gone: every tee set to Branch / Tee is read from the model (Branch where the
 #       run goes straight through, else Tee)
 # v17 - shared families nested in other families are left out of the runs (not asked about or exported); a
@@ -30,7 +32,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v18"
+__title__ = "Auto-Aspire v19"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
