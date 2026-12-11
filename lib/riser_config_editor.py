@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_config_editor module - version v16
+# riser_config_editor module - version v17
 # Change log (last change first):
+#   v17 - Riser - Config v23: rows for Family Types not loaded in this project (Fire Alarm Device / Electrical
+#         Equipment types) are hidden by default (still saved); 'Show types not in this project' shows them.
 #   v16 - Riser - Config v22: Current phase (updates) - the phase used when a riser is updated from a drafting view, or
 #         ask each time.
 #   v15 - Riser - Config v21 / VESDANET Riser v4: a Role column (and Set Role For Selected...) on a tab whose store
@@ -9,9 +11,6 @@
 #         like SLC Riser's).
 #   v13 - Riser - Config v19: Family Defaults Config is renamed Auto Circuit Config (button folder
 #         AutoCircuitConfig.pushbutton); the Address Group column and messages say Auto Circuit Config.
-#   v12 - Riser - Config v18: the symbol table's Keynote/Function Symbol column (a symbol drawn above the device;
-#         double-click it or Set Keynote For Selected...), and the Keynote/Function Symbol Offset (in) and Panel #
-#         text offset (in) drawing settings.
 """The Riser - Config window: one tab per riser (SLC Riser, NAC Riser), laid out like Auto Circuit Config.
 
 Each tab has the riser's drawing settings (view scale, spacing, devices per line, wrap rounding, address text
@@ -313,6 +312,9 @@ TAB_XAML = """
                                 <Button x:Name="PFX_keynote_btn" Content="Set Keynote For Selected..." Width="180" Margin="0,0,8,0" DockPanel.Dock="Left"/>
                                 <Button x:Name="PFX_role_btn" Content="Set Role For Selected..." Width="160" Margin="0,0,8,0" DockPanel.Dock="Left"/>
                                 <Button x:Name="PFX_delete_btn" Content="Delete Selected Rows" Width="140" DockPanel.Dock="Left"/>
+                                <CheckBox x:Name="PFX_unloaded_box" Content="Show types not in this project" VerticalAlignment="Center"
+                                          DockPanel.Dock="Right" Margin="8,0,0,0"
+                                          ToolTip="Rows for Family Types that aren't loaded in this project are hidden unless this is ticked. They are kept either way."/>
                             </DockPanel>
                             <DataGrid x:Name="PFX_grid"
                                       AutoGenerateColumns="False"
@@ -460,11 +462,16 @@ class RiserTab(object):
             saved.update(subs.values())
         self.symbols = sorted(set(sr.available_symbols(doc).keys()) | saved)
 
-        self.dt = _text_table("RiserSymbols", ("FamilyType", "Symbol", "Keynote", "AddressGroup", "Role"))
+        self.dt = _text_table("RiserSymbols", ("FamilyType", "Symbol", "Keynote", "AddressGroup", "Role", "Loaded"))
+        self.dt.Columns["Loaded"].DefaultValue = "Yes"     # a row typed in the blank bottom row stays in view
+        self.loaded = set()     # 'Family : Type' of the device and panel types loaded in this project
+        for _label, category in SCOPES:
+            self.loaded |= loaded_type_keys(category)
         for key in sorted(table.keys()):
             self._add_row(key, table[key]["symbols"], table[key].get("keynote"), table[key].get("role"))
         self.dt.AcceptChanges()
         self.c("grid").ItemsSource = self.dt.DefaultView
+        self._show_loaded_only()
         self.count = len(table)
 
         self.dt_callouts = _text_table("AddressCallouts", ("Group", "Subgroup", "Count", "Symbol", "Shown"))
@@ -498,6 +505,8 @@ class RiserTab(object):
         self.c("keynote_btn").Click += self.keynote_click
         self.c("role_btn").Click += self.role_click
         self.c("delete_btn").Click += self.delete_click
+        self.c("unloaded_box").Checked += self.unloaded_changed
+        self.c("unloaded_box").Unchecked += self.unloaded_changed
         self.c("callout_grid").MouseDoubleClick += self.callout_set_click
         self.c("callout_set_btn").Click += self.callout_set_click
         self.c("callout_text_btn").Click += self.callout_text_click
@@ -628,7 +637,16 @@ class RiserTab(object):
         row["Keynote"] = keynote or ""
         row["Role"] = self._role_label(role)
         row["AddressGroup"] = self._group_of(key)
+        row["Loaded"] = "Yes" if key in self.loaded else "No"
         self.dt.Rows.Add(row)
+
+    def _show_loaded_only(self):
+        """Rows for types that aren't loaded in this project are hidden (still saved) unless the box is ticked."""
+        self.dt.DefaultView.RowFilter = "" if self.c("unloaded_box").IsChecked else "Loaded <> 'No'"
+
+    def unloaded_changed(self, sender, args):
+        self.commit()
+        self._show_loaded_only()
 
     def _selected_rows(self, grid="grid"):
         return [i.Row for i in list(self.c(grid).SelectedItems) if hasattr(i, "Row")]

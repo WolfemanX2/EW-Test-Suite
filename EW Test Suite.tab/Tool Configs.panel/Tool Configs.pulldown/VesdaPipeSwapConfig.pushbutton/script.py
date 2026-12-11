@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v12
+# VESDA Tools - Config script - version v13
 # v12 - columns renamed Revit Fitting Type and Aspire Fitting Type; Aspire Fitting Type choices are ASPIRE's fittings
 #       (Sampling Hole, Capillary, Barb, End Cap, Test Point, Socket Union, Elbow 90 / 45, Branch, Tee); old settings
 #       carry over (In Pipe -> Sampling Hole, Test Port -> Test Point)

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v19
+# vesda_pipe_lengths module - version v20
 # Change log (last change first):
+#   v20 - VESDA Sampling Address v14: pipe_addresses - each rigid pipe of the runs with "<Panel #> - PORT
+#         <n>" (n: the pipe type's number, as VESDA Pipe Swap reads it).
 #   v19 - VESDA Tools - Config v12 / VESDA Sampling Address v13: only the sampling kinds of the Aspire
 #         Fitting Type are addressed (types.addressed); kind_label returns any Aspire Fitting Type.
 #   v18 - Code audit (VESDA Sampling Address v12 / Auto-Aspire v12): address_plan runs inside
@@ -10,8 +12,6 @@
 #         leaving_direction finds the port across such a gap.
 #   v16 - VESDA Sampling Address v9: a hole whose size (end of its type name) isn't the Standard Hole Size in VESDA
 #         Tools - Config is addressed P#:S#:H#:size (sampling_addresses size_of=).
-#   v15 - VESDA Tools - Config v9 / VESDA Sampling Address v7: Address Types read by type, else by family
-#         (address_types_lower returns vps.AddressTypes; kind_label and address_plan use it).
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -729,6 +729,28 @@ def choose_pipe_types(doc, devices, title):
 
 
 # ---------------- Sampling point ADDRESS (VESDA Sampling Address) ----------------
+def pipe_addresses(doc, device, allowed_type_ids):
+    """[(pipe, "<Panel #> - PORT <n>" or None)] for each rigid pipe on the detector's runs of the allowed types. n is
+    the pipe type's number, read as VESDA Pipe Swap reads it (the last number in the type name); None when it has
+    none. No Panel #: ASD-## (as VESDA Pipe Swap)."""
+    import conduit_trace as ct
+    import vesda_pipe_swap as vps
+    out, seen = [], set()
+    with ct.link_cache():
+        for run in trace_runs(doc, device, allowed_type_ids):
+            for i, _, _ in run.order:
+                if i in seen or run.kind(i) != PIPE:
+                    continue
+                seen.add(i)
+                el = run.elements[i]
+                try:
+                    port = vps.port_number(doc.GetElement(el.GetTypeId()))
+                except Exception:
+                    port = None
+                out.append((el, vps.pipe_address(device, port) if port is not None else None))
+    return out
+
+
 def address_plan(doc, device, allowed_type_ids):
     """[(run number, element, "P#:S#:H#" / "P#:S#:TP" or None)] for every fitting with an Address Type (VESDA Tools -
     Config, by type else by family; Test Port -> P#:S#:TP) on the detector's runs, in order. P# is the pipe type's number, as VESDA Pipe Swap reads it (the last number in the

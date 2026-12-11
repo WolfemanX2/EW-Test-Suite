@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v13
+# VESDA Sampling Address script - version v14
+# v14 - also fills the pipes' ADDRESS as '<Panel #> - PORT #' (PORT # = the pipe type's number, as the other VESDA
+#       tools read it); tagging only Sampling Holes, Capillaries, End Caps and Test Points (not Barbs)
 # v13 - sampling points by Aspire Fitting Type (VESDA Tools - Config v12): Sampling Hole, Capillary, Barb, End Cap -
 #       P#:S#:H#; Test Point - P#:S#:TP; the other Aspire Fitting Types aren't addressed
 # v12 - code audit: the trace asks Revit about each element once (faster on big runs); no change in use
@@ -40,7 +42,10 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "Select the detector (a Fire Alarm Device) or its tag first, or choose it when asked (Select from List: "
            "detectors with a Panel # parameter and VEP, VES or VEU in the family or type name; or Select in Model), then tick the pipe "
            "types to follow. Sections and holes are numbered the same way VESDA Pipe Lengths lists them.\n\n"
-           "Tagging: afterwards the tool asks whether to tag the addressed sampling points in the active view with "
+           "Pipes: each rigid pipe on the runs gets ADDRESS '<Panel #> - PORT #' (e.g. VEP-1 - PORT 2), PORT # being "
+           "the pipe type's number as above (ASD-## when the detector has no Panel #).\n\n"
+           "Tagging: afterwards the tool asks whether to tag the addressed Sampling Holes, Capillaries, End Caps and "
+           "Test Points (not Barbs) in the active view with "
            "the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (if none is set you choose one, and it "
            "is saved there). Sampling points that already have that tag in the view are skipped.")
 
@@ -84,15 +89,17 @@ def main():
     if not allowed:
         return
 
-    plan = []
+    plan, pipes = [], []
     for device in with_pipe:
         plan += vpl.address_plan(doc, device, allowed)
+        pipes += vpl.pipe_addresses(doc, device, allowed)
     if not plan:
         ec.alert("No sampling points (families with a sampling Aspire Fitting Type) were found on the chosen detector%s' runs "
                  "of the ticked pipe types." % ("" if len(with_pipe) == 1 else "s"), title=TITLE)
         return
 
     result = {"changed": [], "same": [], "skipped": [], "no_port": []}
+    piped = {"changed": [], "same": [], "skipped": [], "no_port": []}
 
     def work():
         for run, el, address in plan:
@@ -100,6 +107,11 @@ def main():
                 result["no_port"].append(el)
                 continue
             result[vps.set_address(el, address)].append(el)
+        for el, address in pipes:
+            if address is None:
+                piped["no_port"].append(el)
+                continue
+            piped[vps.set_address(el, address)].append(el)
 
     error = ec.commit(Transaction(doc, TITLE), work)
     if error:
@@ -117,12 +129,22 @@ def main():
     if result["no_port"]:
         lines.append("  %d not changed - no number in the pipe type's name for P#: %s"
                      % (len(result["no_port"]), ", ".join(str(ec.eid_int(e.Id)) for e in result["no_port"][:20])))
+    if pipes:
+        lines.append("%d pipe%s (<Panel #> - PORT #): %d ADDRESS updated, %d already correct"
+                     % (len(pipes), "" if len(pipes) == 1 else "s", len(piped["changed"]), len(piped["same"])))
+        if piped["skipped"]:
+            lines.append("  %d with no ADDRESS parameter (or read-only)" % len(piped["skipped"]))
+        if piped["no_port"]:
+            lines.append("  %d not changed - no number in the pipe type's name: %s"
+                         % (len(piped["no_port"]), ", ".join(str(ec.eid_int(e.Id)) for e in piped["no_port"][:20])))
     if skipped_devices:
         lines.append("  %d detector%s left out - no pipe connected" % (skipped_devices,
                                                                      "" if skipped_devices == 1 else "s"))
     ec.alert("\n".join(lines), title=TITLE)
 
-    addressed = [el for _, el, address in plan if address is not None and el not in result["skipped"]]
+    types = vps.address_types_resolver()
+    addressed = [el for _, el, address in plan if address is not None and el not in result["skipped"]
+                 and types.addressed(el) in vps.TAGGED]          # not Barbs
     dt.offer(doc, uidoc, addressed, vps.sampling_tags(), TITLE, "VESDA Tools - Config", save_label=vps.save_tag)
 
 

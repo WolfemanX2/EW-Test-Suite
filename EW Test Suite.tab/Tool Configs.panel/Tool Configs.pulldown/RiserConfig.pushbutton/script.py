@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Riser - Config script - version v22 (was SLC Riser - Config v7)
+# Riser - Config script - version v23 (was SLC Riser - Config v7)
 __title__ = "Riser - Config"
 __doc__ = ("Settings for the riser tools, one tab per riser, laid out like Auto Circuit Config: SLC Riser, VESDANET Riser and "
            "NAC Riser. Each tab has its riser's own drawing settings (drafting view scale, spacing between devices, "

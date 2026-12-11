@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit Config script - version v14 (was Family Defaults Config v13)
+# Auto Circuit Config script - version v15 (was Family Defaults Config v13)
+# v15 - families and types not loaded in this project are hidden by default; 'Show families not in this project'
+#       shows them
 __title__ = "Auto Circuit Config"
 __doc__ = ("One settings window for routing and addressing, used by Auto Circuit - SLC, NAC and Voice.\n\n"
            "Family Defaults: every Fire Alarm Device and Electrical Equipment family in the project, with its "

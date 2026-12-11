@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v11
+# vesda_config_editor module - version v12
 # Change log (last change first):
+#   v12 - VESDA Tools - Config v13: families and types not loaded in this project are hidden by default (their
+#         settings are still kept); 'Show families not in this project' shows them.
 #   v11 - VESDA Tools - Config v12: columns renamed Revit Fitting Type and Aspire Fitting Type; the Aspire Fitting
 #         Type choices are ASPIRE's fittings (Sampling Hole, Capillary, Barb, End Cap, Test Point, Socket Union,
 #         Elbow 90 / 45, Branch, Tee).
@@ -10,8 +12,6 @@
 #   v8 - VESDA Tools - Config v9: each family's types listed under it (double-click a family, or Expand All), as in
 #        Auto Circuit Config: setting a family sets all its types, a type can be set on its own (the family then
 #        shows <varies>); Refresh List adds / removes types too; show() returns the settings by family and by type.
-#   v7 - VESDA Tools - Config v8: Refresh List - adds fitting / accessory families loaded in the project but missing
-#        from the table and, after asking, removes the rows of families not loaded here (their settings go on Save).
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table, each with its types under
 it (double-click a family's name, or Expand All), as in Auto Circuit Config.
 
@@ -63,6 +63,9 @@ WINDOW_XAML = """
             <ComboBox x:Name="show_box" Width="170" Margin="10,0,0,0" DockPanel.Dock="Right"
                       SelectionChanged="filter_changed"/>
             <TextBlock Text="Show:" VerticalAlignment="Center" Margin="10,0,0,0" DockPanel.Dock="Right"/>
+            <CheckBox x:Name="unloaded_box" Content="Show families not in this project" VerticalAlignment="Center"
+                      Margin="10,0,0,0" DockPanel.Dock="Right" Checked="filter_changed" Unchecked="filter_changed"
+                      ToolTip="Families and types that aren't loaded in this project are hidden unless this is ticked. Their settings are kept either way."/>
             <Button Content="Collapse All" Width="90" Margin="6,0,0,0" Click="collapse_click" DockPanel.Dock="Right"/>
             <Button Content="Expand All" Width="90" Margin="10,0,0,0" Click="expand_click" DockPanel.Dock="Right"/>
             <TextBox x:Name="search_box" TextChanged="filter_changed"/>
@@ -284,6 +287,8 @@ class VesdaConfigWindow(forms.WPFWindow):
         if text:
             like = ec.like_text(text)
             rules.append("(Family LIKE '*%s*' OR Type LIKE '*%s*' OR Kind LIKE '*%s*')" % (like, like, like))
+        if not self.unloaded_box.IsChecked:
+            rules.append("Kind <> '%s'" % NOT_LOADED.replace("'", "''"))    # not loaded here: hidden, still saved
         show = self.show_box.SelectedItem
 
         def value(col, wanted):

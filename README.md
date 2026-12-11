@@ -52,12 +52,13 @@ Every tool's settings window lives in the **Tool Configs** drop-down (its own pa
 - Changes the pipe type of a VESDA run without Revit's Change Type rebuilding it: pipes get the new type and keep their size, and elbows / tees (plus crosses, transitions, unions, caps) are swapped for the parts in the new type's Routing Preferences, in place and still connected.
 - Sampling point families are never changed, nor flex pipes or fittings out on them. Pick a pipe, fitting or tag and choose Whole connected run (stops at equipment such as the detector) or Selected only. **Multiple runs:** select (or preselect) pipes on any number of runs, then choose to swap every connected run or only the selected pipes. If the run has several pipe types you choose which to change.
 - Every connection is checked afterwards; any that came apart are rejoined, or listed and left selected with the choice to keep or undo the swap.
-- ADDRESS follows the new type's number (the last number in the type name): swapped pipes are set to `<Panel #>: PORT 1` from the Panel # of the detector (Fire Alarm Device) the run connects to, or `ASD-##: PORT 1` if it has none, and sampling points on a swapped pipe (including those at the end of a flex pipe off a tee) `P4:S0:H3` → `P1:S0:H3` (S# and H# are not changed).
+- ADDRESS follows the new type's number (the last number in the type name): swapped pipes are set to `<Panel #> - PORT 1` from the Panel # of the detector (Fire Alarm Device) the run connects to, or `ASD-## - PORT 1` if it has none, and sampling points on a swapped pipe (including those at the end of a flex pipe off a tee) `P4:S0:H3` → `P1:S0:H3` (S# and H# are not changed).
 - **VESDA Tools - Config:** a table of the Pipe Fitting / Pipe Accessory families (Family Name, Revit Fitting Type, Exclude from Swapping Yes / No, Aspire Fitting Type Sampling Hole / Capillary / Barb / End Cap / Test Point / Socket Union / Elbow 90 / Elbow 45 / Branch / Tee or blank); set the families VESDA Pipe Swap must leave alone to Exclude = Yes, and give fittings the Aspire Fitting Type Auto-Aspire exports them as (Sampling Hole, Capillary, Barb, End Cap and Test Point are the sampling points VESDA Sampling Address addresses; the others force Auto-Aspire's choice, blank = read from the model; old settings carry over: In Pipe → Sampling Hole, Test Port → Test Point) (saved per user by family name and type: double-click a family or Expand All to see its types; setting a family sets all its types, a type can be set on its own and the family then shows `<varies>`); Refresh List adds loaded families and types missing from the table and, after asking, removes the ones not loaded in this project (their settings go when you Save)
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Sampling Address - Configurable
 - Fills ADDRESS on a detector's sampling points as `P#:S#:H#`, asking first whether to update one detector or several (several are addressed together: one Undo, one tag question); only for families with a sampling Aspire Fitting Type in VESDA Tools - Config (Sampling Hole, Capillary, Barb, End Cap; Test Point: `P#:S#:TP`). Pick the detector (or its tag) and tick the pipe types to follow, as in VESDA Sampling Address.
 - **P#** pipe number, read as VESDA Pipe Swap does (last number in the pipe type name) from the pipe the sampling point is on. **S#** section: S0 is the main run (the side of each tee with the most pipe), each branch the next number, in the same order as VESDA Pipe Lengths; flex drops stay in their section. **H#** hole: the section's sampling points in order of connection from the detector, from H1 on every section. A sampling point joined by flex pipe to a sampling point on the run copies that one's address (it isn't a hole of its own). Families set to Test Point get `P#:S#:TP` and aren't counted as holes.
+- Also fills each rigid pipe's ADDRESS on the runs as `<Panel #> - PORT #` (e.g. `VEP-1 - PORT 2`), PORT # being the pipe type's number as above (`ASD-##` when the detector has no Panel #). Tagging afterwards covers Sampling Holes, Capillaries, End Caps and Test Points only (not Barbs).
 - **Tagging:** afterwards asks whether to tag the addressed sampling points in the active view with the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (chosen then and saved if none is set); ones already tagged with it in the view are skipped.
 - A Capillary joined by flex pipe to an addressed point on the run (e.g. its Barb) copies that address; otherwise it gets its own H#.
 - A hole whose size (end of its type name) isn't the Standard Hole Size in VESDA Tools - Config gets the size added: `P#:S#:H#:1/8"`.
@@ -189,18 +190,18 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | Auto Circuit - NAC | v9 |
 | Auto Circuit - SLC | v10 |
 | Auto Circuit - Voice | v9 |
-| Auto Circuit Config | v14 |
+| Auto Circuit Config | v15 |
 | Link Clash - Config | v6 |
-| Riser - Config | v22 |
-| VESDA Tools - Config | v12 |
-| VESDA Pipe Swap | v13 |
-| VESDA Sampling Address | v13 |
+| Riser - Config | v23 |
+| VESDA Tools - Config | v13 |
+| VESDA Pipe Swap | v14 |
+| VESDA Sampling Address | v14 |
 | Auto-Aspire | v13 |
 | lib/addressing_ui.py | v4 |
 | lib/aspire_export.py | v13 |
 | lib/auto_circuit.py | v10 |
 | lib/circuit_config.py | v7 |
-| lib/circuit_config_editor.py | v14 |
+| lib/circuit_config_editor.py | v16 |
 | lib/circuit_insert.py | v1 |
 | lib/circuit_rules.py | v2 |
 | lib/clash_rules.py | v6 |
@@ -216,14 +217,14 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/nac_voice_config_editor.py | v1 |
 | lib/nac_voice_eol.py | v1 |
 | lib/nac_voice_types.py | v11 |
-| lib/riser_config_editor.py | v16 |
+| lib/riser_config_editor.py | v17 |
 | lib/riser_layout.py | v34 |
 | lib/riser_tool.py | v43 |
 | lib/slc_addressing.py | v8 |
 | lib/slc_config_editor.py | v4 |
 | lib/slc_riser.py | v27 |
 | lib/slc_session.py | v7 |
-| lib/vesda_config_editor.py | v11 |
-| lib/vesda_pipe_lengths.py | v19 |
-| lib/vesda_pipe_swap.py | v18 |
+| lib/vesda_config_editor.py | v12 |
+| lib/vesda_pipe_lengths.py | v20 |
+| lib/vesda_pipe_swap.py | v19 |
 | lib/vesdanet_riser.py | v5 |
