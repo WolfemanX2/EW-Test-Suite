@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v18
+# VESDA Sampling Address script - version v19
+# v19 - shared families nested in other families are left out of the runs (not asked about, addressed or
+#       tagged); a pipe joined to one counts as joined to the family it's nested in
 # v18 - Remember Choice starts ticked when asked about a fitting type with no Aspire Fitting Type
 # v17 - code audit: Select Single Instance / Select Multiple Instances (as the other tools; skipped when
 #       detectors are selected already); each element's pipe links read once for the whole run
@@ -27,7 +29,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v18"
+__title__ = "VESDA\nSampling Address v19"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
            "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"

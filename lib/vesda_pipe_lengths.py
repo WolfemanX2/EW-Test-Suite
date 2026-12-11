@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v24
+# vesda_pipe_lengths module - version v25
 # Change log (last change first):
+#   v25 - VESDA Sampling Address v19 / Auto-Aspire v17: runs leave out shared families nested in other families
+#         (conduit_trace v13); leaving_direction reads a connector joined to a nested part as joined to its family.
 #   v24 - VESDA Sampling Address v18 / Auto-Aspire v16: ask_undefined's Remember Choice starts ticked.
 #   v23 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15): pick_detectors asks Select Single Instance /
 #         Select Multiple Instances itself (several=None) unless detectors are selected already; address_types_lower
@@ -9,8 +11,6 @@
 #         Fitting Type is shown (zoomed to one) and asked for, Remember Choice saving it on the type; address_plan
 #         takes those answers (types=).
 #   v21 - VESDA Sampling Address v15: pipe_addresses writes "<Panel #>: PORT <n>".
-#   v20 - VESDA Sampling Address v14: pipe_addresses - each rigid pipe of the runs with "<Panel #> - PORT
-#         <n>" (n: the pipe type's number, as VESDA Pipe Swap reads it).
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -367,8 +367,8 @@ def leaving_direction(fitting, other_id):
     for c in connectors:
         try:
             for ref in c.AllRefs:
-                if ref.Owner is not None and ec.eid_int(ref.Owner.Id) == other_id:
-                    return _xyz(c.CoordinateSystem.BasisZ)
+                if ref.Owner is not None and ec.eid_int(ec.root_element(ref.Owner).Id) == other_id:
+                    return _xyz(c.CoordinateSystem.BasisZ)      # (a nested part stands for its family)
             if not c.IsConnected:
                 open_ends.append(c)
         except Exception:
@@ -376,7 +376,8 @@ def leaving_direction(fitting, other_id):
     # not joined: the open end that almost meets other_id (within conduit_trace.PIPE_GAP)
     import conduit_trace as ct
     for c in open_ends:
-        if any(ec.eid_int(e.Id) == other_id for e in ct.open_ends_near(fitting, c, ct.PIPE_GAP, ct.PIPING)):
+        if any(ec.eid_int(ec.root_element(e).Id) == other_id
+               for e in ct.open_ends_near(fitting, c, ct.PIPE_GAP, ct.PIPING)):
             return _xyz(c.CoordinateSystem.BasisZ)
     return None
 

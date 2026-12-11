@@ -132,5 +132,20 @@ class LinkCache(unittest.TestCase):
             ct.conduit_connectors = real
 
 
+class NestedSharedFamilies(unittest.TestCase):
+    """VESDA runs (piping): a shared family nested in another family stands for that family."""
+    def test_nested_parts_stand_for_their_family(self):
+        class El(object):
+            def __init__(self, i, parent=None):
+                self.Id = revit_stand_ins.Id(i)
+                self.SuperComponent = parent
+        host, pipe = El(10), El(20)
+        insert = El(11, host)
+        deep = El(12, insert)
+        out = ct._unnested([insert, pipe, deep, host], 30)
+        self.assertEqual([ct.eid_int(e.Id) for e in out], [10, 20])       # one host, no repeats
+        self.assertEqual(ct._unnested([insert], 10), [])                    # the host's own nested part
+
+
 if __name__ == "__main__":
     unittest.main()

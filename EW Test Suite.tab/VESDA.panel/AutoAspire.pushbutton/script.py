@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v16
+# Auto-Aspire script - version v17
+# v17 - shared families nested in other families are left out of the runs (not asked about or exported); a
+#       pipe joined to one counts as joined to the family it's nested in
 # v16 - Remember Choice starts ticked when asked about a fitting type with no Aspire Fitting Type
 # v15 - code audit: asks Select Single Instance / Select Multiple Instances first (skipped when detectors are
 #       selected already); each element's pipe links read once for the whole run; Branch / Tee option
@@ -26,7 +28,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v16"
+__title__ = "Auto-Aspire v17"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
