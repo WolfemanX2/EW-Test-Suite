@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
-# Save Position script - version v2
+# Save Position script - version v3
+# v3 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v2 - Bottom Center anchor; asks whether to save the view title's spot on the sheet with the position
 # v1 - new: save a viewport's place on its sheet as a named position (like Revit 2026's Saved Positions)
-__title__ = "Save\nPosition v2"
+__title__ = "Save\nPosition v3"
 __doc__ = ("Saves where a view sits on its sheet as a named position, so other views can be put in exactly the same "
            "place with Apply Position (like Revit 2026's Saved Positions, for Revit 2022-2025).\n\n"
            "Select one viewport (on a sheet, or the view in the Project Browser), or pick it when asked. Choose a new "
            "name and an anchor - Model Origin lines up plans of different levels even when their crops differ; "
-           "Center, Bottom Center or a corner uses the viewport box. You can also save where the view's title sits on "
+           "Center, Bottom Center or a corner uses the view's crop region (the annotation crop is ignored). You can also save where the view's title sits on "
            "the sheet: views moved onto the position then get their title in the same spot. Choose an existing name to update it: nudge one of its views "
            "into place, save it again, and the tool offers to move every other view that uses it.\n\n"
            "Positions are measured from the sheet's title block, and are kept in the project.")

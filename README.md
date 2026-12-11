@@ -119,7 +119,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
 - Saved view positions on sheets, like Revit 2026's Saved Positions, for Revit 2022-2025 (Sheet Tools panel).
-- **Save Position:** select one viewport (or the view in the Project Browser), give the position a name and an anchor: **Model Origin** (where the model's internal origin lands on the sheet, so plans of different levels line up even when their crops differ) or the viewport box's Center / Bottom Center / Top Left / Top Right / Bottom Left / Bottom Right. Then choose to save **the view and its title** or **the view only**: with the title, views moved onto the position (Apply, Sync, or re-saving) also get their title in the same spot on the sheet. Choosing an existing name updates it and offers to move every other view that uses it - nudge one view into place, save it again, and the rest follow.
+- **Save Position:** select one viewport (or the view in the Project Browser), give the position a name and an anchor: **Model Origin** (where the model's internal origin lands on the sheet, so plans of different levels line up even when their crops differ) or the Center / Bottom Center / Top Left / Top Right / Bottom Left / Bottom Right of the view's model crop region on the sheet (the annotation crop, and grids or tags past the crop, are ignored; a view with its crop region off uses its viewport box). Then choose to save **the view and its title** or **the view only**: with the title, views moved onto the position (Apply, Sync, or re-saving) also get their title in the same spot on the sheet. Choosing an existing name updates it and offers to move every other view that uses it - nudge one view into place, save it again, and the rest follow.
 - **Apply Position:** pick a viewport (one click, no Finish), or preselect viewports, views or sheets to do several (a sheet stands for its views; with several views per sheet you tick which, the largest ticked to start with). Choose **Remember** (assigned, so Sync Positions keeps it there) or **Once** (just moved; a view assigned before is unassigned so Sync won't move it back), then the position.
 - **Sync Positions:** moves every assigned view back onto its position (ticked positions only). Replaces Revit 2026's live move-together.
 - Positions are measured from the sheet's title block when it has exactly one, otherwise from the sheet origin, and are kept in the project (Extensible Storage), so they travel with the model. Pinned viewports are unpinned, moved and pinned again.
@@ -327,11 +327,11 @@ share are in `lib/addressing_ui.py`.
 | lib/vesda_pipe_lengths.py | v26 |
 | lib/vesda_config_editor.py | v15 |
 | lib/device_tags.py | v1 |
-| Save Position | v2 |
-| Apply Position | v3 |
-| Sync Positions | v2 |
+| Save Position | v3 |
+| Apply Position | v4 |
+| Sync Positions | v3 |
 | Sheet Positions - Config | v4 |
-| lib/sheet_positions.py | v5 |
+| lib/sheet_positions.py | v6 |
 | lib/sheet_positions_editor.py | v3 |
 | Grid Bubbles | v4 |
 | lib/grid_bubbles.py | v3 |

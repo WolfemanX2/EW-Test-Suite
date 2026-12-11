@@ -29,6 +29,10 @@ class BoxAnchors(unittest.TestCase):
         self.assertAlmostEqual(ox, 0.3)
         self.assertAlmostEqual(oy, -0.25)
 
+    def test_sheet_bounds(self):
+        self.assertEqual(sp.sheet_bounds([(1, 5), (-2, 3), (4, -1)]), (-2, -1, 4, 5))
+        self.assertIsNone(sp.sheet_bounds([]))
+
     def test_reset_layout(self):
         # like a newly placed view: at the box's left edge, line as wide as the box, height kept
         self.assertEqual(sp.reset_layout(1.0, 2.5, -0.04), (0.0, -0.04, 1.5))

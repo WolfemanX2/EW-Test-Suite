@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# Apply Position script - version v3
+# Apply Position script - version v4
+# v4 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v3 - a position that holds a view title spot also moves the title there (lib/sheet_positions v4)
 # v2 - one click picks a viewport and moves on (no Finish); asks whether to apply the position Once or Remember it
 # v1 - new: move viewports onto a saved position and keep them assigned to it
-__title__ = "Apply\nPosition v3"
+__title__ = "Apply\nPosition v4"
 __doc__ = ("Moves views on sheets onto a position saved with Save Position.\n\n"
            "Pick a viewport (one click), or select viewports, views or sheets in the Project Browser first to do "
            "several (a sheet stands for the views on it; with more than one view per sheet you tick which, the "

@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# sheet_positions module - version v5
+# sheet_positions module - version v6
 # Change log (last change first):
+#   v6 - Save Position v3 / Apply Position v4 / Sync Positions v3: the Center / Bottom Center / corner anchors use the
+#        view's model crop region on the sheet (crop_on_sheet), not the viewport outline - the annotation crop and
+#        annotations past the crop no longer shift the view; the outline is used only when the crop region is off.
 #   v5 - Reset View Title v1: reset_title / reset_layout - the title back at the view's left edge with its line as
 #        wide as the view on the sheet, as Revit does when a view is first placed.
 #   v4 - Save Position v2 / Apply Position v3 / Sync Positions v2 / Sheet Positions - Config v3: Bottom Center anchor;
@@ -18,8 +21,9 @@ nudged off 0,0 doesn't throw the views out.
 Anchors:
   Model Origin   where the model's internal origin (0,0,0) lands on the sheet - plans of different levels with
                  different crops still line up exactly
-  Center / Bottom Center / Top Left / Top Right / Bottom Left / Bottom Right   of the viewport box (view title
-                 not included)
+  Center / Bottom Center / Top Left / Top Right / Bottom Left / Bottom Right   of the view's model crop region
+                 as drawn on the sheet - the annotation crop, and grids or tags past the crop, are ignored; a view
+                 with its crop region off uses the viewport box (view title not included)
 
 A position can also hold the view title's spot on the sheet ("title": {"x", "y"}, measured from the same reference
 point as the view, to the title's insertion point): moving a view onto the position then puts its title there too.
@@ -31,6 +35,7 @@ its views) offers to move the others, and Sync Positions moves every assigned vi
 load / save          the stored data: {"positions": {name: {"anchor", "x", "y"[, "title"]}}, "assigned": {viewport UniqueId: name}}
 model_to_sheet       where a model point lands on the sheet through a viewport (Revit 2022+)
 title_point          where a viewport's title sits on its sheet, measured from the sheet's reference point
+crop_on_sheet        the view's model crop region on the sheet (min x, min y, max x, max y), or None
 anchor_point         the anchor of a viewport, in sheet coordinates measured from the sheet's reference point
 apply_edits          the Sheet Positions - Config table's changes applied to the data (renames, offsets, deletions)
 reset_title          the title at the view's left edge, its line as wide as the view (like a newly placed view)
@@ -244,15 +249,57 @@ def _model_origin_on_sheet(vp, view):
     return model_to_sheet(vp, view, XYZ.Zero)
 
 
+def sheet_bounds(points):
+    """(min x, min y, max x, max y) around sheet points [(x, y)], or None."""
+    if not points:
+        return None
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def crop_on_sheet(vp, view):
+    """The view's model crop region as drawn on the sheet, (min x, min y, max x, max y) in sheet coordinates -
+    the annotation crop is ignored. None when the crop region is off or can't be read (Revit 2022+)."""
+    try:
+        if not view.CropBoxActive:
+            return None
+    except Exception:
+        return None
+    model_pts = []
+    try:
+        for loop in view.GetCropRegionShapeManager().GetCropShape():
+            for curve in loop:
+                model_pts.extend([curve.GetEndPoint(0), curve.GetEndPoint(1)])
+    except Exception:
+        model_pts = []
+    if not model_pts:
+        try:                                              # fallback: the crop box's corners
+            box = view.CropBox
+            for x in (box.Min.X, box.Max.X):
+                for y in (box.Min.Y, box.Max.Y):
+                    model_pts.append(box.Transform.OfPoint(XYZ(x, y, box.Max.Z)))
+        except Exception:
+            return None
+    try:
+        return sheet_bounds([(q.X, q.Y) for q in (model_to_sheet(vp, view, p) for p in model_pts)])
+    except Exception:
+        return None
+
+
 def anchor_point(doc, vp, anchor):
-    """(x, y) of the viewport's anchor on its sheet, measured from the sheet's reference point."""
+    """(x, y) of the viewport's anchor on its sheet, measured from the sheet's reference point. Box anchors use the
+    model crop region on the sheet (the viewport box when the crop region is off)."""
     sheet = doc.GetElement(vp.SheetId)
     rx, ry, _how = sheet_reference(doc, sheet)
+    view = doc.GetElement(vp.ViewId)
     if anchor == MODEL_ORIGIN:
-        p = _model_origin_on_sheet(vp, doc.GetElement(vp.ViewId))
+        p = _model_origin_on_sheet(vp, view)
         return (p.X - rx, p.Y - ry)
-    box = vp.GetBoxOutline()
-    x, y = box_anchor(anchor, box.MinimumPoint.X, box.MinimumPoint.Y, box.MaximumPoint.X, box.MaximumPoint.Y)
+    rect = crop_on_sheet(vp, view)
+    if rect is None:
+        box = vp.GetBoxOutline()
+        rect = (box.MinimumPoint.X, box.MinimumPoint.Y, box.MaximumPoint.X, box.MaximumPoint.Y)
+    x, y = box_anchor(anchor, *rect)
     return (x - rx, y - ry)
 
 
