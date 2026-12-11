@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v20
+# vesda_pipe_swap module - version v23
 # Change log (last change first):
+#   v23 - VESDA Tools - Config v16: the Branch and Tee Aspire Fitting Types removed (Branch / Tee covers both: picked
+#         per fitting from the model); a saved Branch or Tee reads as Branch / Tee.
+#   v22 - VESDA Tools - Config v15 / code audit: Aspire Fitting Type "Branch / Tee" (Auto-Aspire picks per fitting
+#         from the model); unused AddressTypes.get / any and the IN_PIPE / TEST_PORT names removed; one family
+#         listing for loaded_families and shared_families (_fitting_families); config_rows matches types by key once.
+#   v21 - VESDA Tools - Config v14: Aspire Fitting Types Elbow (was Elbow 90 / 45; the angle comes from the
+#         Angle parameter) and N/A (left out of the export); blank = not set yet (the tools ask); a type's blank
+#         falls back to its family; AddressTypes.set / undefined, remember_type, shared_families.
 #   v20 - VESDA Sampling Address v15 / VESDA Pipe Swap v15: pipe_address back to "<Panel #>: PORT <n>".
 #   v19 - VESDA Sampling Address v14: pipe_address is "<Panel #> - PORT <n>" (was "<Panel #>: PORT <n>"),
 #         written by VESDA Sampling Address and VESDA Pipe Swap v14; TAGGED - the Aspire Fitting Types tagged after
 #         addressing (not Barb).
-#   v18 - VESDA Tools - Config v12: Address Type is now Aspire Fitting Type - Sampling Hole (was In Pipe),
-#         Capillary, Barb, End Cap, Test Point (was Test Port), Socket Union, Elbow 90 / 45, Branch, Tee; old names
-#         read as the new ones; AddressTypes.addressed (only the five sampling kinds are addressed).
-#   v17 - Code audit (VESDA Pipe Swap v13): removed the unused TOOL, sampling_families,
-#         address_type, sampling_point_families, test_port_families, save_families and save_sampling_families
-#         (replaced by address_types_resolver / excluded_selection / save_settings).
-#   v16 - VESDA Pipe Swap v11: runs walked with conduit_trace's 1" gap (pipe ends that look joined but
-#         aren't).
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -21,7 +21,7 @@ replaces the sampling point tees and can break the run. This instead:
   - swaps each ordinary fitting (elbow, tee, cross, transition, union, cap) for a type of its own family: the
     new type's Routing Preferences part when it's in that family, else the family's type named for the new pipe
     ("90° - Pipe 4" -> "90° - Pipe 1"); Revit won't change an MEP fitting to another family,
-  - never touches a fitting or accessory whose family is listed as a sampling point in VESDA Tools - Config,
+  - never touches a fitting or accessory set to Exclude from Swapping in VESDA Tools - Config (by type or family),
     nor flex pipes (sampling points on flex pipes off a tee) or fittings joined only to flex pipes,
   - checks every connection afterwards, rejoins any that came apart, and reports what it couldn't,
   - renumbers the ADDRESS parameter to the new type's number (port_number: the last number in the type name):
@@ -30,7 +30,7 @@ replaces the sampling point tees and can break the run. This instead:
     the end of a flex pipe off one of its tees - "P4:S0:H3" -> "P1:S0:H3".
 
 Config        excluded_selection() / address_types_resolver() (Aspire Fitting Type: Sampling Hole, Capillary, Barb,
-              End Cap, Test Point are sampling points; Socket Union, Elbow 90 / 45, Branch, Tee) read an
+              End Cap, Test Point are sampling points; Socket Union, Elbow, Branch / Tee, N/A) read an
               element's type first, then its family; address_types() by family; config_rows(doc);
               save_settings(families excluded, family types, type excluded, type types)
               sampling_tags() / save_tags(tags) / save_tag(category id, label): tags offered after addressing
@@ -83,15 +83,17 @@ def config_path():
     return path
 
 
-# The Aspire Fitting Type column (blank = none): what Auto-Aspire exports a fitting as. The first five are sampling
-# points, addressed by VESDA Sampling Address; the rest only force Auto-Aspire's choice (blank = read from the model).
+# The Aspire Fitting Type column: what Auto-Aspire exports a fitting as. The first five are sampling points, addressed
+# by VESDA Sampling Address. Elbow: 45 or 90 from its Angle parameter. N/A: left out of the export. Blank = not set
+# yet: Auto-Aspire and VESDA Sampling Address ask (Remember Choice saves the answer on the type).
 SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT = "Sampling Hole", "Capillary", "Barb", "End Cap", "Test Point"
-SOCKET_UNION, ELBOW_90, ELBOW_45, BRANCH, TEE = "Socket Union", "Elbow 90", "Elbow 45", "Branch", "Tee"
-ADDRESS_TYPES = [SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT, SOCKET_UNION, ELBOW_90, ELBOW_45, BRANCH, TEE]
+SOCKET_UNION, ELBOW, NA = "Socket Union", "Elbow", "N/A"
+BRANCH_OR_TEE = "Branch / Tee"      # Auto-Aspire picks per fitting: Branch when the run goes straight through, else Tee
+ADDRESS_TYPES = [SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT, SOCKET_UNION, ELBOW, BRANCH_OR_TEE, NA]
 ADDRESSED = (SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT)
 TAGGED = (SAMPLING_HOLE, CAPILLARY, END_CAP, TEST_POINT)          # tagged after addressing (a Barb isn't)
-IN_PIPE, TEST_PORT = SAMPLING_HOLE, TEST_POINT                  # the names before VESDA Tools - Config v12
-OLD_NAMES = {u"In Pipe": SAMPLING_HOLE, u"Test Port": TEST_POINT}
+OLD_NAMES = {u"In Pipe": SAMPLING_HOLE, u"Test Port": TEST_POINT, u"Elbow 90": ELBOW, u"Elbow 45": ELBOW,
+             u"Branch": BRANCH_OR_TEE, u"Tee": BRANCH_OR_TEE}
 
 
 def aspire_type(value):
@@ -117,10 +119,10 @@ def address_types():
         points = data.get("sampling_families", [])
     for name in points:
         if name:
-            out[name.lower()] = (name, IN_PIPE)
+            out[name.lower()] = (name, SAMPLING_HOLE)
     for name in data.get("test_port_families", []):
         if name:
-            out[name.lower()] = (name, TEST_PORT)
+            out[name.lower()] = (name, TEST_POINT)
     return out
 
 
@@ -168,28 +170,28 @@ def excluded_selection():
 
 
 class AddressTypes(object):
-    """Aspire Fitting Type, read for an element: its type's setting if it has one (blank = none), else its family's.
-    of(el) any type; addressed(el) only a sampling point's (Sampling Hole, Capillary, Barb, End Cap, Test Point)."""
+    """Aspire Fitting Type, read for an element: its type's setting, else its family's (None = not set yet).
+    of(el) any type; addressed(el) only a sampling point's (Sampling Hole, Capillary, Barb, End Cap, Test Point);
+    set(key, value) an answer for this run only."""
     def __init__(self, families, types):
         self.families = dict((low, kind) for low, (_, kind) in families.items())
-        self.types = dict((k.lower(), aspire_type(v)) for k, v in types.items() if k)
+        self.types = dict((k.lower(), aspire_type(v)) for k, v in types.items() if k and aspire_type(v))
 
     def of(self, el):
         key = element_type_key(el).lower()
-        if key in self.types:
+        if self.types.get(key):
             return self.types[key]
         return self.families.get(family_name(el).lower())
+
+    def undefined(self, el):
+        return self.of(el) is None
+
+    def set(self, key, value):
+        self.types[key.lower()] = aspire_type(value)
 
     def addressed(self, el):
         kind = self.of(el)
         return kind if kind in ADDRESSED else None
-
-    def get(self, family_lower, default=None):
-        return self.families.get(family_lower, default)
-
-    def any(self):
-        """True when some family or type is a sampling point."""
-        return any(k in ADDRESSED for k in list(self.families.values()) + list(self.types.values()))
 
 
 def address_types_resolver():
@@ -253,17 +255,22 @@ def fitting_kind_name(family):
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)       # MultiPort -> Multi Port
 
 
+def _fitting_families(doc):
+    """The Pipe Fitting and Pipe Accessory families loaded in the project."""
+    cat_ids = set(int(c) for c in SAMPLING_CATEGORIES)
+    for fam in FilteredElementCollector(doc).OfClass(Family):
+        try:
+            if fam.FamilyCategory is not None and ec.eid_int(fam.FamilyCategory.Id) in cat_ids:
+                yield fam
+        except Exception:
+            pass
+
+
 def loaded_families(doc):
     """[(family name, fitting kind, [type names])] of every Pipe Fitting and Pipe Accessory family loaded in the
     project."""
-    cat_ids = set(int(c) for c in SAMPLING_CATEGORIES)
     out = []
-    for fam in FilteredElementCollector(doc).OfClass(Family):
-        try:
-            if fam.FamilyCategory is None or ec.eid_int(fam.FamilyCategory.Id) not in cat_ids:
-                continue
-        except Exception:
-            continue
+    for fam in _fitting_families(doc):
         names = []
         try:
             for sid in fam.GetFamilySymbolIds():
@@ -294,6 +301,8 @@ def config_rows(doc):
             names.setdefault(family.lower(), family)
             saved_types.setdefault(family.lower(), set()).add(tname)
     loaded = dict((n.lower(), (n, kind, types)) for n, kind, types in loaded_families(doc))
+    excluded_by_key = dict((k.lower(), v) for k, v in type_excluded.items())
+    aspire_by_key = dict((k.lower(), v) for k, v in type_types.items())
     rows = []
     for low in set(names) | set(loaded):
         name, kind, here = loaded.get(low, (names.get(low), None, []))
@@ -301,13 +310,40 @@ def config_rows(doc):
         f_addr = fam_types[low][1] if low in fam_types else u""
         types = []
         for tname in sorted(set(here) | saved_types.get(low, set()), key=lambda t: t.lower()):
-            key = type_key(name, tname)
-            match = [k for k in list(type_excluded) + list(type_types) if k.lower() == key.lower()]
-            k = match[0] if match else key
+            k = type_key(name, tname).lower()
             types.append({"name": tname, "loaded": tname in here,
-                          "excluded": type_excluded.get(k, f_excl), "address": type_types.get(k, f_addr)})
+                          "excluded": excluded_by_key.get(k, f_excl), "address": aspire_by_key.get(k) or f_addr})
         rows.append({"family": name, "kind": kind, "excluded": f_excl, "address": f_addr, "types": types})
     return sorted(rows, key=lambda r: r["family"].lower())
+
+
+def shared_families(doc):
+    """{family name lower} of the Pipe Fitting and Pipe Accessory families loaded in the project that are Shared."""
+    out = set()
+    for fam in _fitting_families(doc):
+        try:
+            p = fam.get_Parameter(BuiltInParameter.FAMILY_SHARED)
+            if p is not None and p.AsInteger() == 1:
+                out.add(fam.Name.lower())
+        except Exception:
+            pass
+    return out
+
+
+def remember_type(key, value):
+    """Remember Choice: the type 'Family : Type' gets this Aspire Fitting Type in VESDA Tools - Config (its family's
+    setting is kept). None when saved, else the error."""
+    try:
+        data = _settings()
+        saved = data.get("type_address_types") or {}
+        for k in [k for k in saved if k.lower() == key.lower()]:
+            del saved[k]
+        saved[key] = aspire_type(value) or u""
+        data["type_address_types"] = saved
+        cs.write_json(config_path(), data)
+        return None
+    except Exception as err:
+        return u"%s" % err
 
 
 def save_settings(families_excluded, family_types, types_excluded, types_address):

@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v13
+# VESDA Tools - Config script - version v16
+# v16 - Branch and Tee options removed from Aspire Fitting Type (Branch / Tee covers both; saved ones read
+#       as Branch / Tee)
+# v15 - Aspire Fitting Type 'Branch / Tee': Auto-Aspire picks Branch or Tee per fitting from the model
+# v14 - columns Family / Type, Revit Fitting Type, Aspire Fitting Type, Exclude from Swapping; Aspire Fitting Type
+#       Elbow (one option) and N/A, blank = not set yet (the tools ask); Reset User Config; shared families hidden
+#       unless 'Show shared families' is ticked
 # v12 - columns renamed Revit Fitting Type and Aspire Fitting Type; Aspire Fitting Type choices are ASPIRE's fittings
 #       (Sampling Hole, Capillary, Barb, End Cap, Test Point, Socket Union, Elbow 90 / 45, Branch, Tee); old settings
 #       carry over (In Pipe -> Sampling Hole, Test Port -> Test Point)
@@ -17,12 +23,15 @@
 # v1 - new: tick which pipe fitting / pipe accessory families are VESDA sampling points
 __title__ = "VESDA Tools - Config"
 __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this project (one row per family) with their "
-           "Revit Fitting Type. Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family and updates the "
-           "P# of its ADDRESS. Aspire Fitting Type: what Auto-Aspire exports it as - Sampling Hole, Capillary, Barb "
-           "(a capillary on a flex drop), End Cap and Test Point are sampling points, addressed by VESDA Sampling "
-           "Address (P#:S#:H#, Test Point P#:S#:TP); Socket Union, Elbow 90, Elbow 45, Branch and Tee aren't "
-           "addressed and force Auto-Aspire's choice. Blank: Auto-Aspire reads elbows, tees and unions from the "
-           "model. VESDA Sampling Address: the tag VESDA "
+           "Revit Fitting Type, Aspire Fitting Type and Exclude from Swapping. Aspire Fitting Type: what Auto-Aspire "
+           "exports it as - Sampling Hole, Capillary, Barb (a capillary on a flex drop), End Cap and Test Point are "
+           "sampling points, addressed by VESDA Sampling Address (P#:S#:H#, Test Point P#:S#:TP); Elbow (45 or 90 "
+           "from its Angle parameter), Socket Union and Branch / Tee (Branch or Tee picked per fitting from the "
+           "model); N/A is left out of the export. Blank = not set "
+           "yet: Auto-Aspire and VESDA Sampling Address show you the fitting and ask (Remember Choice saves the "
+           "answer on its type). Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family and updates "
+           "the P# of its ADDRESS. Shared families and families not loaded here are hidden unless their boxes are "
+           "ticked. Reset User Config clears every setting (kept when you Save). VESDA Sampling Address: the tag VESDA "
            "Sampling Address offers to place on the sampling points it addressed. Families "
            "saved as excluded or with an Aspire Fitting Type that aren't loaded here are listed too so they're kept; "
            "Refresh List adds loaded families missing from the table and removes the ones not loaded here. Saved per user, by family name, so "

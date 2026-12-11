@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v13
+# ew_common module - version v14
 # Change log (last change first):
+#   v14 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15 / VESDA Pipe Swap v16): SELECT_SINGLE /
+#         SELECT_MULTIPLE and ask_single_or_multiple - the same 'Select Single Instance' / 'Select Multiple Instances'
+#         question in every tool that picks model elements.
 #   v13 - VESDA Pipe Lengths v1: csv_cell / write_csv - a CSV file Excel opens with symbols intact (UTF-8 with BOM).
 #   v12 - VESDA Pipe Swap v7: commit(quiet=) works - the warning rule is attached after the transaction starts (Revit
 #         resets failure options on Start, so it never ran) and passed to Commit; the same rule also answers OK to a
@@ -9,9 +12,6 @@
 #         without showing them); like_text moved here from circuit_config_editor (filter boxes over a table).
 #   v10 - Sheet Positions - Config v2: format_length - a length in the project's units, for tables that show a length
 #         and read it back with parse_length.
-#   v9 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: picking marks the element together with its tags - root_element,
-#        pick_key (the same key for an element, its nested families and its tags, so picking a device and then its
-#        tag is one pick) and with_tags (an element, its nested families and every tag hosted to any of them).
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -585,6 +585,19 @@ def write_csv(path, rows):
 
 
 # ---------- Messages ----------
+SELECT_SINGLE, SELECT_MULTIPLE = "Select Single Instance", "Select Multiple Instances"
+
+
+def ask_single_or_multiple(message):
+    """The question every tool that picks model elements asks first: True for Select Multiple Instances, False for
+    Select Single Instance, None when closed."""
+    from pyrevit import forms
+    picked = forms.CommandSwitchWindow.show([SELECT_SINGLE, SELECT_MULTIPLE], message=message)
+    if not picked:
+        return None
+    return picked == SELECT_MULTIPLE
+
+
 def alert(msg, title=None, **kwargs):
     """pyRevit's forms.alert (same arguments: sub_msg, yes / no, options ...) without the warning icon, so it doesn't
     play the warning sound. Returns what forms.alert returns."""

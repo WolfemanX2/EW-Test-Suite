@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_trace module - version v12
+# conduit_trace module - version v13
 # Change log (last change first):
+#   v13 - VESDA Pipe Swap v17 / VESDA Sampling Address v19 / Auto-Aspire v17: with the piping domain, a shared
+#         family nested in another family is never part of a run - an element joined to it (or found by the 1"
+#         check) counts as joined to the family it's nested in, and a family's own nested parts are left out.
 #   v12 - Code audit (VESDA Sampling Address v12 / Auto-Aspire v12): link_cache() - inside it
 #         connected_elements answers a repeat question from memory (the 1" check searches the model, and the
 #         VESDA traces ask about the same elements many times); only for read-only traces.
@@ -13,10 +16,6 @@
 #   v9 - Auto Circuit - SLC v10 / NAC v9 / Voice v9: run_between / segment_between (the conduit and fittings
 #        between two devices), run_ends / segment_ends (the devices a run of conduit joins), conduits_leaving and
 #        is_conduit_fitting, for Add to Existing Circuit.
-#   v8 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5, no change in use): trace_downstream keeps the splits
-#        it is inside on a list instead of calling itself at each one, so a run with any number of tees in a row
-#        can't run out of stack (which could stop the tool, or Revit). Same order as before, checked on 20,000
-#        random conduit networks.
 """Follows conduit from one device to the devices downstream of it, in order of connection.
 
 The one copy of the conduit tracing: used by Address NAC / Voice, Address SLC (through slc_addressing),
@@ -200,7 +199,9 @@ class link_cache(object):
 def connected_elements(el, domain=CONDUIT, gap=None):
     """One list per conduit connector (or connector of the given domain) of el: the elements physically joined
     to that connector. With gap (feet), a connector that isn't connected gets the elements with an open end within
-    gap of it (open_ends_near) or, failing that, a fitting / straight pipe overlap within gap (overlaps_near)."""
+    gap of it (open_ends_near) or, failing that, a fitting / straight pipe overlap within gap (overlaps_near).
+    Piping (the VESDA tools): a shared family nested in another family stands for the family it's nested in, so
+    nested parts are never run members."""
     own = eid_int(el.Id)
     key = (own, str(domain), gap)
     if _links is not None and key in _links:
@@ -224,9 +225,24 @@ def connected_elements(el, domain=CONDUIT, gap=None):
         except Exception:
             pass
         groups.append(group)
+    if domain == PIPING:
+        groups = [_unnested(g, own) for g in groups]
     if _links is not None:
         _links[key] = [list(g) for g in groups]
     return groups
+
+
+def _unnested(group, own):
+    """The group with each shared family nested in another family replaced by the top-level family it's nested in
+    (VESDA runs: nested parts aren't run members); el itself and repeats left out."""
+    out, seen = [], set([own])
+    for e in group:
+        top = ec.root_element(e)
+        i = eid_int(top.Id)
+        if i not in seen:
+            seen.add(i)
+            out.append(top)
+    return out
 
 
 def element_type_name(doc, el):

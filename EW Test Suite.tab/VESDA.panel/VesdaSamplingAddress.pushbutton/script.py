@@ -1,5 +1,12 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v15
+# VESDA Sampling Address script - version v19
+# v19 - shared families nested in other families are left out of the runs (not asked about, addressed or
+#       tagged); a pipe joined to one counts as joined to the family it's nested in
+# v18 - Remember Choice starts ticked when asked about a fitting type with no Aspire Fitting Type
+# v17 - code audit: Select Single Instance / Select Multiple Instances (as the other tools; skipped when
+#       detectors are selected already); each element's pipe links read once for the whole run
+# v16 - a fitting type on the runs with no Aspire Fitting Type is shown (the view zoomed to one) and asked for;
+#       Remember Choice saves it on the type in VESDA Tools - Config; closing the question stops the tool
 # v15 - pipe ADDRESS format '<Panel #>: PORT #' (e.g. VEP-1: PORT 2)
 # v14 - also fills the pipes' ADDRESS as '<Panel #> - PORT #' (PORT # = the pipe type's number, as the other VESDA
 #       tools read it); tagging only Sampling Holes, Capillaries, End Caps and Test Points (not Barbs)
@@ -39,7 +46,8 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "addressed point on the run (e.g. its Barb) copies that address; otherwise it gets its own H#.\n"
            "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "
            "sampling tee) gets the same ADDRESS as that one and isn't counted as a hole of its own.\n\n"
-           "First choose One Detector or Multiple Detectors. "
+           "First choose Select Single Instance or Select Multiple Instances (skipped when detectors are selected "
+           "already). "
            "Select the detector (a Fire Alarm Device) or its tag first, or choose it when asked (Select from List: "
            "detectors with a Panel # parameter and VEP, VES or VEU in the family or type name; or Select in Model), then tick the pipe "
            "types to follow. Sections and holes are numbered the same way VESDA Pipe Lengths lists them.\n\n"
@@ -48,35 +56,27 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "Tagging: afterwards the tool asks whether to tag the addressed Sampling Holes, Capillaries, End Caps and "
            "Test Points (not Barbs) in the active view with "
            "the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (if none is set you choose one, and it "
-           "is saved there). Sampling points that already have that tag in the view are skipped.")
+           "is saved there). Sampling points that already have that tag in the view are skipped." "\n\n"
+           "A fitting type on the runs with no Aspire Fitting Type yet is shown (the view zoomed to one) and you're "
+           "asked what it is; Remember Choice (ticked to start with) saves the answer on the type in VESDA Tools - Config.")
 
-from pyrevit import revit, forms
+from pyrevit import revit
 from Autodesk.Revit.DB import Transaction
 
 import ew_common as ec                  # shared helpers (lib/ew_common.py)
 import vesda_pipe_swap as vps           # Sampling Point families, ADDRESS (lib/vesda_pipe_swap.py)
 import vesda_pipe_lengths as vpl        # the trace, picking and address order (lib/vesda_pipe_lengths.py)
 import device_tags as dt                # tagging after addressing (lib/device_tags.py)
+import conduit_trace as ct              # link_cache: each element's pipe links read once (lib/conduit_trace.py)
 
 TITLE = "VESDA Sampling Address"
-ONE, SEVERAL = "One Detector", "Multiple Detectors"
 
 doc = revit.doc
 uidoc = revit.uidoc
 
 
 def main():
-    if not vps.address_types_resolver().any():
-        ec.alert("No families are set as sampling points yet (Aspire Fitting Type Sampling Hole, Capillary, Barb, "
-                 "End Cap or Test Point). Set them in Tool Configs > VESDA Tools - Config.",
-                 title=TITLE)
-        return
-
-    how = forms.CommandSwitchWindow.show([ONE, SEVERAL],
-                                         message="%s: update the sampling points of one detector or several?" % TITLE)
-    if not how:
-        return
-    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=(how == SEVERAL))
+    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=None)    # asks Select Single / Multiple Instances
     if not devices:
         return
     with_pipe = [d for d in devices if vpl.run_starts(d)]
@@ -90,9 +90,13 @@ def main():
     if not allowed:
         return
 
+    types, remembered, problems = vpl.ask_undefined(doc, uidoc, with_pipe, allowed, TITLE)
+    if types is None:
+        return
+
     plan, pipes = [], []
     for device in with_pipe:
-        plan += vpl.address_plan(doc, device, allowed)
+        plan += vpl.address_plan(doc, device, allowed, types)
         pipes += vpl.pipe_addresses(doc, device, allowed)
     if not plan:
         ec.alert("No sampling points (families with a sampling Aspire Fitting Type) were found on the chosen detector%s' runs "
@@ -138,15 +142,18 @@ def main():
         if piped["no_port"]:
             lines.append("  %d not changed - no number in the pipe type's name: %s"
                          % (len(piped["no_port"]), ", ".join(str(ec.eid_int(e.Id)) for e in piped["no_port"][:20])))
+    if remembered:
+        lines.append("Remembered in VESDA Tools - Config: " + "; ".join(remembered))
+    lines += problems
     if skipped_devices:
         lines.append("  %d detector%s left out - no pipe connected" % (skipped_devices,
                                                                      "" if skipped_devices == 1 else "s"))
     ec.alert("\n".join(lines), title=TITLE)
 
-    types = vps.address_types_resolver()
     addressed = [el for _, el, address in plan if address is not None and el not in result["skipped"]
                  and types.addressed(el) in vps.TAGGED]          # not Barbs
     dt.offer(doc, uidoc, addressed, vps.sampling_tags(), TITLE, "VESDA Tools - Config", save_label=vps.save_tag)
 
 
-main()
+with ct.link_cache():     # the model's pipe links don't change while it runs
+    main()

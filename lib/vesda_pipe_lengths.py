@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v21
+# vesda_pipe_lengths module - version v25
 # Change log (last change first):
+#   v25 - VESDA Sampling Address v19 / Auto-Aspire v17: runs leave out shared families nested in other families
+#         (conduit_trace v13); leaving_direction reads a connector joined to a nested part as joined to its family.
+#   v24 - VESDA Sampling Address v18 / Auto-Aspire v16: ask_undefined's Remember Choice starts ticked.
+#   v23 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15): pick_detectors asks Select Single Instance /
+#         Select Multiple Instances itself (several=None) unless detectors are selected already; address_types_lower
+#         removed (vps.address_types_resolver); ask_undefined checks each type once; unused via_flex removed.
+#   v22 - VESDA Sampling Address v16 / Auto-Aspire v14: ask_undefined - each fitting type on the runs with no Aspire
+#         Fitting Type is shown (zoomed to one) and asked for, Remember Choice saving it on the type; address_plan
+#         takes those answers (types=).
 #   v21 - VESDA Sampling Address v15: pipe_addresses writes "<Panel #>: PORT <n>".
-#   v20 - VESDA Sampling Address v14: pipe_addresses - each rigid pipe of the runs with "<Panel #> - PORT
-#         <n>" (n: the pipe type's number, as VESDA Pipe Swap reads it).
-#   v19 - VESDA Tools - Config v12 / VESDA Sampling Address v13: only the sampling kinds of the Aspire
-#         Fitting Type are addressed (types.addressed); kind_label returns any Aspire Fitting Type.
-#   v18 - Code audit (VESDA Sampling Address v12 / Auto-Aspire v12): address_plan runs inside
-#         conduit_trace.link_cache (each element's links asked of Revit once); its two unused name-set arguments
-#         are gone.
-#   v17 - VESDA Sampling Address v10 / Auto-Aspire v10: pipe ends within 1" count as joined (conduit_trace gap);
-#         leaving_direction finds the port across such a gap.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -367,8 +367,8 @@ def leaving_direction(fitting, other_id):
     for c in connectors:
         try:
             for ref in c.AllRefs:
-                if ref.Owner is not None and ec.eid_int(ref.Owner.Id) == other_id:
-                    return _xyz(c.CoordinateSystem.BasisZ)
+                if ref.Owner is not None and ec.eid_int(ec.root_element(ref.Owner).Id) == other_id:
+                    return _xyz(c.CoordinateSystem.BasisZ)      # (a nested part stands for its family)
             if not c.IsConnected:
                 open_ends.append(c)
         except Exception:
@@ -376,7 +376,8 @@ def leaving_direction(fitting, other_id):
     # not joined: the open end that almost meets other_id (within conduit_trace.PIPE_GAP)
     import conduit_trace as ct
     for c in open_ends:
-        if any(ec.eid_int(e.Id) == other_id for e in ct.open_ends_near(fitting, c, ct.PIPE_GAP, ct.PIPING)):
+        if any(ec.eid_int(ec.root_element(e).Id) == other_id
+               for e in ct.open_ends_near(fitting, c, ct.PIPE_GAP, ct.PIPING)):
             return _xyz(c.CoordinateSystem.BasisZ)
     return None
 
@@ -486,15 +487,9 @@ def trace_runs(doc, device, allowed_type_ids):
 TOTAL = u"TOTAL"
 
 
-def address_types_lower():
-    """The Address Types from VESDA Tools - Config: vps.AddressTypes (.of(element) - by type, else by family)."""
-    import vesda_pipe_swap as vps
-    return vps.address_types_resolver()
-
-
 def kind_label(el, kind, types_lower=None):
     """The Kind cell: Pipe / Flex Pipe; the Aspire Fitting Type in VESDA Tools - Config (Sampling Hole, Capillary,
-    Barb, End Cap, Test Point, Socket Union, Elbow 90 / 45, Branch, Tee); else a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe
+    Barb, End Cap, Test Point, Socket Union, Elbow, Branch / Tee, N/A); else a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe
     accessories."""
     import vesda_pipe_swap as vps
     if kind in (PIPE, FLEX):
@@ -525,7 +520,7 @@ def rows_for_device(doc, device, allowed_type_ids):
     import vesda_pipe_swap as vps
     traced = trace_runs(doc, device, allowed_type_ids)
     axes = detector_axes(device)
-    types_lower = address_types_lower()
+    types_lower = vps.address_types_resolver()
 
     def direction(run, i, el):
         main, branches = bend_direction(run, i, el, axes)
@@ -649,7 +644,8 @@ def _from_list(doc, title, several):
 
 def pick_detectors(doc, uidoc, title, several=False):
     """The VESDA detector(s) to work on: the detector(s) selected already (directly or through a tag), else
-    chosen by Select from List or Select in Model. Selected with their tags. [] if cancelled."""
+    chosen by Select from List or Select in Model. several=None: with none selected, asks Select Single Instance /
+    Select Multiple Instances first (ew_common.ask_single_or_multiple). Selected with their tags. [] if cancelled."""
     import ew_common as ec
     from pyrevit import forms
     from Autodesk.Revit.UI.Selection import ObjectType
@@ -660,6 +656,13 @@ def pick_detectors(doc, uidoc, title, several=False):
         if device is not None and ec.eid_int(device.Id) not in seen:
             seen.add(ec.eid_int(device.Id))
             devices.append(device)
+    if several is None:
+        if devices:
+            several = True                  # selected already: all of them
+        else:
+            several = ec.ask_single_or_multiple("%s: select one VESDA detector or several?" % title)
+            if several is None:
+                return []
     if devices and not several:
         devices = devices[:1]
     if not devices:
@@ -750,21 +753,84 @@ def pipe_addresses(doc, device, allowed_type_ids):
     return out
 
 
-def address_plan(doc, device, allowed_type_ids):
+REMEMBER = "Remember Choice"
+
+
+def zoom_to(doc, uidoc, el):
+    """Select one element (and its tags) and zoom the active view to it."""
+    from Autodesk.Revit.DB import ElementId
+    from System.Collections.Generic import List
+    select_with_tags(doc, uidoc, [el])
+    try:
+        uidoc.ShowElements(List[ElementId]([el.Id]))
+    except Exception:
+        pass
+    try:
+        uidoc.RefreshActiveView()
+    except Exception:
+        pass
+
+
+def ask_undefined(doc, uidoc, devices, allowed_type_ids, title):
+    """The Aspire Fitting Types (vps.AddressTypes) for the detectors' runs: each fitting / accessory type with none set
+    in VESDA Tools - Config is shown (the view zoomed to one of them) and asked for, once per type. Remember Choice
+    saves the answer on the type; otherwise it's used for this run only. (types, [remembered lines], [errors]), or
+    (None, ...) when the question is closed (the tool stops)."""
+    from pyrevit import forms
+    import ew_common as ec
+    import vesda_pipe_swap as vps
+    import conduit_trace as ct
+    types = vps.address_types_resolver()
+    first, seen = {}, set()                      # 'Family : Type' -> one element of it
+    with ct.link_cache():
+        for device in devices:
+            for run in trace_runs(doc, device, allowed_type_ids):
+                for i, _, _ in run.order:
+                    el = run.elements[i]
+                    if run.kind(i) not in (FITTING, ACCESSORY) or not types.undefined(el):
+                        continue
+                    key = vps.element_type_key(el)
+                    if key and key.lower() not in seen:
+                        seen.add(key.lower())
+                        first[key] = el
+    remembered, errors = [], []
+    keys = sorted(first, key=lambda k: k.lower())
+    for n, key in enumerate(keys, 1):
+        el = first[key]
+        zoom_to(doc, uidoc, el)
+        message = (u"%s (element %d, selected in the view) has no Aspire Fitting Type in VESDA Tools - Config.%s\n\n"
+                   u"What is it? Remember Choice (on) saves it for this type; untick it to use it for this run only. N/A leaves it out of the ASPIRE export."
+                   % (key, ec.eid_int(el.Id), (u"  (%d of %d)" % (n, len(keys))) if len(keys) > 1 else u""))
+        picked = forms.CommandSwitchWindow.show(list(vps.ADDRESS_TYPES), switches={REMEMBER: True},   # on
+                                                message=message)
+        value, switches = picked if isinstance(picked, tuple) else (picked, {})
+        if not value:
+            return None, remembered, errors
+        types.set(key, value)
+        if (switches or {}).get(REMEMBER):
+            error = vps.remember_type(key, value)
+            if error:
+                errors.append(u"%s: Remember Choice could not save to VESDA Tools - Config: %s" % (key, error))
+            else:
+                remembered.append(u"%s = %s" % (key, value))
+    return types, remembered, errors
+
+
+def address_plan(doc, device, allowed_type_ids, types=None):
     """[(run number, element, "P#:S#:H#" / "P#:S#:TP" or None)] for every fitting with an Address Type (VESDA Tools -
     Config, by type else by family; Test Port -> P#:S#:TP) on the detector's runs, in order. P# is the pipe type's number, as VESDA Pipe Swap reads it (the last number in the
     type name): of a rigid pipe joined to the sampling point, else the last rigid pipe before it in its section,
     else the run's first rigid pipe. None when no pipe type number is found."""
     import conduit_trace as ct
     with ct.link_cache():
-        return _address_plan(doc, device, allowed_type_ids)
+        return _address_plan(doc, device, allowed_type_ids, types)
 
 
-def _address_plan(doc, device, allowed_type_ids):
+def _address_plan(doc, device, allowed_type_ids, types=None):
     import vesda_pipe_swap as vps
     import ew_common as ec
     import aspire_export as ax                # match_hole_size: the size at the end of a type name
-    types = vps.address_types_resolver()
+    types = types or vps.address_types_resolver()
     standard = vps.standard_hole_size()
     plan = []
     for run in trace_runs(doc, device, allowed_type_ids):
@@ -818,7 +884,7 @@ def _address_plan(doc, device, allowed_type_ids):
             import conduit_trace as ct
             if on_run(i):
                 return None
-            seen, todo, via_flex = set([i]), [(i, False)], False
+            seen, todo = set([i]), [(i, False)]
             while todo:
                 cur, flexed = todo.pop()
                 for group in ct.connected_elements(els[cur], ct.PIPING, ct.PIPE_GAP):

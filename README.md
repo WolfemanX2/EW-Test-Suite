@@ -50,13 +50,13 @@ Every tool's settings window lives in the **Tool Configs** drop-down (its own pa
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeSwap.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaPipeSwap.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Pipe Swap - Configurable
 - Changes the pipe type of a VESDA run without Revit's Change Type rebuilding it: pipes get the new type and keep their size, and elbows / tees (plus crosses, transitions, unions, caps) are swapped for the parts in the new type's Routing Preferences, in place and still connected.
-- Sampling point families are never changed, nor flex pipes or fittings out on them. Pick a pipe, fitting or tag and choose Whole connected run (stops at equipment such as the detector) or Selected only. **Multiple runs:** select (or preselect) pipes on any number of runs, then choose to swap every connected run or only the selected pipes. If the run has several pipe types you choose which to change.
+- Sampling point families are never changed, nor flex pipes or fittings out on them. **Select Single Instance:** pick a pipe, fitting or tag and choose Whole connected run (stops at equipment such as the detector) or Selected only. **Select Multiple Instances:** select (or preselect) pipes on any number of runs, then choose to swap every connected run or only the selected pipes. If the run has several pipe types you choose which to change.
 - Every connection is checked afterwards; any that came apart are rejoined, or listed and left selected with the choice to keep or undo the swap.
 - ADDRESS follows the new type's number (the last number in the type name): swapped pipes are set to `<Panel #>: PORT 1` from the Panel # of the detector (Fire Alarm Device) the run connects to, or `ASD-##: PORT 1` if it has none, and sampling points on a swapped pipe (including those at the end of a flex pipe off a tee) `P4:S0:H3` → `P1:S0:H3` (S# and H# are not changed).
-- **VESDA Tools - Config:** a table of the Pipe Fitting / Pipe Accessory families (Family Name, Revit Fitting Type, Exclude from Swapping Yes / No, Aspire Fitting Type Sampling Hole / Capillary / Barb / End Cap / Test Point / Socket Union / Elbow 90 / Elbow 45 / Branch / Tee or blank); set the families VESDA Pipe Swap must leave alone to Exclude = Yes, and give fittings the Aspire Fitting Type Auto-Aspire exports them as (Sampling Hole, Capillary, Barb, End Cap and Test Point are the sampling points VESDA Sampling Address addresses; the others force Auto-Aspire's choice, blank = read from the model; old settings carry over: In Pipe → Sampling Hole, Test Port → Test Point) (saved per user by family name and type: double-click a family or Expand All to see its types; setting a family sets all its types, a type can be set on its own and the family then shows `<varies>`); Refresh List adds loaded families and types missing from the table and, after asking, removes the ones not loaded in this project (their settings go when you Save)
+- **VESDA Tools - Config:** a table of the Pipe Fitting / Pipe Accessory families (Family Name, Revit Fitting Type, Aspire Fitting Type, Exclude from Swapping Yes / No). Aspire Fitting Type: Sampling Hole / Capillary / Barb / End Cap / Test Point (the sampling points VESDA Sampling Address addresses), Socket Union, Elbow (45 or 90 from its Angle parameter), Branch / Tee (Auto-Aspire picks per fitting: Branch where the run goes straight through, else Tee), or N/A (left out of the ASPIRE export); blank = not set yet - Auto-Aspire and VESDA Sampling Address zoom to one of that fitting type and ask, and Remember Choice (ticked to start with) saves the answer on the type (old settings carry over: In Pipe → Sampling Hole, Test Port → Test Point, Elbow 90 / 45 → Elbow, Branch / Tee for a saved Branch or Tee). Set the families VESDA Pipe Swap must leave alone to Exclude = Yes. Saved per user by family name and type: double-click a family or Expand All to see its types; setting a family sets all its types, a type can be set on its own and the family then shows `<varies>`. Shared families and families not loaded in this project are hidden unless 'Show shared families' / 'Show families not in this project' is ticked (their settings are kept). Refresh List adds loaded families and types missing from the table and, after asking, removes the ones not loaded in this project (their settings go when you Save). Reset User Config clears every setting (kept only when you Save).
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/VesdaSamplingAddress.pushbutton/icon.png" width="32" height="32" alt=""></picture> VESDA Sampling Address - Configurable
-- Fills ADDRESS on a detector's sampling points as `P#:S#:H#`, asking first whether to update one detector or several (several are addressed together: one Undo, one tag question); only for families with a sampling Aspire Fitting Type in VESDA Tools - Config (Sampling Hole, Capillary, Barb, End Cap; Test Point: `P#:S#:TP`). Pick the detector (or its tag) and tick the pipe types to follow, as in VESDA Sampling Address.
+- Fills ADDRESS on a detector's sampling points as `P#:S#:H#`, asking first Select Single Instance or Select Multiple Instances (skipped when detectors are selected already; several are addressed together: one Undo, one tag question); only for families with a sampling Aspire Fitting Type in VESDA Tools - Config (Sampling Hole, Capillary, Barb, End Cap; Test Point: `P#:S#:TP`). Pick the detector (or its tag) and tick the pipe types to follow, as in VESDA Sampling Address.
 - **P#** pipe number, read as VESDA Pipe Swap does (last number in the pipe type name) from the pipe the sampling point is on. **S#** section: S0 is the main run (the side of each tee with the most pipe), each branch the next number, in the same order as VESDA Pipe Lengths; flex drops stay in their section. **H#** hole: the section's sampling points in order of connection from the detector, from H1 on every section. A sampling point joined by flex pipe to a sampling point on the run copies that one's address (it isn't a hole of its own). Families set to Test Point get `P#:S#:TP` and aren't counted as holes.
 - Also fills each rigid pipe's ADDRESS on the runs as `<Panel #>: PORT #` (e.g. `VEP-1: PORT 2`), PORT # being the pipe type's number as above (`ASD-##` when the detector has no Panel #). Tagging afterwards covers Sampling Holes, Capillaries, End Caps and Test Points only (not Barbs).
 - **Tagging:** afterwards asks whether to tag the addressed sampling points in the active view with the Pipe Fitting / Pipe Accessory tag set in VESDA Tools - Config (chosen then and saved if none is set); ones already tagged with it in the view are skipped.
@@ -65,9 +65,10 @@ Every tool's settings window lives in the **Tool Configs** drop-down (its own pa
 - **VESDA Tools - Config:** Aspire Fitting Type column, sampling point tag, Standard Hole Size
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/VESDA.panel/AutoAspire.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto-Aspire
-- Exports VESDA detectors' pipe runs straight to an ASPIRE project file (`.aspire`), every chosen detector in one file. Choose the detectors by Select from List (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in Model, then tick the pipe types to follow, as in VESDA Sampling Address.
+- Exports VESDA detectors' pipe runs straight to an ASPIRE project file (`.aspire`), every chosen detector in one file. Choose Select Single Instance or Select Multiple Instances (skipped when detectors are selected already), then the detectors by Select from List (Fire Alarm Devices with a Panel # parameter and VEP / VES / VEU in the family or type name) or Select in Model, then tick the pipe types to follow, as in VESDA Sampling Address.
 - Each run is a pipe (PORT #): elbows → Bend 90 or Bend 45, whichever the elbow's Angle parameter is closer to, Union fittings → Socket Union, a tee the run goes straight through → Branch (side outlet in a new section, the run carrying on in another), a tee fed through its side → Tee (each side its own section). Directions relative to the detector: F / B / L / R / U / D or two of them (BL, FR ...).
-- By Aspire Fitting Type: Sampling Hole → Hole, End Cap → End Cap, Socket Union / Elbow 90 / Elbow 45 / Branch / Tee → those whatever the model says (blank: read from the model), Test Point → Test Point (a run or branch ending in a bare pipe ends in a Test Point too), Barb / Capillary → Capillary (at the point on the run the drop leaves from, in the drop's direction, 15' tube; a barb and the capillary off it are one). Hole size from the end of the type name (INSERT 5/64" → 5/64"). Distances rounded up to the next 1/2"; a pipe's length is its pipe out to the last sample point of each section.
+- By Aspire Fitting Type: Sampling Hole → Hole, End Cap → End Cap, Elbow → Bend (45 or 90 from its Angle parameter), Socket Union → Union, Branch / Tee → Branch where the run goes straight through, else Tee, N/A → left out, Test Point → Test Point; a fitting type with none set is shown (zoomed to one) and asked for before the export (a run or branch ending in a bare pipe ends in a Test Point too), Barb / Capillary → Capillary (at the point on the run the drop leaves from, in the drop's direction, 15' tube; a barb and the capillary off it are one). Hole size from the end of the type name (INSERT 5/64" → 5/64"). Distances rounded up to the next 1/2"; a pipe's length is its pipe out to the last sample point of each section.
+- Shared families nested in other families are left out of the runs in all the VESDA tools (not asked about, addressed, exported or swapped on their own); a pipe joined to one counts as joined to the family it's nested in.
 - Pipe and fitting ends within 1" of each other count as joined (pipes that look joined but aren't), as does a fitting's open port with a pipe running into it or stopping just short, here and in VESDA Pipe Swap and Sampling Address. A branch fitting with nothing joined on one side is listed and selected before the export, which goes on only if you choose.
 - A detector's pipes go in PORT # order. ASPIRE numbers them from 1, so a detector using pipes 2, 3, 4 fills ASPIRE's pipe slots 1, 2, 3, each still named PORT 2, PORT 3, PORT 4 as in Revit (the file has no slot number); the summary notes it.
 - Project = the Revit file name, Installer = Nexus, Date = today. Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the family or type name (asked if not found); End Cap Usage = Create a Balanced Design; detection criteria asked (VEWFD, EWFD, or Other: High / Low Sens below / above 300fpm), setting the NFPA-UL268 limit, target and thresholds; with several detectors, asks whether they all use the same criteria; Aspirator Speed 80% of the type's maximum (VEU 8, VEP / VEP-1 4, VES 8); safety factor 0%. ASPIRE recalculates flows, pressures and transport times.
@@ -193,12 +194,12 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | Auto Circuit Config | v15 |
 | Link Clash - Config | v6 |
 | Riser - Config | v23 |
-| VESDA Tools - Config | v13 |
-| VESDA Pipe Swap | v15 |
-| VESDA Sampling Address | v15 |
-| Auto-Aspire | v13 |
+| VESDA Tools - Config | v16 |
+| VESDA Pipe Swap | v17 |
+| VESDA Sampling Address | v19 |
+| Auto-Aspire | v18 |
 | lib/addressing_ui.py | v4 |
-| lib/aspire_export.py | v13 |
+| lib/aspire_export.py | v16 |
 | lib/auto_circuit.py | v10 |
 | lib/circuit_config.py | v7 |
 | lib/circuit_config_editor.py | v16 |
@@ -206,10 +207,10 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/circuit_rules.py | v2 |
 | lib/clash_rules.py | v6 |
 | lib/conduit_routing.py | v8 |
-| lib/conduit_trace.py | v12 |
+| lib/conduit_trace.py | v13 |
 | lib/config_store.py | v2 |
 | lib/device_tags.py | v1 |
-| lib/ew_common.py | v13 |
+| lib/ew_common.py | v14 |
 | lib/family_detection.py | v4 |
 | lib/mounting_rules.py | v2 |
 | lib/nac_riser.py | v13 |
@@ -224,7 +225,7 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/slc_config_editor.py | v4 |
 | lib/slc_riser.py | v27 |
 | lib/slc_session.py | v7 |
-| lib/vesda_config_editor.py | v12 |
-| lib/vesda_pipe_lengths.py | v21 |
-| lib/vesda_pipe_swap.py | v20 |
+| lib/vesda_config_editor.py | v15 |
+| lib/vesda_pipe_lengths.py | v25 |
+| lib/vesda_pipe_swap.py | v23 |
 | lib/vesdanet_riser.py | v5 |

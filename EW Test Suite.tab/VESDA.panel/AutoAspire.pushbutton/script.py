@@ -1,5 +1,14 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v13
+# Auto-Aspire script - version v18
+# v18 - Branch and Tee options gone: every tee set to Branch / Tee is read from the model (Branch where the
+#       run goes straight through, else Tee)
+# v17 - shared families nested in other families are left out of the runs (not asked about or exported); a
+#       pipe joined to one counts as joined to the family it's nested in
+# v16 - Remember Choice starts ticked when asked about a fitting type with no Aspire Fitting Type
+# v15 - code audit: asks Select Single Instance / Select Multiple Instances first (skipped when detectors are
+#       selected already); each element's pipe links read once for the whole run; Branch / Tee option
+# v14 - a fitting type on the runs with no Aspire Fitting Type is shown (the view zoomed to one) and asked for;
+#       Remember Choice saves it on the type; Elbow (45 / 90 from its Angle parameter) and N/A (left out)
 # v13 - by Aspire Fitting Type (VESDA Tools - Config v12): Sampling Hole -> Hole, Test Point -> Test Point; a family
 #       set to Socket Union, Elbow 90 / 45, Branch or Tee exports as that (blank: read from the model)
 # v12 - code audit: the trace asks Revit about each element once (faster on big runs); no change in use
@@ -30,8 +39,10 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "become bends with their direction relative to the detector (F / B / L / R / U / D, or two of them such "
            "as BL), Union fittings become socket unions, a tee the run goes straight through becomes a Branch and a "
            "tee fed through its side a Tee, each side in its own section. Fittings go by their Aspire Fitting Type in VESDA Tools - Config: Sampling Hole -> Hole, "
-           "End Cap -> End Cap, Test Point -> Test Point, Socket Union, Elbow 90 / 45, Branch and Tee -> those "
-           "(whatever the model says), Barb / Capillary -> Capillary (at the point on the run the "
+           "End Cap -> End Cap, Test Point -> Test Point, Elbow -> Bend (45 or 90 from its Angle parameter), "
+           "Socket Union -> Union, Branch / Tee -> Branch where the run goes straight through, else Tee, "
+           "N/A -> left out. A fitting type with none set yet is shown "
+           "(the view zoomed to one) and asked for; Remember Choice (ticked to start with) saves it on the type, Barb / Capillary -> Capillary (at the point on the run the "
            "drop leaves from, in the drop's direction, 15' of tube; a barb and the capillary off it are one). Hole "
            "size comes from the end of the type name (INSERT 5/64\" = 5/64\"). Each item has its distance from the "
            "previous one, rounded up to the next 1/2\".\n\n"
@@ -54,6 +65,7 @@ import System
 import ew_common as ec                  # shared helpers (lib/ew_common.py)
 import vesda_pipe_lengths as vpl        # picking and the pipe trace (lib/vesda_pipe_lengths.py)
 import aspire_export as ax              # the ASPIRE file (lib/aspire_export.py)
+import conduit_trace as ct              # link_cache: each element's pipe links read once (lib/conduit_trace.py)
 
 TITLE = "Auto-Aspire"
 
@@ -105,7 +117,7 @@ def criteria_for(labels):
 
 
 def main():
-    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=True)
+    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=None)    # asks Select Single / Multiple Instances
     if not devices:
         return
     notes = []
@@ -122,6 +134,10 @@ def main():
     allowed = vpl.choose_pipe_types(doc, with_pipe, TITLE)
     if not allowed:
         return
+    aspire_types, remembered, problems = vpl.ask_undefined(doc, uidoc, with_pipe, allowed, TITLE)
+    if aspire_types is None:
+        return
+    notes += problems
     types, labels = [], []
     for device in with_pipe:
         label = ec.named_value(device, "Panel #") or "element %d" % ec.eid_int(device.Id)
@@ -142,7 +158,7 @@ def main():
             panel = "VESDA %d" % unnamed
             notes.append("A detector (element %d) has no Panel #, so its Detector Name is %s."
                          % (ec.eid_int(device.Id), panel))
-        runs, traced = ax.runs_for_device(doc, device, allowed)
+        runs, traced = ax.runs_for_device(doc, device, allowed, aspire_types)
         elements += traced
         pipes = []
         for run in runs:
@@ -197,9 +213,12 @@ def main():
         lines.append("%s (%s, %s): %d pipe%s, %d sample point%s, %s of pipe"
                      % (d.name, d.type, d.criteria.label, len(d.runs), "" if len(d.runs) == 1 else "s", holes,
                         "" if holes == 1 else "s", ax.aspire_length(sum(p[2] for p in d.runs))))
+    if remembered:
+        lines += ["", "Remembered in VESDA Tools - Config: " + "; ".join(remembered)]
     if notes:
         lines += ["", "Check in ASPIRE:"] + ["- " + n for n in notes]
     ec.alert("\n".join(lines), title=TITLE)
 
 
-main()
+with ct.link_cache():     # read-only: the model's pipe links don't change while it runs
+    main()

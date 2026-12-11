@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v15
+# VESDA Pipe Swap script - version v17
+# v17 - shared families nested in other families are left out of the runs it swaps (they go with the family
+#       they're nested in)
+# v16 - code audit: 'Single run' / 'Multiple runs' renamed Select Single Instance / Select Multiple Instances,
+#       as in the other tools
 # v15 - pipe ADDRESS format '<Panel #>: PORT #' (e.g. VEP-1: PORT 2)
-# v14 - pipe ADDRESS written '<Panel #> - PORT 1' (was '<Panel #> - PORT 1'), as VESDA Sampling Address writes it
+# v14 - pipe ADDRESS written '<Panel #> - PORT 1' (was '<Panel #>: PORT 1'), as VESDA Sampling Address writes it
 # v13 - code audit: unused settings code removed from lib/vesda_pipe_swap; no change in use
 # v12 - the 1" check also joins a fitting's open port to a pipe running into it (fittings as well as pipes)
 # v11 - pipe ends within 1" of each other count as joined (pipes that look joined but aren't)
@@ -25,8 +29,8 @@ __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlik
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
            "accessories set to Exclude from Swapping in VESDA Tools - Config (the sampling points) are never "
            "changed, nor flex pipes or fittings out on them.\n\n"
-           "Single run: choose 'Whole connected run' (follows the pipe from what you pick; it stops at equipment such "
-           "as the detector) or 'Selected only', then pick. Multiple runs: select pipes (or their tags) on as many "
+           "Select Single Instance (one run): choose 'Whole connected run' (follows the pipe from what you pick; it stops at equipment such "
+           "as the detector) or 'Selected only', then pick. Select Multiple Instances: select pipes (or their tags) on as many "
            "runs as you like, or preselect them before starting, then choose to swap every connected run or only "
            "the selected pipes. "
            "Afterwards every connection is checked; any that came apart are rejoined, or left selected and listed.\n\n"
@@ -49,8 +53,8 @@ TITLE = "VESDA Pipe Swap"
 WHOLE_RUN = "Whole connected run"
 WHOLE_RUNS = "Whole connected runs"
 SELECTED_ONLY = "Selected only"
-SINGLE = "Single run"
-MULTI = "Multiple runs"
+SINGLE = ec.SELECT_SINGLE         # "Select Single Instance": one run
+MULTI = ec.SELECT_MULTIPLE        # "Select Multiple Instances": pipes on any number of runs
 CONTINUE = "Continue (no sampling points protected)"
 CANCEL = "Cancel"
 KEEP = "Keep the swap (problem elements stay selected)"
@@ -133,7 +137,7 @@ def main():
     if starts:
         mode = MULTI
     else:
-        mode = forms.CommandSwitchWindow.show([SINGLE, MULTI], message="Swap one run, or several?")
+        mode = forms.CommandSwitchWindow.show([SINGLE, MULTI], message="%s: swap one run, or several?" % TITLE)
         if not mode:
             return
     if mode == MULTI:
