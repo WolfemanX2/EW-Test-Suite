@@ -68,6 +68,7 @@ class ByType(unittest.TestCase):
         self.assertEqual(types.of(Fitting("Elbow", "45")), "Elbow")                           # Elbow 45 -> Elbow
         self.assertIsNone(types.addressed(Fitting("Elbow", "45")))                             # not a sampling point
         self.assertIsNone(types.addressed(Fitting("Tee", "Run")))
+        self.assertEqual(types.of(Fitting("Tee", "Run")), "Branch / Tee")                     # saved as Branch
         self.assertEqual(types.addressed(Fitting("Hole", "1/8")), "Sampling Hole")
         self.save([], {"Tee": "Branch / Tee"}, {}, {})
         self.assertEqual(vps.address_types_resolver().of(Fitting("Tee", "Run")), "Branch / Tee")   # picked per fitting
@@ -79,11 +80,11 @@ class ByType(unittest.TestCase):
         self.assertFalse(types.undefined(Fitting("Elbow", "90")))
         self.assertEqual(types.of(Fitting("Tee", "Run")), "N/A")
         self.assertTrue(types.undefined(Fitting("Tee", "Side")))
-        types.set("Tee : Side", "Tee")                                       # this run only
-        self.assertEqual(types.of(Fitting("Tee", "Side")), "Tee")
+        types.set("Tee : Side", "Branch / Tee")                              # this run only
+        self.assertEqual(types.of(Fitting("Tee", "Side")), "Branch / Tee")
         self.assertTrue(vps.address_types_resolver().undefined(Fitting("Tee", "Side")))
-        self.assertIsNone(vps.remember_type("Tee : Side", "Branch"))         # Remember Choice: on the type
-        self.assertEqual(vps.address_types_resolver().of(Fitting("Tee", "Side")), "Branch")
+        self.assertIsNone(vps.remember_type("Tee : Side", "Branch / Tee"))   # Remember Choice: on the type
+        self.assertEqual(vps.address_types_resolver().of(Fitting("Tee", "Side")), "Branch / Tee")
         self.assertTrue(vps.address_types_resolver().undefined(Fitting("Tee", "Other")))
 
     def test_older_callers_still_work(self):

@@ -234,16 +234,5 @@ class PipeNumbers(unittest.TestCase):
         self.assertEqual(ax.aspire_pipe_numbers([1, 3]), [(3, 2)])
 
 
-class ForcedSplit(unittest.TestCase):
-    """A tee set to Branch or Tee in VESDA Tools - Config exports as that, whatever its geometry."""
-    def test_branch_runs_straight_through_the_most_opposite_side(self):
-        kind, straight = ax.forced_split(ax.SET_BRANCH, (0, 0, 1), {"a": (1, 0, 0), "b": (0.3, 0, -0.95)})
-        self.assertEqual((kind, straight), (ax.BRANCH, "b"))
-
-    def test_tee(self):
-        self.assertEqual(ax.forced_split(ax.SET_TEE, (0, 0, 1), {"a": (0, 0, -1), "b": (1, 0, 0)}),
-                         (ax.TBRANCH, None))
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v14
+# vesda_config_editor module - version v15
 # Change log (last change first):
+#   v15 - VESDA Tools - Config v16: help text - Branch and Tee options removed (Branch / Tee covers both).
 #   v14 - VESDA Tools - Config v15: help text names the Branch / Tee option (Auto-Aspire picks per fitting).
 #   v13 - VESDA Tools - Config v14: columns Family / Type | Revit Fitting Type | Aspire Fitting Type | Exclude
 #         from Swapping; Aspire Fitting Type Elbow (one option) and N/A; blank = not set yet; Reset User Config
@@ -10,7 +11,6 @@
 #   v11 - VESDA Tools - Config v12: columns renamed Revit Fitting Type and Aspire Fitting Type; the Aspire Fitting
 #         Type choices are ASPIRE's fittings (Sampling Hole, Capillary, Barb, End Cap, Test Point, Socket Union,
 #         Elbow 90 / 45, Branch, Tee).
-#   v10 - VESDA Tools - Config v11: 3/32" added to the Standard Hole Size choices (HOLE_SIZE_CHOICES).
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table, each with its types under
 it (double-click a family's name, or Expand All), as in Auto Circuit Config.
 
@@ -56,7 +56,7 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Aspire Fitting Type: what Auto-Aspire exports the fitting as. Sampling Hole, Capillary, Barb (a capillary on a flex drop) and End Cap are sampling points, addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address); Test Point is addressed P#:S#:TP. Elbow: 45 or 90 from its Angle parameter. Branch / Tee: Auto-Aspire picks Branch where the run goes straight through, else Tee. N/A: left out of the ASPIRE export. Blank = not set yet: Auto-Aspire and VESDA Sampling Address show you the fitting and ask (Remember Choice saves the answer here, on its type). Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting's type, and updates the P# of its ADDRESS. Double-click a family to see its types: setting a family sets all its types; a type can be set on its own (the family then shows &lt;varies&gt;)."/>
+                   Text="Aspire Fitting Type: what Auto-Aspire exports the fitting as. Sampling Hole, Capillary, Barb (a capillary on a flex drop) and End Cap are sampling points, addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address); Test Point is addressed P#:S#:TP. Elbow: 45 or 90 from its Angle parameter. Branch / Tee: Auto-Aspire picks Branch where the run goes straight through, else Tee (a saved Branch or Tee reads as Branch / Tee). N/A: left out of the ASPIRE export. Blank = not set yet: Auto-Aspire and VESDA Sampling Address show you the fitting and ask (Remember Choice saves the answer here, on its type). Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting's type, and updates the P# of its ADDRESS. Double-click a family to see its types: setting a family sets all its types; a type can be set on its own (the family then shows &lt;varies&gt;)."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <ComboBox x:Name="show_box" Width="170" Margin="10,0,0,0" DockPanel.Dock="Right"

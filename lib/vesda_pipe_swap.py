@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v22
+# vesda_pipe_swap module - version v23
 # Change log (last change first):
+#   v23 - VESDA Tools - Config v16: the Branch and Tee Aspire Fitting Types removed (Branch / Tee covers both: picked
+#         per fitting from the model); a saved Branch or Tee reads as Branch / Tee.
 #   v22 - VESDA Tools - Config v15 / code audit: Aspire Fitting Type "Branch / Tee" (Auto-Aspire picks per fitting
 #         from the model); unused AddressTypes.get / any and the IN_PIPE / TEST_PORT names removed; one family
 #         listing for loaded_families and shared_families (_fitting_families); config_rows matches types by key once.
@@ -11,9 +13,6 @@
 #   v19 - VESDA Sampling Address v14: pipe_address is "<Panel #> - PORT <n>" (was "<Panel #>: PORT <n>"),
 #         written by VESDA Sampling Address and VESDA Pipe Swap v14; TAGGED - the Aspire Fitting Types tagged after
 #         addressing (not Barb).
-#   v18 - VESDA Tools - Config v12: Address Type is now Aspire Fitting Type - Sampling Hole (was In Pipe),
-#         Capillary, Barb, End Cap, Test Point (was Test Port), Socket Union, Elbow 90 / 45, Branch, Tee; old names
-#         read as the new ones; AddressTypes.addressed (only the five sampling kinds are addressed).
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -31,7 +30,7 @@ replaces the sampling point tees and can break the run. This instead:
     the end of a flex pipe off one of its tees - "P4:S0:H3" -> "P1:S0:H3".
 
 Config        excluded_selection() / address_types_resolver() (Aspire Fitting Type: Sampling Hole, Capillary, Barb,
-              End Cap, Test Point are sampling points; Socket Union, Elbow, Branch, Tee, Branch / Tee, N/A) read an
+              End Cap, Test Point are sampling points; Socket Union, Elbow, Branch / Tee, N/A) read an
               element's type first, then its family; address_types() by family; config_rows(doc);
               save_settings(families excluded, family types, type excluded, type types)
               sampling_tags() / save_tags(tags) / save_tag(category id, label): tags offered after addressing
@@ -88,13 +87,13 @@ def config_path():
 # by VESDA Sampling Address. Elbow: 45 or 90 from its Angle parameter. N/A: left out of the export. Blank = not set
 # yet: Auto-Aspire and VESDA Sampling Address ask (Remember Choice saves the answer on the type).
 SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT = "Sampling Hole", "Capillary", "Barb", "End Cap", "Test Point"
-SOCKET_UNION, ELBOW, BRANCH, TEE, NA = "Socket Union", "Elbow", "Branch", "Tee", "N/A"
+SOCKET_UNION, ELBOW, NA = "Socket Union", "Elbow", "N/A"
 BRANCH_OR_TEE = "Branch / Tee"      # Auto-Aspire picks per fitting: Branch when the run goes straight through, else Tee
-ADDRESS_TYPES = [SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT, SOCKET_UNION, ELBOW, BRANCH, TEE, BRANCH_OR_TEE,
-                 NA]
+ADDRESS_TYPES = [SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT, SOCKET_UNION, ELBOW, BRANCH_OR_TEE, NA]
 ADDRESSED = (SAMPLING_HOLE, CAPILLARY, BARB, END_CAP, TEST_POINT)
 TAGGED = (SAMPLING_HOLE, CAPILLARY, END_CAP, TEST_POINT)          # tagged after addressing (a Barb isn't)
-OLD_NAMES = {u"In Pipe": SAMPLING_HOLE, u"Test Port": TEST_POINT, u"Elbow 90": ELBOW, u"Elbow 45": ELBOW}
+OLD_NAMES = {u"In Pipe": SAMPLING_HOLE, u"Test Port": TEST_POINT, u"Elbow 90": ELBOW, u"Elbow 45": ELBOW,
+             u"Branch": BRANCH_OR_TEE, u"Tee": BRANCH_OR_TEE}
 
 
 def aspire_type(value):

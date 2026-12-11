@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v17
+# Auto-Aspire script - version v18
+# v18 - Branch and Tee options gone: every tee set to Branch / Tee is read from the model (Branch where the
+#       run goes straight through, else Tee)
 # v17 - shared families nested in other families are left out of the runs (not asked about or exported); a
 #       pipe joined to one counts as joined to the family it's nested in
 # v16 - Remember Choice starts ticked when asked about a fitting type with no Aspire Fitting Type
@@ -28,7 +30,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v17"
+__title__ = "Auto-Aspire v18"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -38,7 +40,7 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "as BL), Union fittings become socket unions, a tee the run goes straight through becomes a Branch and a "
            "tee fed through its side a Tee, each side in its own section. Fittings go by their Aspire Fitting Type in VESDA Tools - Config: Sampling Hole -> Hole, "
            "End Cap -> End Cap, Test Point -> Test Point, Elbow -> Bend (45 or 90 from its Angle parameter), "
-           "Socket Union, Branch and Tee -> those, Branch / Tee -> Branch where the run goes straight through, else Tee, "
+           "Socket Union -> Union, Branch / Tee -> Branch where the run goes straight through, else Tee, "
            "N/A -> left out. A fitting type with none set yet is shown "
            "(the view zoomed to one) and asked for; Remember Choice (ticked to start with) saves it on the type, Barb / Capillary -> Capillary (at the point on the run the "
            "drop leaves from, in the drop's direction, 15' of tube; a barb and the capillary off it are one). Hole "

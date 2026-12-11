@@ -489,7 +489,7 @@ TOTAL = u"TOTAL"
 
 def kind_label(el, kind, types_lower=None):
     """The Kind cell: Pipe / Flex Pipe; the Aspire Fitting Type in VESDA Tools - Config (Sampling Hole, Capillary,
-    Barb, End Cap, Test Point, Socket Union, Elbow, Branch, Tee, N/A); else a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe
+    Barb, End Cap, Test Point, Socket Union, Elbow, Branch / Tee, N/A); else a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe
     accessories."""
     import vesda_pipe_swap as vps
     if kind in (PIPE, FLEX):

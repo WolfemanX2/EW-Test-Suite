@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v15
+# aspire_export module - version v16
 # Change log (last change first):
+#   v16 - VESDA Tools - Config v16 / Auto-Aspire v18: Branch and Tee no longer force the split kind (those options
+#         are gone; Branch / Tee is picked per fitting from the model): forced_split and SET_BRANCH / SET_TEE removed.
 #   v15 - VESDA Tools - Config v15 / code audit: "Branch / Tee" picks Branch or Tbranch from the model per
 #         fitting (as a blank did); unused IN_PIPE / TEST_PORT / NA names removed; runs_for_device reads
 #         vps.address_types_resolver directly.
@@ -12,8 +14,6 @@
 #         dropped it: Auto-Aspire stopped with "global name 'ct' is not defined").
 #   v12 - Code audit (Auto-Aspire v12): runs_for_device runs inside conduit_trace.link_cache;
 #         direction_letter (unused) removed.
-#   v11 - Auto-Aspire v11: aspire_pipe_numbers - a detector's model pipe numbers against ASPIRE's 1, 2, 3 ... (e.g.
-#         pipes 2, 3, 4 on a detector with fewer than 4 pipes), for a note in the summary.
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
@@ -24,7 +24,7 @@ One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads
                                           the run carrying on in another
     Tee fed through its side outlet    -> Tee (Tbranch, VP-TEE): the side with the most pipe keeps the section's
                                           name, the other side a new section
-    and by Aspire Fitting Type (VESDA Tools - Config; Socket Union, Elbow, Branch, Tee force those, Branch / Tee is picked from the model; N/A is left out); hole size from the end of the type name (INSERT 5/64" -> 5/64"):
+    and by Aspire Fitting Type (VESDA Tools - Config; Socket Union and Elbow, Branch / Tee picked from the model as above; N/A is left out); hole size from the end of the type name (INSERT 5/64" -> 5/64"):
     Sampling Hole   -> Hole
     End Cap         -> Endcap
     Test Point      -> Testpoint (VSP-TP-KIT-US); a run or branch ending in a bare pipe ends in one too
@@ -103,7 +103,6 @@ UNION_ITEM, BRANCH, TBRANCH = "Union", "Branch", "Tbranch"
 SAMPLING_HOLE, END_CAP, TEST_POINT, BARB, CAPILLARY = u"Sampling Hole", u"End Cap", u"Test Point", u"Barb", u"Capillary"
 ELBOW, UNION = u"Elbow", u"Union"                  # a fitting's Part Type
 SOCKET_UNION = u"Socket Union"                     # an Aspire Fitting Type (VESDA Tools - Config); N/A: left out
-SET_BRANCH, SET_TEE = u"Branch", u"Tee"            # force the split kind ("Branch / Tee": picked from the model)
 SPLIT = u"Split"                                   # an Entry standing for a tee that splits the run
 ITEM_FOR = {SAMPLING_HOLE: HOLE, END_CAP: ENDCAP, TEST_POINT: TESTPOINT, BARB: CAPILLARY_ITEM,
             CAPILLARY: CAPILLARY_ITEM}
@@ -180,22 +179,6 @@ def direction_vector(letters):
         dx, dy, dz = LETTER_VECTOR[c]
         x, y, z = x + dx, y + dy, z + dz
     return u"X%dY%dZ%d" % (x, y, z)
-
-
-def forced_split(setting, incoming, sides):
-    """split_kind for a tee whose Aspire Fitting Type is Branch or Tee (VESDA Tools - Config): that kind, with the
-    straight-through side of a Branch being the one most nearly opposite the pipe coming in."""
-    if setting == SET_TEE:
-        return TBRANCH, None
-    best = None
-    for side, v in sides.items():
-        if v is None or incoming is None:
-            continue
-        vl = (sum(c * c for c in v) ** 0.5 or 1.0) * (sum(c * c for c in incoming) ** 0.5 or 1.0)
-        dot = sum(a * b for a, b in zip(incoming, v)) / vl
-        if best is None or dot < best[0]:
-            best = (dot, side)
-    return BRANCH, (best[1] if best else sorted(sides)[0])
 
 
 def split_kind(incoming, sides):
@@ -594,11 +577,7 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
                     vectors = dict((s, vpl.leaving_direction(els[cur], s)) for s in sides)
                     p = parent.get(cur)
                     incoming = vpl.leaving_direction(els[cur], p) if p is not None else None
-                    setting = types_lower.of(els[cur])     # only a Branch / Tee set in VESDA Tools - Config
-                    if setting in (SET_BRANCH, SET_TEE):
-                        kind_, straight = forced_split(setting, incoming, vectors)
-                    else:
-                        kind_, straight = split_kind(incoming, vectors)
+                    kind_, straight = split_kind(incoming, vectors)
                     if kind_ == BRANCH:
                         first = [s for s in sides if s != straight][0]       # the side outlet
                         second = straight                                    # the run carrying on
