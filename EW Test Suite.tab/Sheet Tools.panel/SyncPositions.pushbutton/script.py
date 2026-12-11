@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-# Sync Positions script - version v1
+# Sync Positions script - version v2
+# v2 - a position that holds a view title spot also moves the titles there (lib/sheet_positions v4)
 # v1 - new: move every view assigned to a saved position back onto it
-__title__ = "Sync\nPositions v1"
+__title__ = "Sync\nPositions v2"
 __doc__ = ("Moves every view assigned to a saved position (with Save Position or Apply Position) back onto that "
            "position, across all sheets. Use it after a title block or a crop region changed, or after updating a "
-           "position. Tick which positions to sync; all are ticked to start with.")
+           "position (and their titles onto its title spot, when it holds one). Tick which positions to sync; all are "
+           "ticked to start with.")
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import Transaction

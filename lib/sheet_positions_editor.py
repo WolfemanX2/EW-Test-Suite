@@ -1,13 +1,17 @@
 # -*- coding: utf-8 -*-
-# sheet_positions_editor module - version v1
+# sheet_positions_editor module - version v2
 # Change log (last change first):
+#   v2 - Sheet Positions - Config v3: Title Horizontal / Title Vertical columns (the saved view title spot; blank =
+#        none); a new title spot can be typed in, and clearing both removes it.
 #   v1 - Sheet Positions - Config v2: new - the saved positions as an editable table (Name, Assigned Views,
 #        Horizontal Offset, Vertical Offset, Anchor), with Delete Selected and Unassign Selected Views.
 """The Sheet Positions - Config window: every saved position of the project in a table.
 
 Name and the two offsets can be typed over; offsets are lengths in the project's units, measured on the sheet from
 the title block's insertion point (or the sheet origin) to the position's anchor - Horizontal to the right, Vertical
-up. Saving returns the edited data; the config script stores it and offers to move the views of changed positions.
+up. Title Horizontal / Title Vertical are the saved view title spot, measured the same way to the title's
+insertion point (blank when the position doesn't hold one). Saving returns the edited data; the config script
+stores it and offers to move the views of changed positions.
 """
 import clr
 from System import String, Int32
@@ -20,7 +24,7 @@ import sheet_positions as sp
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Sheet Positions - Config" Width="820" Height="460" WindowStartupLocation="CenterScreen"
+        Title="Sheet Positions - Config" Width="1000" Height="460" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
     <Grid Margin="10">
         <Grid.RowDefinitions>
@@ -29,7 +33,7 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Positions saved in this project. Double-click a Name or offset to change it. Offsets are measured on the sheet from the title block's insertion point (the sheet origin when a sheet has no title block or more than one) to the position's anchor: Horizontal to the right, Vertical up, in the project's length units."/>
+                   Text="Positions saved in this project. Double-click a Name or offset to change it. Offsets are measured on the sheet from the title block's insertion point (the sheet origin when a sheet has no title block or more than one) to the position's anchor: Horizontal to the right, Vertical up, in the project's length units. Title Horizontal / Vertical are where the view title goes, measured the same way; leave both blank for a position that doesn't move the title."/>
         <DataGrid x:Name="grid" Grid.Row="1" AutoGenerateColumns="False"
                   CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
                   SelectionMode="Extended" SelectionUnit="FullRow"
@@ -39,6 +43,8 @@ WINDOW_XAML = """
                 <DataGridTextColumn Header="Assigned Views" Binding="{Binding Views}" IsReadOnly="True" Width="0.7*"/>
                 <DataGridTextColumn Header="Horizontal Offset" Binding="{Binding Horizontal}" Width="*"/>
                 <DataGridTextColumn Header="Vertical Offset" Binding="{Binding Vertical}" Width="*"/>
+                <DataGridTextColumn Header="Title Horizontal" Binding="{Binding TitleH}" Width="*"/>
+                <DataGridTextColumn Header="Title Vertical" Binding="{Binding TitleV}" Width="*"/>
                 <DataGridTextColumn Header="Anchor" Binding="{Binding Anchor}" IsReadOnly="True" Width="0.8*"/>
             </DataGrid.Columns>
         </DataGrid>
@@ -86,7 +92,8 @@ class SheetPositionsWindow(forms.WPFWindow):
 
         counts = sp.assigned_count(doc, data)
         self.table = DataTable("positions")
-        for col in ("Original", "Name", "Views", "Horizontal", "Vertical", "Anchor", "H0", "V0"):
+        for col in ("Original", "Name", "Views", "Horizontal", "Vertical", "TitleH", "TitleV", "Anchor",
+                    "H0", "V0", "TH0", "TV0"):
             self.table.Columns.Add(col, clr.GetClrType(Int32 if col == "Views" else String))
         for name in sorted(data["positions"], key=lambda n: n.lower()):
             pos = data["positions"][name]
@@ -94,6 +101,10 @@ class SheetPositionsWindow(forms.WPFWindow):
             row = self.table.NewRow()
             row["Original"], row["Name"], row["Views"], row["Anchor"] = name, name, counts.get(name, 0), pos["anchor"]
             row["Horizontal"], row["Vertical"], row["H0"], row["V0"] = h, v, h, v
+            title = pos.get("title")
+            th = ec.format_length(doc, title["x"]) if title else ""
+            tv = ec.format_length(doc, title["y"]) if title else ""
+            row["TitleH"], row["TitleV"], row["TH0"], row["TV0"] = th, tv, th, tv
             self.table.Rows.Add(row)
         self.table.AcceptChanges()
         self.grid.ItemsSource = self.table.DefaultView
@@ -123,14 +134,17 @@ class SheetPositionsWindow(forms.WPFWindow):
         ec.alert("%d selected view(s) will be unassigned when you Save. They stay where they are." %
                  len(self.selected), title="Sheet Positions - Config")
 
-    def _length(self, row, col, old_col, name):
-        """The offset in feet: unchanged text keeps the stored value exactly (no rounding to the display units)."""
+    def _length(self, row, col, old_col, name, label, stored):
+        """The value in feet: unchanged text keeps the stored value exactly (no rounding to the display units);
+        None for a blank cell."""
         text = _text(row[col]).strip()
-        if text == _text(row[old_col]):
-            return self.data["positions"][_text(row["Original"])]["x" if col == "Horizontal" else "y"]
+        if text == _text(row[old_col]) and stored is not None:
+            return stored
+        if not text:
+            return None
         value = ec.parse_length(self.doc, text)
         if value is None:
-            raise ValueError("'%s': couldn't read the %s offset '%s'." % (name, col.lower(), text))
+            raise ValueError("'%s': couldn't read the %s '%s'." % (name, label, text))
         return value
 
     def save_click(self, sender, args):
@@ -139,8 +153,17 @@ class SheetPositionsWindow(forms.WPFWindow):
             rows = []
             for row in _live(self.table):
                 name = _text(row["Name"]).strip()
-                rows.append((_text(row["Original"]), name, self._length(row, "Horizontal", "H0", name),
-                             self._length(row, "Vertical", "V0", name)))
+                pos = self.data["positions"][_text(row["Original"])]
+                old_title = pos.get("title") or {}
+                x = self._length(row, "Horizontal", "H0", name, "horizontal offset", pos["x"])
+                y = self._length(row, "Vertical", "V0", name, "vertical offset", pos["y"])
+                if x is None or y is None:
+                    raise ValueError("'%s': the horizontal and vertical offsets can't be blank." % name)
+                tx = self._length(row, "TitleH", "TH0", name, "title horizontal", old_title.get("x"))
+                ty = self._length(row, "TitleV", "TV0", name, "title vertical", old_title.get("y"))
+                if (tx is None) != (ty is None):
+                    raise ValueError("'%s': fill in both title values, or leave both blank." % name)
+                rows.append((_text(row["Original"]), name, x, y, None if tx is None else (tx, ty)))
             self.result = sp.apply_edits(self.data, rows, self.unassign)
         except ValueError as ex:
             ec.alert(str(ex), title="Sheet Positions - Config")

@@ -119,11 +119,11 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/SavePosition.pushbutton/icon.png" width="32" height="32" alt=""></picture> Sheet Positions (Save / Apply / Sync Position) - Configurable
 - Saved view positions on sheets, like Revit 2026's Saved Positions, for Revit 2022-2025 (Sheet Tools panel).
-- **Save Position:** select one viewport (or the view in the Project Browser), give the position a name and an anchor: **Model Origin** (where the model's internal origin lands on the sheet, so plans of different levels line up even when their crops differ) or the viewport box's Center / Top Left / Top Right / Bottom Left / Bottom Right. Choosing an existing name updates it and offers to move every other view that uses it - nudge one view into place, save it again, and the rest follow.
+- **Save Position:** select one viewport (or the view in the Project Browser), give the position a name and an anchor: **Model Origin** (where the model's internal origin lands on the sheet, so plans of different levels line up even when their crops differ) or the viewport box's Center / Bottom Center / Top Left / Top Right / Bottom Left / Bottom Right. Then choose to save **the view and its title** or **the view only**: with the title, views moved onto the position (Apply, Sync, or re-saving) also get their title in the same spot on the sheet. Choosing an existing name updates it and offers to move every other view that uses it - nudge one view into place, save it again, and the rest follow.
 - **Apply Position:** pick a viewport (one click, no Finish), or preselect viewports, views or sheets to do several (a sheet stands for its views; with several views per sheet you tick which, the largest ticked to start with). Choose **Remember** (assigned, so Sync Positions keeps it there) or **Once** (just moved; a view assigned before is unassigned so Sync won't move it back), then the position.
 - **Sync Positions:** moves every assigned view back onto its position (ticked positions only). Replaces Revit 2026's live move-together.
 - Positions are measured from the sheet's title block when it has exactly one, otherwise from the sheet origin, and are kept in the project (Extensible Storage), so they travel with the model. Pinned viewports are unpinned, moved and pinned again.
-- **Sheet Positions - Config:** every position in a table - Name, Assigned Views, Horizontal Offset, Vertical Offset (and Anchor). Type over a name or an offset (project length units, measured on the sheet from the title block to the anchor, right / up); Delete Selected; Unassign Selected Views (viewports selected before opening). After saving, views on a position whose offsets changed can be moved straight away.
+- **Sheet Positions - Config:** every position in a table - Name, Assigned Views, Horizontal Offset, Vertical Offset, Title Horizontal, Title Vertical (and Anchor). The title values are the saved view title spot, blank when the position doesn't move the title; type both to add one, clear both to remove it. Type over a name or an offset (project length units, measured on the sheet from the title block to the anchor, right / up); Delete Selected; Unassign Selected Views (viewports selected before opening). After saving, views on a position whose offsets changed can be moved straight away.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/GridBubbles.pushbutton/icon.png" width="32" height="32" alt=""></picture> Grid Bubbles
 - Select viewports on a sheet (or views / sheets in the Project Browser, or pick them); with nothing selected in a plan, section or elevation, that view is used.
@@ -323,12 +323,12 @@ share are in `lib/addressing_ui.py`.
 | lib/vesda_pipe_lengths.py | v26 |
 | lib/vesda_config_editor.py | v15 |
 | lib/device_tags.py | v1 |
-| Save Position | v1 |
-| Apply Position | v2 |
-| Sync Positions | v1 |
-| Sheet Positions - Config | v2 |
-| lib/sheet_positions.py | v3 |
-| lib/sheet_positions_editor.py | v1 |
+| Save Position | v2 |
+| Apply Position | v3 |
+| Sync Positions | v2 |
+| Sheet Positions - Config | v3 |
+| lib/sheet_positions.py | v4 |
+| lib/sheet_positions_editor.py | v2 |
 | Grid Bubbles | v4 |
 | lib/grid_bubbles.py | v3 |
 

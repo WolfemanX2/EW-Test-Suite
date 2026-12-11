@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-# Save Position script - version v1
+# Save Position script - version v2
+# v2 - Bottom Center anchor; asks whether to save the view title's spot on the sheet with the position
 # v1 - new: save a viewport's place on its sheet as a named position (like Revit 2026's Saved Positions)
-__title__ = "Save\nPosition v1"
+__title__ = "Save\nPosition v2"
 __doc__ = ("Saves where a view sits on its sheet as a named position, so other views can be put in exactly the same "
            "place with Apply Position (like Revit 2026's Saved Positions, for Revit 2022-2025).\n\n"
            "Select one viewport (on a sheet, or the view in the Project Browser), or pick it when asked. Choose a new "
            "name and an anchor - Model Origin lines up plans of different levels even when their crops differ; "
-           "Center or a corner uses the viewport box. Choose an existing name to update it: nudge one of its views "
+           "Center, Bottom Center or a corner uses the viewport box. You can also save where the view's title sits on "
+           "the sheet: views moved onto the position then get their title in the same spot. Choose an existing name to update it: nudge one of its views "
            "into place, save it again, and the tool offers to move every other view that uses it.\n\n"
            "Positions are measured from the sheet's title block, and are kept in the project.")
 
@@ -22,6 +24,8 @@ TITLE = "Save Position"
 NEW = "+ New position"
 MOVE_NOW = "Move them now"
 LATER = "Not now (Sync Positions moves them later)"
+WITH_TITLE = "The view and its title"
+VIEW_ONLY = "The view only"
 
 doc = revit.doc
 uidoc = revit.uidoc
@@ -76,12 +80,22 @@ def main():
         name = names[labels.index(choice) - 1]
         anchor = data["positions"][name]["anchor"]
 
+    had_title = choice != NEW and bool(data["positions"][name].get("title"))
+    options = [WITH_TITLE, VIEW_ONLY] if had_title or choice == NEW else [VIEW_ONLY, WITH_TITLE]
+    what = forms.CommandSwitchWindow.show(options, message="Save the position of:")
+    if not what:
+        return
+
     try:
         x, y = sp.anchor_point(doc, vp, anchor)
+        position = {"anchor": anchor, "x": x, "y": y}
+        if what == WITH_TITLE:
+            tx, ty = sp.title_point(doc, vp)
+            position["title"] = {"x": tx, "y": ty}
     except Exception as ex:
-        ec.alert("Could not find the %s of this view:\n%s" % (anchor, ex), title=TITLE)
+        ec.alert("Could not read where this view sits:\n%s" % ex, title=TITLE)
         return
-    data["positions"][name] = {"anchor": anchor, "x": x, "y": y}
+    data["positions"][name] = position
     data["assigned"][vp.UniqueId] = name
 
     others = [(o, n) for o, n in sp.assigned_viewports(doc, data, [name]) if o.UniqueId != vp.UniqueId]
@@ -108,7 +122,8 @@ def main():
 
     sheet = doc.GetElement(vp.SheetId)
     how = sp.sheet_reference(doc, sheet)[2]
-    msg = "Saved '%s' (%s, measured from the %s)." % (name, anchor, how)
+    msg = "Saved '%s' (%s%s, measured from the %s)." % (name, anchor, " and the view title" if
+                                                         what == WITH_TITLE else "", how)
     if move:
         msg += "\nMoved %d other view(s)." % (len(others) - len(failed))
     if failed:

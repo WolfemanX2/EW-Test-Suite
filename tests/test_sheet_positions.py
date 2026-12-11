@@ -17,10 +17,17 @@ class BoxAnchors(unittest.TestCase):
         self.assertEqual(sp.box_anchor(sp.TOP_RIGHT, *box), (3.0, 6.0))
         self.assertEqual(sp.box_anchor(sp.BOTTOM_LEFT, *box), (1.0, 2.0))
         self.assertEqual(sp.box_anchor(sp.BOTTOM_RIGHT, *box), (3.0, 2.0))
+        self.assertEqual(sp.box_anchor(sp.BOTTOM_CENTER, *box), (2.0, 2.0))
 
     def test_model_origin_is_not_a_box_anchor(self):
         with self.assertRaises(ValueError):
             sp.box_anchor(sp.MODEL_ORIGIN, 0, 0, 1, 1)
+
+    def test_title_offset(self):
+        # title spot (0.5, 0.25) from a title block at (1, 1); box bottom left at (1.2, 1.5)
+        ox, oy = sp.title_offset((1.2, 1.5), (1.0, 1.0), (0.5, 0.25))
+        self.assertAlmostEqual(ox, 0.3)
+        self.assertAlmostEqual(oy, -0.25)
 
     def test_offset(self):
         self.assertEqual(sp.offset_to((1.0, 1.0), (1.5, 0.25)), (0.5, -0.75))
@@ -35,6 +42,15 @@ class StoredData(unittest.TestCase):
         out = sp.clean(data)
         self.assertEqual(out["positions"], {"Plan": {"anchor": sp.MODEL_ORIGIN, "x": 1.5, "y": 2.0}})
         self.assertEqual(out["assigned"], {"uid-1": "Plan"})
+
+    def test_clean_keeps_a_title_spot(self):
+        out = sp.clean({"positions": {"Plan": {"anchor": sp.BOTTOM_CENTER, "x": 1, "y": 2,
+                                               "title": {"x": "0.5", "y": 0.25}}}})
+        self.assertEqual(out["positions"]["Plan"]["title"], {"x": 0.5, "y": 0.25})
+
+    def test_describe_with_title(self):
+        pos = {"anchor": sp.CENTER, "x": 0, "y": 0, "title": {"x": 0, "y": 0}}
+        self.assertEqual(sp.describe("Plan", pos), "Plan  [Center + title]")
 
     def test_clean_of_junk_is_empty(self):
         self.assertEqual(sp.clean(None), sp.empty())
@@ -55,29 +71,41 @@ class TableEdits(unittest.TestCase):
                 "assigned": {"a": "Plan", "b": "Plan", "c": "Detail"}}
 
     def test_rename_keeps_assignments_and_anchor(self):
-        new, moved = sp.apply_edits(self.data(), [("Plan", "Floor Plan", 1.0, 2.0), ("Detail", "Detail", 0.5, 0.5)])
+        new, moved = sp.apply_edits(self.data(), [("Plan", "Floor Plan", 1.0, 2.0, None), ("Detail", "Detail", 0.5, 0.5, None)])
         self.assertEqual(new["positions"]["Floor Plan"], {"anchor": sp.MODEL_ORIGIN, "x": 1.0, "y": 2.0})
         self.assertEqual(new["assigned"], {"a": "Floor Plan", "b": "Floor Plan", "c": "Detail"})
         self.assertEqual(moved, [])
 
     def test_changed_offsets_are_reported(self):
-        _new, moved = sp.apply_edits(self.data(), [("Plan", "Plan", 1.25, 2.0), ("Detail", "Detail", 0.5, 0.5)])
+        _new, moved = sp.apply_edits(self.data(), [("Plan", "Plan", 1.25, 2.0, None), ("Detail", "Detail", 0.5, 0.5, None)])
         self.assertEqual(moved, ["Plan"])
 
     def test_deleted_row_drops_its_assignments(self):
-        new, _ = sp.apply_edits(self.data(), [("Plan", "Plan", 1.0, 2.0)])
+        new, _ = sp.apply_edits(self.data(), [("Plan", "Plan", 1.0, 2.0, None)])
         self.assertEqual(sorted(new["positions"]), ["Plan"])
         self.assertEqual(new["assigned"], {"a": "Plan", "b": "Plan"})
 
     def test_unassign(self):
-        new, _ = sp.apply_edits(self.data(), [("Plan", "Plan", 1.0, 2.0), ("Detail", "Detail", 0.5, 0.5)], ["a"])
+        new, _ = sp.apply_edits(self.data(), [("Plan", "Plan", 1.0, 2.0, None), ("Detail", "Detail", 0.5, 0.5, None)], ["a"])
         self.assertEqual(new["assigned"], {"b": "Plan", "c": "Detail"})
+
+    def test_title_spot_added_changed_and_removed(self):
+        data = self.data()
+        new, moved = sp.apply_edits(data, [("Plan", "Plan", 1.0, 2.0, (0.4, 0.1)), ("Detail", "Detail", 0.5, 0.5, None)])
+        self.assertEqual(new["positions"]["Plan"]["title"], {"x": 0.4, "y": 0.1})
+        self.assertEqual(moved, ["Plan"])                       # a new title spot moves the titles
+        data["positions"]["Plan"]["title"] = {"x": 0.4, "y": 0.1}
+        _new, moved = sp.apply_edits(data, [("Plan", "Plan", 1.0, 2.0, (0.4, 0.1)), ("Detail", "Detail", 0.5, 0.5, None)])
+        self.assertEqual(moved, [])                             # unchanged
+        new, moved = sp.apply_edits(data, [("Plan", "Plan", 1.0, 2.0, None), ("Detail", "Detail", 0.5, 0.5, None)])
+        self.assertNotIn("title", new["positions"]["Plan"])    # cleared
+        self.assertEqual(moved, [])
 
     def test_bad_names(self):
         with self.assertRaises(ValueError):
-            sp.apply_edits(self.data(), [("Plan", "  ", 1.0, 2.0)])
+            sp.apply_edits(self.data(), [("Plan", "  ", 1.0, 2.0, None)])
         with self.assertRaises(ValueError):
-            sp.apply_edits(self.data(), [("Plan", "Same", 1.0, 2.0), ("Detail", "same", 0.5, 0.5)])
+            sp.apply_edits(self.data(), [("Plan", "Same", 1.0, 2.0, None), ("Detail", "same", 0.5, 0.5, None)])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# sheet_positions module - version v3
+# sheet_positions module - version v4
 # Change log (last change first):
+#   v4 - Save Position v2 / Apply Position v3 / Sync Positions v2 / Sheet Positions - Config v3: Bottom Center anchor;
+#        a position can also hold the view title's spot on the sheet (title_point / title saved, moved by move_to).
 #   v3 - Grid Bubbles v4: model_to_sheet - where a model point lands on the sheet through a viewport (Model Origin now
 #        uses it), for fitting a view title to the grid ends.
 #   v2 - Apply Position v2 / Sheet Positions - Config v2: apply_edits (the table's renames, offsets and deletions,
@@ -16,14 +18,19 @@ nudged off 0,0 doesn't throw the views out.
 Anchors:
   Model Origin   where the model's internal origin (0,0,0) lands on the sheet - plans of different levels with
                  different crops still line up exactly
-  Center / Top Left / Top Right / Bottom Left / Bottom Right   of the viewport box (view title not included)
+  Center / Bottom Center / Top Left / Top Right / Bottom Left / Bottom Right   of the viewport box (view title
+                 not included)
+
+A position can also hold the view title's spot on the sheet ("title": {"x", "y"}, measured from the same reference
+point as the view, to the title's insertion point): moving a view onto the position then puts its title there too.
 
 Positions and which viewports use them are kept in the project (one Extensible Storage entry), so they travel
 with the model. Revit 2026's views-move-together is replaced by Sync: re-saving a position (after nudging one of
 its views) offers to move the others, and Sync Positions moves every assigned view back onto its position.
 
-load / save          the stored data: {"positions": {name: {"anchor", "x", "y"}}, "assigned": {viewport UniqueId: name}}
+load / save          the stored data: {"positions": {name: {"anchor", "x", "y"[, "title"]}}, "assigned": {viewport UniqueId: name}}
 model_to_sheet       where a model point lands on the sheet through a viewport (Revit 2022+)
+title_point          where a viewport's title sits on its sheet, measured from the sheet's reference point
 anchor_point         the anchor of a viewport, in sheet coordinates measured from the sheet's reference point
 apply_edits          the Sheet Positions - Config table's changes applied to the data (renames, offsets, deletions)
 move_to              moves a viewport so its anchor sits on a saved position; None if it moved, else the reason
@@ -47,7 +54,8 @@ TOP_LEFT = "Top Left"
 TOP_RIGHT = "Top Right"
 BOTTOM_LEFT = "Bottom Left"
 BOTTOM_RIGHT = "Bottom Right"
-ANCHORS = [MODEL_ORIGIN, CENTER, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT]
+BOTTOM_CENTER = "Bottom Center"
+ANCHORS = [MODEL_ORIGIN, CENTER, BOTTOM_CENTER, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT]
 
 TOLERANCE = 1e-6        # feet: a viewport closer than this to its position isn't moved
 
@@ -95,6 +103,9 @@ def clean(data):
             anchor = pos.get("anchor")
             if anchor in ANCHORS:
                 out["positions"][name] = {"anchor": anchor, "x": float(pos["x"]), "y": float(pos["y"])}
+                title = pos.get("title")
+                if title:
+                    out["positions"][name]["title"] = {"x": float(title["x"]), "y": float(title["y"])}
         except Exception:
             pass
     for uid, name in (data.get("assigned") or {}).items():
@@ -147,13 +158,18 @@ def assigned_count(doc, data):
     return counts
 
 
+def _differs(a, b):
+    return abs(float(a) - float(b)) > TOLERANCE
+
+
 def apply_edits(data, rows, unassign=()):
-    """data after the table's edits. rows: [(original name, new name, x, y)] for the positions kept - a position
-    missing from rows is deleted, with its assignments; unassign: viewport UniqueIds to drop.
-    Returns (new data, [names whose x / y changed]). Raises ValueError for a blank or repeated name."""
+    """data after the table's edits. rows: [(original name, new name, x, y, title)] for the positions kept - title
+    is (x, y) or None for no saved title spot; a position missing from rows is deleted, with its assignments;
+    unassign: viewport UniqueIds to drop.
+    Returns (new data, [names whose view or title spot changed]). Raises ValueError for a blank or repeated name."""
     out = empty()
     renamed, moved, seen = {}, [], set()
-    for original, name, x, y in rows:
+    for original, name, x, y, title in rows:
         name = (name or "").strip()
         if not name:
             raise ValueError("A position needs a name.")
@@ -162,8 +178,13 @@ def apply_edits(data, rows, unassign=()):
         seen.add(name.lower())
         old = data["positions"][original]
         out["positions"][name] = {"anchor": old["anchor"], "x": float(x), "y": float(y)}
+        if title is not None:
+            out["positions"][name]["title"] = {"x": float(title[0]), "y": float(title[1])}
         renamed[original] = name
-        if abs(float(x) - old["x"]) > TOLERANCE or abs(float(y) - old["y"]) > TOLERANCE:
+        old_title = old.get("title")
+        title_changed = (title is not None and (old_title is None or _differs(title[0], old_title["x"])
+                                                or _differs(title[1], old_title["y"])))
+        if _differs(x, old["x"]) or _differs(y, old["y"]) or title_changed:
             moved.append(name)
     drop = set(unassign)
     for uid, original in data["assigned"].items():
@@ -177,6 +198,8 @@ def box_anchor(anchor, minx, miny, maxx, maxy):
     """(x, y) of a box anchor (any anchor but Model Origin)."""
     if anchor == CENTER:
         return ((minx + maxx) / 2.0, (miny + maxy) / 2.0)
+    if anchor == BOTTOM_CENTER:
+        return ((minx + maxx) / 2.0, miny)
     if anchor == TOP_LEFT:
         return (minx, maxy)
     if anchor == TOP_RIGHT:
@@ -237,22 +260,43 @@ def offset_to(current, target):
     return (target[0] - current[0], target[1] - current[1])
 
 
+def title_point(doc, vp):
+    """(x, y) of the viewport's title on its sheet (the viewport box's bottom left plus the title's LabelOffset),
+    measured from the sheet's reference point (Revit 2022+)."""
+    rx, ry, _how = sheet_reference(doc, doc.GetElement(vp.SheetId))
+    box, off = vp.GetBoxOutline(), vp.LabelOffset
+    return (box.MinimumPoint.X + off.X - rx, box.MinimumPoint.Y + off.Y - ry)
+
+
+def title_offset(box_min, ref, title):
+    """The LabelOffset (x, y) that puts the title on title (x, y from the sheet's reference point ref), for a
+    viewport box whose bottom left is box_min."""
+    return (title[0] + ref[0] - box_min[0], title[1] + ref[1] - box_min[1])
+
+
 def move_to(doc, vp, position):
-    """Moves vp (inside a transaction) so its anchor sits on position. None if it moved or was already there,
-    otherwise the reason it couldn't."""
+    """Moves vp (inside a transaction) so its anchor sits on position, and its title on the position's title spot
+    when it has one. None if done (or already there), otherwise the reason it couldn't."""
     try:
         dx, dy = offset_to(anchor_point(doc, vp, position["anchor"]), (position["x"], position["y"]))
     except Exception as ex:
         return "its %s could not be found (%s)" % (position["anchor"], ex)
-    if abs(dx) < TOLERANCE and abs(dy) < TOLERANCE:
-        return None
+    title = position.get("title")
     pinned = False
     try:
         pinned = vp.Pinned
         if pinned:
             vp.Pinned = False
-        c = vp.GetBoxCenter()
-        vp.SetBoxCenter(XYZ(c.X + dx, c.Y + dy, c.Z))
+        box_min = vp.GetBoxOutline().MinimumPoint
+        if abs(dx) >= TOLERANCE or abs(dy) >= TOLERANCE:
+            c = vp.GetBoxCenter()
+            vp.SetBoxCenter(XYZ(c.X + dx, c.Y + dy, c.Z))
+        if title:
+            rx, ry, _how = sheet_reference(doc, doc.GetElement(vp.SheetId))
+            ox, oy = title_offset((box_min.X + dx, box_min.Y + dy), (rx, ry), (title["x"], title["y"]))
+            old = vp.LabelOffset
+            if abs(ox - old.X) >= TOLERANCE or abs(oy - old.Y) >= TOLERANCE:
+                vp.LabelOffset = XYZ(ox, oy, old.Z)
     except Exception as ex:
         return str(ex)
     finally:
@@ -262,7 +306,6 @@ def move_to(doc, vp, position):
             except Exception:
                 pass
     return None
-
 
 # ---------- Selection ----------
 def viewports_on(doc, sheet):
@@ -320,8 +363,8 @@ def label(doc, vp):
 
 
 def describe(name, position, count=None):
-    """'Main Plan  [Model Origin]  (4 views)' for lists."""
-    text = "%s  [%s]" % (name, position["anchor"])
+    """'Main Plan  [Model Origin + title]  (4 views)' for lists."""
+    text = "%s  [%s%s]" % (name, position["anchor"], " + title" if position.get("title") else "")
     if count is not None:
         text += "  (%d view%s)" % (count, "" if count == 1 else "s")
     return text

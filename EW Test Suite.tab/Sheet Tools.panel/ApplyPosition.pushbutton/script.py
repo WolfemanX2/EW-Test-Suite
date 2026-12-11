@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
-# Apply Position script - version v2
+# Apply Position script - version v3
+# v3 - a position that holds a view title spot also moves the title there (lib/sheet_positions v4)
 # v2 - one click picks a viewport and moves on (no Finish); asks whether to apply the position Once or Remember it
 # v1 - new: move viewports onto a saved position and keep them assigned to it
-__title__ = "Apply\nPosition v2"
+__title__ = "Apply\nPosition v3"
 __doc__ = ("Moves views on sheets onto a position saved with Save Position.\n\n"
            "Pick a viewport (one click), or select viewports, views or sheets in the Project Browser first to do "
            "several (a sheet stands for the views on it; with more than one view per sheet you tick which, the "
            "largest ticked to start with). Then choose:\n"
            "- Remember: the view is assigned to the position, so Sync Positions keeps it there\n"
            "- Once: the view is just moved; if it was assigned to a position it no longer is, so Sync Positions "
-           "won't move it back")
+           "won't move it back\n\n"
+           "If the position also holds a view title spot, the title moves there too.")
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import Transaction, Viewport, ViewSheet

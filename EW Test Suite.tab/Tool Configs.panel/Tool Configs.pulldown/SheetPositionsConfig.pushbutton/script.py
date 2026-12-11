@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
-# Sheet Positions - Config script - version v2
+# Sheet Positions - Config script - version v3
+# v3 - Title Horizontal / Title Vertical columns: the view title spot a position holds (blank = none)
 # v2 - all positions in one editable table: Name, Assigned Views, Horizontal Offset, Vertical Offset (and Anchor);
 #      Delete Selected and Unassign Selected Views; offers to move the views of positions whose offsets changed
 # v1 - new: list, rename and delete saved sheet positions; unassign selected views
-__title__ = "Sheet Positions - Config v2"
+__title__ = "Sheet Positions - Config v3"
 __doc__ = ("Every position saved with Save Position in this project, in a table: Name, Assigned Views, Horizontal "
-           "Offset, Vertical Offset and Anchor. Type over a name or an offset to change it (offsets are in the "
-           "project's length units, measured on the sheet from the title block to the anchor). Delete Selected "
+           "Offset, Vertical Offset, Title Horizontal, Title Vertical and Anchor. Type over a name or an offset to "
+           "change it (offsets are in the "
+           "project's length units, measured on the sheet from the title block to the anchor; the title values are where "
+           "the view title goes, blank when the position doesn't move it). Delete Selected "
            "removes positions; Unassign Selected Views stops Sync Positions moving the viewports selected in Revit "
            "before opening (they stay where they are). After saving, views on a position whose offsets changed can "
            "be moved to it straight away.")
@@ -41,7 +44,7 @@ def main():
     move = False
     if targets:
         answer = forms.CommandSwitchWindow.show(
-            [MOVE_NOW, LATER], message="%d view(s) use the position(s) whose offsets changed. Move them?" % len(targets))
+            [MOVE_NOW, LATER], message="%d view(s) use the position(s) whose offsets changed. Move them (and their titles)?" % len(targets))
         move = answer == MOVE_NOW
 
     failed = []
