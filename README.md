@@ -137,6 +137,11 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Puts view titles back the way Revit places them when a view is first dropped on a sheet: the title starts at the view's left edge and its line runs the view's full width on the sheet; its height below the view is kept (Revit 2022+).
 - Select viewports (or views / sheets in the Project Browser) first, or choose Select Single Instance / Select Multiple Instances and pick them.
 
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/ApplyAnnotationCrop.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/ApplyAnnotationCrop.pushbutton/icon.png" width="32" height="32" alt=""></picture> Apply Annotation Crop
+- Turns on the annotation crop of many views at once and sets how far it sits outside the crop region, as a distance on the sheet: **the same distance on every side**, **a different distance for each side** (Top / Bottom / Left / Right), or **copied from another view**.
+- Select viewports, views or sheets (a sheet stands for every view on it) first. With nothing selected: on a sheet, Select Single Instance / Select Multiple Instances and pick viewports; elsewhere, tick views in a list.
+- Distances like 1/2", 3/8 or 6mm (a plain number is inches); anything under Revit's smallest, 1/8", is raised to it. Views with their crop region off are skipped. The last choice and distances are remembered per user.
+
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Coverage Checker - Configurable
 - Shows strobe coverage on a floor plan, for the whole view or one room, based on each device's candela. Points that a strobe can't see because something in the model or a loaded link is in the way are shown as blocked.
 - Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
@@ -333,9 +338,12 @@ share are in `lib/addressing_ui.py`.
 | Sheet Positions - Config | v4 |
 | lib/sheet_positions.py | v6 |
 | lib/sheet_positions_editor.py | v3 |
-| Grid Bubbles | v4 |
+| Grid Bubbles | v5 |
 | lib/grid_bubbles.py | v3 |
 | Reset View Title | v1 |
+| Apply Annotation Crop | v1 |
+| lib/annotation_crop.py | v1 |
+| lib/side_distances.py | v1 |
 
 ## Tests
 

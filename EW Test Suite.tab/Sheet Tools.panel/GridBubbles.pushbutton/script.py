@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Grid Bubbles script - version v4
+# Grid Bubbles script - version v5
+# v5 - the per-side distance window now comes from lib/side_distances.py (shared with Apply Annotation Crop)
 # v4 - levels seen in the view (sections, elevations) are done like grids; after the sides, choose the same distance
 #      outside the crop on every side or a different distance for each side; afterwards, optionally fit each view
 #      title: line as wide as the grid / level ends, and a set distance below the view (one Undo for it all)
@@ -8,7 +9,7 @@
 #      every grid seen in the view is done (v1 wrongly skipped grids near the crop edge); one click picks the view
 #      and moves straight on (no Finish)
 # v1 - new: grid bubbles on chosen sides of views placed on sheets, grid ends an optional sheet distance inside the crop
-__title__ = "Grid\nBubbles v4"
+__title__ = "Grid\nBubbles v5"
 __doc__ = ("Sets which sides of a view show grid and level bubbles, and where their ends go.\n\n"
            "Select one or more viewports on a sheet (or views / sheets in the Project Browser), or pick one when "
            "asked (one click; preselect to do several); with nothing selected in a plan, section or elevation, that "
@@ -32,6 +33,7 @@ from Autodesk.Revit.Exceptions import OperationCanceledException
 import ew_common as ec              # shared helpers (lib/ew_common.py)
 import sheet_positions as sp        # viewports from the selection (lib/sheet_positions.py)
 import grid_bubbles as gb           # the grid work (lib/grid_bubbles.py)
+import side_distances as sd         # the per-side distance window (lib/side_distances.py)
 
 TITLE = "Grid Bubbles"
 OUTSIDE = "Outside the crop region - same distance on every side"
@@ -41,58 +43,6 @@ KEEP = "Keep the ends (bubbles only)"
 TITLE_WIDTH = "Match the title line's width to the grid / level extents"
 TITLE_GAP = "Set the title's distance below the bottom of the view"
 MODES = {OUTSIDE: gb.OUTSIDE_CROP, PER_SIDE: gb.OUTSIDE_CROP, ANNOTATION: gb.ANNOTATION_CROP, KEEP: gb.BUBBLES_ONLY}
-
-SIDES_XAML = """
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Grid Bubbles: distance past each edge" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
-        WindowStartupLocation="CenterScreen" ShowInTaskbar="False">
-    <StackPanel Margin="12">
-        <TextBlock Text="Distance on the sheet past each view edge (e.g. 1/2&quot;; a plain number is inches):"
-                   Margin="0,0,0,10"/>
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="120"/>
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-            </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0" Text="Top" VerticalAlignment="Center" Margin="0,0,10,6"/>
-            <TextBox x:Name="top_box" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6"/>
-            <TextBlock Grid.Row="1" Text="Bottom" VerticalAlignment="Center" Margin="0,0,10,6"/>
-            <TextBox x:Name="bottom_box" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"/>
-            <TextBlock Grid.Row="2" Text="Left" VerticalAlignment="Center" Margin="0,0,10,6"/>
-            <TextBox x:Name="left_box" Grid.Row="2" Grid.Column="1" Margin="0,0,0,6"/>
-            <TextBlock Grid.Row="3" Text="Right" VerticalAlignment="Center" Margin="0,0,10,6"/>
-            <TextBox x:Name="right_box" Grid.Row="3" Grid.Column="1" Margin="0,0,0,6"/>
-        </Grid>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-            <Button Content="OK" Width="80" Margin="0,0,8,0" IsDefault="True" Click="ok_click"/>
-            <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
-
-
-class SideDistances(forms.WPFWindow):
-    """One distance box per side. self.result = {side: text} after OK, else None."""
-    def __init__(self, defaults):
-        forms.WPFWindow.__init__(self, SIDES_XAML, literal_string=True)
-        self.result = None
-        self.boxes = {gb.TOP: self.top_box, gb.BOTTOM: self.bottom_box, gb.LEFT: self.left_box,
-                      gb.RIGHT: self.right_box}
-        for side, box in self.boxes.items():
-            box.Text = defaults.get(side, '1/2"')
-
-    def ok_click(self, sender, args):
-        self.result = dict((side, (box.Text or "").strip()) for side, box in self.boxes.items())
-        self.Close()
-
-    def cancel_click(self, sender, args):
-        self.Close()
-
 
 def read_distance(text, side=None):
     """Feet on the sheet, or None after telling the user it couldn't be read."""
@@ -170,17 +120,17 @@ def main():
     elif choice == PER_SIDE:
         defaults = dict((side, cfg.get_option("offset_" + side.lower(), cfg.get_option("offset", '1/2"')))
                         for side in gb.SIDES)
-        w = SideDistances(defaults)
-        w.ShowDialog()
-        if w.result is None:
+        texts = sd.ask("Grid Bubbles: distance past each edge",
+                       "Distance on the sheet past each view edge (e.g. 1/2\"; a plain number is inches):", defaults)
+        if texts is None:
             return
         distance = {}
         for side in gb.SIDES:
-            value = read_distance(w.result[side], side)
+            value = read_distance(texts[side], side)
             if value is None:
                 return
             distance[side] = value
-            setattr(cfg, "offset_" + side.lower(), w.result[side])
+            setattr(cfg, "offset_" + side.lower(), texts[side])
     cfg.sides = ",".join(s for s in gb.SIDES if s in sides)
     cfg.mode = choice
     script.save_config()

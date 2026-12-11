@@ -4,3 +4,4 @@ layout:
   - SyncPositions
   - GridBubbles
   - ResetViewTitle
+  - ApplyAnnotationCrop
