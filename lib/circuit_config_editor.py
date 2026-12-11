@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_config_editor module - version v16
+# circuit_config_editor module - version v17
 # Change log (last change first):
+#   v17 - Auto Circuit Config v16: families and types not loaded in this project are hidden by default (still saved);
+#         'Show families not in this project' shows them, as does choosing '(not in project)' in the Category filter.
 #   v16 - Auto Circuit Config v15: Device Tags on the Address and Routing Defaults tab - the tag each of Auto Circuit
 #         - SLC / NAC / Voice offers to place on the devices it addressed (Fire Alarm Device and multi-category tags
 #         loaded in the project, or a saved one that isn't loaded here).
@@ -9,9 +11,6 @@
 #         AutoCircuitConfig.pushbutton); the window's title and messages say Auto Circuit Config.
 #   v13 - Family Defaults Config v13: Close wall devices box under Conduit Elevations (blank = 2'-0", 0 = never),
 #         checked as a length when saved.
-#   v12 - Code audit (Family Defaults Config v12): message boxes without the warning icon and its sound (ec.alert);
-#         Conduit Elevations are read with ew_common.parse_length, so the routing engine (conduit_routing) is no
-#         longer loaded with this window.
 """The Auto Circuit Config window (lib/circuit_config.py holds the settings). show_editor(doc).
 
 Family Defaults tab: every Fire Alarm Device and Electrical Equipment family in the project (and any in the settings
@@ -202,6 +201,9 @@ EDITOR_XAML = """
                         <TextBlock Text="Address Group:" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <ComboBox x:Name="f_group" Width="120" Margin="0,0,10,0" SelectionChanged="filter_changed"/>
                         <Button Content="Clear Filters" Width="90" Click="clear_filters_click"/>
+                        <CheckBox x:Name="show_unloaded" Content="Show families not in this project" Margin="14,0,0,0"
+                                  VerticalAlignment="Center" Checked="unloaded_changed" Unchecked="unloaded_changed"
+                                  ToolTip="Saved families and types that aren't loaded in this project are hidden unless this is ticked. They are kept either way."/>
                     </WrapPanel>
                     <DataGrid x:Name="grid" Grid.Row="3" AutoGenerateColumns="False"
                               CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
@@ -588,7 +590,13 @@ class ConfigEditor(forms.WPFWindow):
         rule = "Match = True AND (IsFamily = True OR Expanded = True%s)" % (" OR IsFamily = False" if show_types else "")
         if text:
             rule += " AND Search LIKE '*%s*'" % _like(text)
+        if not self.show_unloaded.IsChecked and self._wanted().get("Category") != NOT_LOADED:
+            rule += " AND Category <> '%s'" % NOT_LOADED.replace("'", "''")    # not loaded here: hidden, still saved
         self.view.RowFilter = rule
+
+    def unloaded_changed(self, sender, args):
+        if self._ready:
+            self._filter()
 
     def _wanted(self):
         """{column: value chosen in its filter}."""

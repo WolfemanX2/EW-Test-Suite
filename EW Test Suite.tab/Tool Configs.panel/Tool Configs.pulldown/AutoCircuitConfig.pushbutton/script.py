@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit Config script - version v15 (was Family Defaults Config v13)
+# Auto Circuit Config script - version v16 (was Family Defaults Config v13)
 # v15 - Device Tags (Address and Routing Defaults tab): the tag Auto Circuit - SLC / NAC / Voice offers to place
 #       on the devices they address
-__title__ = "Auto Circuit Config v15"
+__title__ = "Auto Circuit Config v16"
 __doc__ = ("One settings window for routing and addressing, used by Auto Circuit - SLC, NAC and Voice.\n\n"
            "Family Defaults: every Fire Alarm Device and Electrical Equipment family in the project, with its "
            "types under it (double-click a family). Set Mounting (Wall / Ceiling), Device Type (NAC Only, Voice "

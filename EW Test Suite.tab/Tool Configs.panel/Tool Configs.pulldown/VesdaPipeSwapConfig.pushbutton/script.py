@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v12
+# VESDA Tools - Config script - version v13
 # v12 - columns renamed Revit Fitting Type and Aspire Fitting Type; Aspire Fitting Type choices are ASPIRE's fittings
 #       (Sampling Hole, Capillary, Barb, End Cap, Test Point, Socket Union, Elbow 90 / 45, Branch, Tee); old settings
 #       carry over (In Pipe -> Sampling Hole, Test Port -> Test Point)
@@ -15,7 +15,7 @@
 # v3 - the families as a table: Family Name, Fitting Type, Exclude from Swapping (Yes / No) (lib/vesda_config_editor)
 # v2 - a new user starts from the office default (config/vesda_pipe_swap.default.json)
 # v1 - new: tick which pipe fitting / pipe accessory families are VESDA sampling points
-__title__ = "VESDA Tools - Config v12"
+__title__ = "VESDA Tools - Config v13"
 __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this project (one row per family) with their "
            "Revit Fitting Type. Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family and updates the "
            "P# of its ADDRESS. Aspire Fitting Type: what Auto-Aspire exports it as - Sampling Hole, Capillary, Barb "

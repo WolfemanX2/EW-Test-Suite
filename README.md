@@ -272,9 +272,9 @@ share are in `lib/addressing_ui.py`.
 | lib/ew_common.py | v13 |
 | lib/addressing_ui.py | v4 |
 | lib/config_store.py | v2 |
-| Auto Circuit Config | v15 |
+| Auto Circuit Config | v16 |
 | lib/circuit_config.py | v8 |
-| lib/circuit_config_editor.py | v16 |
+| lib/circuit_config_editor.py | v17 |
 | lib/family_detection.py | v4 |
 | Auto Conduit | v6 |
 | Auto-Circuit | v12 |
@@ -297,13 +297,13 @@ share are in `lib/addressing_ui.py`.
 | SLC Riser | v66 |
 | NAC Riser | v36 |
 | VESDANET Riser | v8 |
-| Riser - Config (was SLC Riser - Config) | v22 |
+| Riser - Config (was SLC Riser - Config) | v23 |
 | NAC Coverage Checker | v3 |
 | lib/slc_riser.py | v27 |
 | lib/riser_tool.py | v43 |
 | lib/nac_riser.py | v13 |
 | lib/vesdanet_riser.py | v5 |
-| lib/riser_config_editor.py | v16 |
+| lib/riser_config_editor.py | v17 |
 | lib/riser_layout.py | v34 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |
@@ -312,14 +312,14 @@ share are in `lib/addressing_ui.py`.
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
 | VESDA Pipe Swap | v13 |
-| VESDA Tools - Config | v12 |
+| VESDA Tools - Config | v13 |
 | lib/vesda_pipe_swap.py | v18 |
 | VESDA Pipe Lengths | v11 |
 | VESDA Sampling Address | v13 |
 | Auto-Aspire | v13 |
 | lib/aspire_export.py | v13 |
 | lib/vesda_pipe_lengths.py | v19 |
-| lib/vesda_config_editor.py | v11 |
+| lib/vesda_config_editor.py | v12 |
 | lib/device_tags.py | v1 |
 | Save Position | v1 |
 | Apply Position | v2 |
