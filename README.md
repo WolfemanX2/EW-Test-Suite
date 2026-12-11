@@ -133,6 +133,10 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Picking a viewport is one click and moves straight on; preselect viewports to do several at once.
 - The last sides, distances and title choices are remembered per user.
 
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/ResetViewTitle.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/ResetViewTitle.pushbutton/icon.png" width="32" height="32" alt=""></picture> Reset View Title
+- Puts view titles back the way Revit places them when a view is first dropped on a sheet: the title starts at the view's left edge and its line runs the view's full width on the sheet; its height below the view is kept (Revit 2022+).
+- Select viewports (or views / sheets in the Project Browser) first, or choose Select Single Instance / Select Multiple Instances and pick them.
+
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Coverage Checker - Configurable
 - Shows strobe coverage on a floor plan, for the whole view or one room, based on each device's candela. Points that a strobe can't see because something in the model or a loaded link is in the way are shown as blocked.
 - Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
@@ -327,10 +331,11 @@ share are in `lib/addressing_ui.py`.
 | Apply Position | v3 |
 | Sync Positions | v2 |
 | Sheet Positions - Config | v4 |
-| lib/sheet_positions.py | v4 |
+| lib/sheet_positions.py | v5 |
 | lib/sheet_positions_editor.py | v3 |
 | Grid Bubbles | v4 |
 | lib/grid_bubbles.py | v3 |
+| Reset View Title | v1 |
 
 ## Tests
 

@@ -3,3 +3,4 @@ layout:
   - ApplyPosition
   - SyncPositions
   - GridBubbles
+  - ResetViewTitle

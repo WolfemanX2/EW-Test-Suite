@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-# sheet_positions module - version v4
+# sheet_positions module - version v5
 # Change log (last change first):
+#   v5 - Reset View Title v1: reset_title / reset_layout - the title back at the view's left edge with its line as
+#        wide as the view on the sheet, as Revit does when a view is first placed.
 #   v4 - Save Position v2 / Apply Position v3 / Sync Positions v2 / Sheet Positions - Config v3: Bottom Center anchor;
 #        a position can also hold the view title's spot on the sheet (title_point / title saved, moved by move_to).
 #   v3 - Grid Bubbles v4: model_to_sheet - where a model point lands on the sheet through a viewport (Model Origin now
 #        uses it), for fitting a view title to the grid ends.
 #   v2 - Apply Position v2 / Sheet Positions - Config v2: apply_edits (the table's renames, offsets and deletions,
 #        checked) and unassign.
-#   v1 - Save Position v1 / Apply Position v1 / Sync Positions v1 / Sheet Positions - Config v1: new - saved view
-#        positions on sheets (like Revit 2026's Saved Positions) for Revit 2022-2025.
 """Saved view positions on sheets, for the Sheet Tools panel (works in Revit 2022+).
 
 A saved position is a name, an anchor and a point on the sheet. The point is measured from the sheet's title block
@@ -33,6 +33,7 @@ model_to_sheet       where a model point lands on the sheet through a viewport (
 title_point          where a viewport's title sits on its sheet, measured from the sheet's reference point
 anchor_point         the anchor of a viewport, in sheet coordinates measured from the sheet's reference point
 apply_edits          the Sheet Positions - Config table's changes applied to the data (renames, offsets, deletions)
+reset_title          the title at the view's left edge, its line as wide as the view (like a newly placed view)
 move_to              moves a viewport so its anchor sits on a saved position; None if it moved, else the reason
 viewports_from_selection   viewports from the selection: viewports, sheets (all their views) or views on sheets
 """
@@ -272,6 +273,25 @@ def title_offset(box_min, ref, title):
     """The LabelOffset (x, y) that puts the title on title (x, y from the sheet's reference point ref), for a
     viewport box whose bottom left is box_min."""
     return (title[0] + ref[0] - box_min[0], title[1] + ref[1] - box_min[1])
+
+
+def reset_layout(box_min_x, box_max_x, offset_y):
+    """(LabelOffset x, LabelOffset y, line length) of a newly placed view's title: at the left edge of the viewport
+    box, its line as wide as the box; the height is kept."""
+    return 0.0, offset_y, max(box_max_x - box_min_x, 0.0)
+
+
+def reset_title(vp):
+    """Puts vp's title back as Revit does for a newly placed view (inside a transaction): at the left edge of the
+    viewport box, its line as wide as the view on the sheet, its height kept. None if done, else the reason."""
+    try:
+        box, off = vp.GetBoxOutline(), vp.LabelOffset
+        ox, oy, length = reset_layout(box.MinimumPoint.X, box.MaximumPoint.X, off.Y)
+        vp.LabelOffset = XYZ(ox, oy, off.Z)
+        vp.LabelLineLength = length
+    except Exception as ex:
+        return str(ex)
+    return None
 
 
 def move_to(doc, vp, position):
