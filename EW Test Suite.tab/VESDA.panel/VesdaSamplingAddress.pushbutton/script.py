@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v14
+# VESDA Sampling Address script - version v15
+# v15 - pipe ADDRESS format '<Panel #>: PORT #' (e.g. VEP-1: PORT 2)
 # v14 - also fills the pipes' ADDRESS as '<Panel #> - PORT #' (PORT # = the pipe type's number, as the other VESDA
 #       tools read it); tagging only Sampling Holes, Capillaries, End Caps and Test Points (not Barbs)
 # v13 - sampling points by Aspire Fitting Type (VESDA Tools - Config v12): Sampling Hole, Capillary, Barb, End Cap -
@@ -21,7 +22,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v14"
+__title__ = "VESDA\nSampling Address v15"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
            "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"
@@ -42,7 +43,7 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "Select the detector (a Fire Alarm Device) or its tag first, or choose it when asked (Select from List: "
            "detectors with a Panel # parameter and VEP, VES or VEU in the family or type name; or Select in Model), then tick the pipe "
            "types to follow. Sections and holes are numbered the same way VESDA Pipe Lengths lists them.\n\n"
-           "Pipes: each rigid pipe on the runs gets ADDRESS '<Panel #> - PORT #' (e.g. VEP-1 - PORT 2), PORT # being "
+           "Pipes: each rigid pipe on the runs gets ADDRESS '<Panel #>: PORT #' (e.g. VEP-1: PORT 2), PORT # being "
            "the pipe type's number as above (ASD-## when the detector has no Panel #).\n\n"
            "Tagging: afterwards the tool asks whether to tag the addressed Sampling Holes, Capillaries, End Caps and "
            "Test Points (not Barbs) in the active view with "
@@ -130,7 +131,7 @@ def main():
         lines.append("  %d not changed - no number in the pipe type's name for P#: %s"
                      % (len(result["no_port"]), ", ".join(str(ec.eid_int(e.Id)) for e in result["no_port"][:20])))
     if pipes:
-        lines.append("%d pipe%s (<Panel #> - PORT #): %d ADDRESS updated, %d already correct"
+        lines.append("%d pipe%s (<Panel #>: PORT #): %d ADDRESS updated, %d already correct"
                      % (len(pipes), "" if len(pipes) == 1 else "s", len(piped["changed"]), len(piped["same"])))
         if piped["skipped"]:
             lines.append("  %d with no ADDRESS parameter (or read-only)" % len(piped["skipped"]))

@@ -85,12 +85,12 @@ class PipeAddress(unittest.TestCase):
         real = vps.ec.named_value
         try:
             vps.ec.named_value = lambda el, name: "VEP-1" if name == "Panel #" else ""
-            self.assertEqual(vps.pipe_address(object(), 2), "VEP-1 - PORT 2")
+            self.assertEqual(vps.pipe_address(object(), 2), "VEP-1: PORT 2")
             vps.ec.named_value = lambda el, name: ""
-            self.assertEqual(vps.pipe_address(object(), 3), "ASD-## - PORT 3")
+            self.assertEqual(vps.pipe_address(object(), 3), "ASD-##: PORT 3")
         finally:
             vps.ec.named_value = real
-        self.assertEqual(vps.pipe_address(None, 1), "ASD-## - PORT 1")
+        self.assertEqual(vps.pipe_address(None, 1), "ASD-##: PORT 1")
 
     def test_tagged_kinds(self):
         self.assertNotIn(vps.BARB, vps.TAGGED)

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v19
+# vesda_pipe_swap module - version v20
 # Change log (last change first):
+#   v20 - VESDA Sampling Address v15 / VESDA Pipe Swap v15: pipe_address back to "<Panel #>: PORT <n>".
 #   v19 - VESDA Sampling Address v14: pipe_address is "<Panel #> - PORT <n>" (was "<Panel #>: PORT <n>"),
 #         written by VESDA Sampling Address and VESDA Pipe Swap v14; TAGGED - the Aspire Fitting Types tagged after
 #         addressing (not Barb).
@@ -12,8 +13,6 @@
 #         (replaced by address_types_resolver / excluded_selection / save_settings).
 #   v16 - VESDA Pipe Swap v11: runs walked with conduit_trace's 1" gap (pipe ends that look joined but
 #         aren't).
-#   v15 - VESDA Tools - Config v10 / VESDA Sampling Address v9: standard_hole_size / save_standard_hole_size - a
-#         hole of another size is addressed P#:S#:H#:size.
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -26,8 +25,8 @@ replaces the sampling point tees and can break the run. This instead:
     nor flex pipes (sampling points on flex pipes off a tee) or fittings joined only to flex pipes,
   - checks every connection afterwards, rejoins any that came apart, and reports what it couldn't,
   - renumbers the ADDRESS parameter to the new type's number (port_number: the last number in the type name):
-    pipes are written "<Panel #> - PORT 1" from the detector (Fire Alarm Device) the run connects to, or
-    "ASD-## - PORT 1" when it has no Panel #; sampling points on a swapped pipe - on it, on a fitting of it, or at
+    pipes are written "<Panel #>: PORT 1" from the detector (Fire Alarm Device) the run connects to, or
+    "ASD-##: PORT 1" when it has no Panel #; sampling points on a swapped pipe - on it, on a fitting of it, or at
     the end of a flex pipe off one of its tees - "P4:S0:H3" -> "P1:S0:H3".
 
 Config        excluded_selection() / address_types_resolver() (Aspire Fitting Type: Sampling Hole, Capillary, Barb,
@@ -621,9 +620,9 @@ def detectors(pipes):
 
 
 def pipe_address(detector, port):
-    """'<Panel #> - PORT <port>', or 'ASD-## - PORT <port>' when there's no detector or it has no Panel #."""
+    """'<Panel #>: PORT <port>', or 'ASD-##: PORT <port>' when there's no detector or it has no Panel #."""
     panel = ec.named_value(detector, PANEL_PARAM) if detector is not None else ""
-    return u"%s - PORT %d" % (panel or NO_PANEL, port)
+    return u"%s: PORT %d" % (panel or NO_PANEL, port)
 
 
 def set_address(el, text):
@@ -781,7 +780,7 @@ class Plan(object):
                     continue
                 det = found.get(ec.eid(el))
                 text = pipe_address(det, self.port)
-                if text.startswith(NO_PANEL + " -"):
+                if text.startswith(NO_PANEL + ":"):
                     self.no_panel += 1
                 self._count("pipe", set_address(el, text))
             for el in self.sampling_on_pipes:
@@ -813,7 +812,7 @@ class Plan(object):
             lines.append("  ADDRESS set to PORT %d on %d pipe(s) and P%d on %d sampling point(s)"
                          % (self.port, self.addr_changed["pipe"], self.port, self.addr_changed["sampling"]))
             if self.no_panel:
-                lines.append("  %d pipe(s) addressed %s - PORT %d - no detector with a Panel # found on the run"
+                lines.append("  %d pipe(s) addressed %s: PORT %d - no detector with a Panel # found on the run"
                              % (self.no_panel, NO_PANEL, self.port))
             if self.addr_skipped["pipe"]:
                 lines.append("  %d pipe(s) have no editable ADDRESS parameter" % self.addr_skipped["pipe"])
