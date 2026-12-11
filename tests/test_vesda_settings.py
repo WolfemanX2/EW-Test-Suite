@@ -59,7 +59,6 @@ class ByType(unittest.TestCase):
         self.assertEqual(types.of(Fitting("Cap", "Hole 5/32")), "End Cap")
         self.assertEqual(types.of(Fitting("Cap", "Plain")), "End Cap")                        # blank type: its family
         self.assertIsNone(types.of(Fitting("Elbow", "90")))
-        self.assertTrue(types.any())
 
     def test_aspire_fitting_types(self):
         data = self.save([], {"Elbow": "Elbow 45", "Hole": "Sampling Hole"}, {}, {"Tee : Run": "Branch",
@@ -70,8 +69,9 @@ class ByType(unittest.TestCase):
         self.assertIsNone(types.addressed(Fitting("Elbow", "45")))                             # not a sampling point
         self.assertIsNone(types.addressed(Fitting("Tee", "Run")))
         self.assertEqual(types.addressed(Fitting("Hole", "1/8")), "Sampling Hole")
-        self.save([], {"Elbow": "Elbow"}, {}, {})
-        self.assertFalse(vps.address_types_resolver().any())                                   # no sampling points
+        self.save([], {"Tee": "Branch / Tee"}, {}, {})
+        self.assertEqual(vps.address_types_resolver().of(Fitting("Tee", "Run")), "Branch / Tee")   # picked per fitting
+        self.assertIsNone(vps.address_types_resolver().addressed(Fitting("Tee", "Run")))
 
     def test_undefined_asked_and_remembered(self):
         self.save([], {"Elbow": "Elbow"}, {}, {"Tee : Run": "N/A"})

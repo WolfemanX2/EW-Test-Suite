@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v22
+# vesda_pipe_lengths module - version v23
 # Change log (last change first):
+#   v23 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15): pick_detectors asks Select Single Instance /
+#         Select Multiple Instances itself (several=None) unless detectors are selected already; address_types_lower
+#         removed (vps.address_types_resolver); ask_undefined checks each type once; unused via_flex removed.
 #   v22 - VESDA Sampling Address v16 / Auto-Aspire v14: ask_undefined - each fitting type on the runs with no Aspire
 #         Fitting Type is shown (zoomed to one) and asked for, Remember Choice saving it on the type; address_plan
 #         takes those answers (types=).
@@ -9,9 +12,6 @@
 #         <n>" (n: the pipe type's number, as VESDA Pipe Swap reads it).
 #   v19 - VESDA Tools - Config v12 / VESDA Sampling Address v13: only the sampling kinds of the Aspire
 #         Fitting Type are addressed (types.addressed); kind_label returns any Aspire Fitting Type.
-#   v18 - Code audit (VESDA Sampling Address v12 / Auto-Aspire v12): address_plan runs inside
-#         conduit_trace.link_cache (each element's links asked of Revit once); its two unused name-set arguments
-#         are gone.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -487,12 +487,6 @@ def trace_runs(doc, device, allowed_type_ids):
 TOTAL = u"TOTAL"
 
 
-def address_types_lower():
-    """The Address Types from VESDA Tools - Config: vps.AddressTypes (.of(element) - by type, else by family)."""
-    import vesda_pipe_swap as vps
-    return vps.address_types_resolver()
-
-
 def kind_label(el, kind, types_lower=None):
     """The Kind cell: Pipe / Flex Pipe; the Aspire Fitting Type in VESDA Tools - Config (Sampling Hole, Capillary,
     Barb, End Cap, Test Point, Socket Union, Elbow, Branch, Tee, N/A); else a fitting's Part Type (Elbow, Tee, Cap, Coupling ...); Accessory for other pipe
@@ -526,7 +520,7 @@ def rows_for_device(doc, device, allowed_type_ids):
     import vesda_pipe_swap as vps
     traced = trace_runs(doc, device, allowed_type_ids)
     axes = detector_axes(device)
-    types_lower = address_types_lower()
+    types_lower = vps.address_types_resolver()
 
     def direction(run, i, el):
         main, branches = bend_direction(run, i, el, axes)
@@ -650,7 +644,8 @@ def _from_list(doc, title, several):
 
 def pick_detectors(doc, uidoc, title, several=False):
     """The VESDA detector(s) to work on: the detector(s) selected already (directly or through a tag), else
-    chosen by Select from List or Select in Model. Selected with their tags. [] if cancelled."""
+    chosen by Select from List or Select in Model. several=None: with none selected, asks Select Single Instance /
+    Select Multiple Instances first (ew_common.ask_single_or_multiple). Selected with their tags. [] if cancelled."""
     import ew_common as ec
     from pyrevit import forms
     from Autodesk.Revit.UI.Selection import ObjectType
@@ -661,6 +656,13 @@ def pick_detectors(doc, uidoc, title, several=False):
         if device is not None and ec.eid_int(device.Id) not in seen:
             seen.add(ec.eid_int(device.Id))
             devices.append(device)
+    if several is None:
+        if devices:
+            several = True                  # selected already: all of them
+        else:
+            several = ec.ask_single_or_multiple("%s: select one VESDA detector or several?" % title)
+            if several is None:
+                return []
     if devices and not several:
         devices = devices[:1]
     if not devices:
@@ -779,7 +781,7 @@ def ask_undefined(doc, uidoc, devices, allowed_type_ids, title):
     import vesda_pipe_swap as vps
     import conduit_trace as ct
     types = vps.address_types_resolver()
-    first = {}                                   # 'Family : Type' -> one element of it
+    first, seen = {}, set()                      # 'Family : Type' -> one element of it
     with ct.link_cache():
         for device in devices:
             for run in trace_runs(doc, device, allowed_type_ids):
@@ -788,7 +790,8 @@ def ask_undefined(doc, uidoc, devices, allowed_type_ids, title):
                     if run.kind(i) not in (FITTING, ACCESSORY) or not types.undefined(el):
                         continue
                     key = vps.element_type_key(el)
-                    if key and key.lower() not in set(k.lower() for k in first):
+                    if key and key.lower() not in seen:
+                        seen.add(key.lower())
                         first[key] = el
     remembered, errors = [], []
     keys = sorted(first, key=lambda k: k.lower())
@@ -880,7 +883,7 @@ def _address_plan(doc, device, allowed_type_ids, types=None):
             import conduit_trace as ct
             if on_run(i):
                 return None
-            seen, todo, via_flex = set([i]), [(i, False)], False
+            seen, todo = set([i]), [(i, False)]
             while todo:
                 cur, flexed = todo.pop()
                 for group in ct.connected_elements(els[cur], ct.PIPING, ct.PIPE_GAP):

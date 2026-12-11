@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v14
+# Auto-Aspire script - version v15
+# v15 - code audit: asks Select Single Instance / Select Multiple Instances first (skipped when detectors are
+#       selected already); each element's pipe links read once for the whole run; Branch / Tee option
 # v14 - a fitting type on the runs with no Aspire Fitting Type is shown (the view zoomed to one) and asked for;
 #       Remember Choice saves it on the type; Elbow (45 / 90 from its Angle parameter) and N/A (left out)
 # v13 - by Aspire Fitting Type (VESDA Tools - Config v12): Sampling Hole -> Hole, Test Point -> Test Point; a family
@@ -23,7 +25,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v14"
+__title__ = "Auto-Aspire v15"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -33,7 +35,8 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "as BL), Union fittings become socket unions, a tee the run goes straight through becomes a Branch and a "
            "tee fed through its side a Tee, each side in its own section. Fittings go by their Aspire Fitting Type in VESDA Tools - Config: Sampling Hole -> Hole, "
            "End Cap -> End Cap, Test Point -> Test Point, Elbow -> Bend (45 or 90 from its Angle parameter), "
-           "Socket Union, Branch and Tee -> those, N/A -> left out. A fitting type with none set yet is shown "
+           "Socket Union, Branch and Tee -> those, Branch / Tee -> Branch where the run goes straight through, else Tee, "
+           "N/A -> left out. A fitting type with none set yet is shown "
            "(the view zoomed to one) and asked for; Remember Choice saves it on the type, Barb / Capillary -> Capillary (at the point on the run the "
            "drop leaves from, in the drop's direction, 15' of tube; a barb and the capillary off it are one). Hole "
            "size comes from the end of the type name (INSERT 5/64\" = 5/64\"). Each item has its distance from the "
@@ -57,6 +60,7 @@ import System
 import ew_common as ec                  # shared helpers (lib/ew_common.py)
 import vesda_pipe_lengths as vpl        # picking and the pipe trace (lib/vesda_pipe_lengths.py)
 import aspire_export as ax              # the ASPIRE file (lib/aspire_export.py)
+import conduit_trace as ct              # link_cache: each element's pipe links read once (lib/conduit_trace.py)
 
 TITLE = "Auto-Aspire"
 
@@ -108,7 +112,7 @@ def criteria_for(labels):
 
 
 def main():
-    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=True)
+    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=None)    # asks Select Single / Multiple Instances
     if not devices:
         return
     notes = []
@@ -211,4 +215,5 @@ def main():
     ec.alert("\n".join(lines), title=TITLE)
 
 
-main()
+with ct.link_cache():     # read-only: the model's pipe links don't change while it runs
+    main()

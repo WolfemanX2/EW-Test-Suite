@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v14
+# VESDA Tools - Config script - version v15
+# v15 - Aspire Fitting Type 'Branch / Tee': Auto-Aspire picks Branch or Tee per fitting from the model
 # v14 - columns Family / Type, Revit Fitting Type, Aspire Fitting Type, Exclude from Swapping; Aspire Fitting Type
 #       Elbow (one option) and N/A, blank = not set yet (the tools ask); Reset User Config; shared families hidden
 #       unless 'Show shared families' is ticked
@@ -18,12 +19,13 @@
 # v3 - the families as a table: Family Name, Fitting Type, Exclude from Swapping (Yes / No) (lib/vesda_config_editor)
 # v2 - a new user starts from the office default (config/vesda_pipe_swap.default.json)
 # v1 - new: tick which pipe fitting / pipe accessory families are VESDA sampling points
-__title__ = "VESDA Tools - Config v14"
+__title__ = "VESDA Tools - Config v15"
 __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this project (one row per family) with their "
            "Revit Fitting Type, Aspire Fitting Type and Exclude from Swapping. Aspire Fitting Type: what Auto-Aspire "
            "exports it as - Sampling Hole, Capillary, Barb (a capillary on a flex drop), End Cap and Test Point are "
            "sampling points, addressed by VESDA Sampling Address (P#:S#:H#, Test Point P#:S#:TP); Elbow (45 or 90 "
-           "from its Angle parameter), Socket Union, Branch and Tee; N/A is left out of the export. Blank = not set "
+           "from its Angle parameter), Socket Union, Branch, Tee and Branch / Tee (picked per fitting from the "
+           "model); N/A is left out of the export. Blank = not set "
            "yet: Auto-Aspire and VESDA Sampling Address show you the fitting and ask (Remember Choice saves the "
            "answer on its type). Exclude from Swapping = Yes: VESDA Pipe Swap never changes the family and updates "
            "the P# of its ADDRESS. Shared families and families not loaded here are hidden unless their boxes are "

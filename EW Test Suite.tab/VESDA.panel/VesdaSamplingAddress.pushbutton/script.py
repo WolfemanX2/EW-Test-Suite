@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v16
+# VESDA Sampling Address script - version v17
+# v17 - code audit: Select Single Instance / Select Multiple Instances (as the other tools; skipped when
+#       detectors are selected already); each element's pipe links read once for the whole run
 # v16 - a fitting type on the runs with no Aspire Fitting Type is shown (the view zoomed to one) and asked for;
 #       Remember Choice saves it on the type in VESDA Tools - Config; closing the question stops the tool
 # v15 - pipe ADDRESS format '<Panel #>: PORT #' (e.g. VEP-1: PORT 2)
@@ -24,7 +26,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v16"
+__title__ = "VESDA\nSampling Address v17"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
            "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"
@@ -41,7 +43,8 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "addressed point on the run (e.g. its Barb) copies that address; otherwise it gets its own H#.\n"
            "A sampling point at the end of a flex pipe from a sampling point on the run (e.g. a ceiling insert off a "
            "sampling tee) gets the same ADDRESS as that one and isn't counted as a hole of its own.\n\n"
-           "First choose One Detector or Multiple Detectors. "
+           "First choose Select Single Instance or Select Multiple Instances (skipped when detectors are selected "
+           "already). "
            "Select the detector (a Fire Alarm Device) or its tag first, or choose it when asked (Select from List: "
            "detectors with a Panel # parameter and VEP, VES or VEU in the family or type name; or Select in Model), then tick the pipe "
            "types to follow. Sections and holes are numbered the same way VESDA Pipe Lengths lists them.\n\n"
@@ -54,27 +57,23 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "A fitting type on the runs with no Aspire Fitting Type yet is shown (the view zoomed to one) and you're "
            "asked what it is; Remember Choice saves the answer on the type in VESDA Tools - Config.")
 
-from pyrevit import revit, forms
+from pyrevit import revit
 from Autodesk.Revit.DB import Transaction
 
 import ew_common as ec                  # shared helpers (lib/ew_common.py)
 import vesda_pipe_swap as vps           # Sampling Point families, ADDRESS (lib/vesda_pipe_swap.py)
 import vesda_pipe_lengths as vpl        # the trace, picking and address order (lib/vesda_pipe_lengths.py)
 import device_tags as dt                # tagging after addressing (lib/device_tags.py)
+import conduit_trace as ct              # link_cache: each element's pipe links read once (lib/conduit_trace.py)
 
 TITLE = "VESDA Sampling Address"
-ONE, SEVERAL = "One Detector", "Multiple Detectors"
 
 doc = revit.doc
 uidoc = revit.uidoc
 
 
 def main():
-    how = forms.CommandSwitchWindow.show([ONE, SEVERAL],
-                                         message="%s: update the sampling points of one detector or several?" % TITLE)
-    if not how:
-        return
-    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=(how == SEVERAL))
+    devices = vpl.pick_detectors(doc, uidoc, TITLE, several=None)    # asks Select Single / Multiple Instances
     if not devices:
         return
     with_pipe = [d for d in devices if vpl.run_starts(d)]
@@ -153,4 +152,5 @@ def main():
     dt.offer(doc, uidoc, addressed, vps.sampling_tags(), TITLE, "VESDA Tools - Config", save_label=vps.save_tag)
 
 
-main()
+with ct.link_cache():     # the model's pipe links don't change while it runs
+    main()

@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v14
+# aspire_export module - version v15
 # Change log (last change first):
+#   v15 - VESDA Tools - Config v15 / code audit: "Branch / Tee" picks Branch or Tbranch from the model per
+#         fitting (as a blank did); unused IN_PIPE / TEST_PORT / NA names removed; runs_for_device reads
+#         vps.address_types_resolver directly.
 #   v14 - Auto-Aspire v14: Aspire Fitting Type Elbow (angle from its Angle parameter; Elbow 90 / 45 gone) and
 #         N/A (left out of the export); runs_for_device takes the answers to the undefined-fitting questions (types=).
 #   v13 - VESDA Tools - Config v12 / Auto-Aspire v13: Aspire Fitting Types - Sampling Hole / Test Point
@@ -11,8 +14,6 @@
 #         direction_letter (unused) removed.
 #   v11 - Auto-Aspire v11: aspire_pipe_numbers - a detector's model pipe numbers against ASPIRE's 1, 2, 3 ... (e.g.
 #         pipes 2, 3, 4 on a detector with fewer than 4 pipes), for a note in the summary.
-#   v10 - Auto-Aspire v10: pipe ends within 1" of each other count as joined (conduit_trace.PIPE_GAP); a branch
-#         fitting (3+ pipe ports, no Address Type) with a port joined to nothing is listed in AspireRun.open_branches.
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
@@ -23,7 +24,7 @@ One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads
                                           the run carrying on in another
     Tee fed through its side outlet    -> Tee (Tbranch, VP-TEE): the side with the most pipe keeps the section's
                                           name, the other side a new section
-    and by Aspire Fitting Type (VESDA Tools - Config; Socket Union, Elbow, Branch, Tee force those; N/A is left out); hole size from the end of the type name (INSERT 5/64" -> 5/64"):
+    and by Aspire Fitting Type (VESDA Tools - Config; Socket Union, Elbow, Branch, Tee force those, Branch / Tee is picked from the model; N/A is left out); hole size from the end of the type name (INSERT 5/64" -> 5/64"):
     Sampling Hole   -> Hole
     End Cap         -> Endcap
     Test Point      -> Testpoint (VSP-TP-KIT-US); a run or branch ending in a bare pipe ends in one too
@@ -100,10 +101,9 @@ TESTPOINT_NOTES = ("A Test Point is not a Sample hole, and does not form part of
 BEND, HOLE, TESTPOINT, ENDCAP, CAPILLARY_ITEM = "Bend", "Hole", "Testpoint", "Endcap", "Capillary"
 UNION_ITEM, BRANCH, TBRANCH = "Union", "Branch", "Tbranch"
 SAMPLING_HOLE, END_CAP, TEST_POINT, BARB, CAPILLARY = u"Sampling Hole", u"End Cap", u"Test Point", u"Barb", u"Capillary"
-IN_PIPE, TEST_PORT = SAMPLING_HOLE, TEST_POINT     # the names before VESDA Tools - Config v12
 ELBOW, UNION = u"Elbow", u"Union"                  # a fitting's Part Type
-SOCKET_UNION, NA = u"Socket Union", u"N/A"        # Aspire Fitting Types (VESDA Tools - Config); N/A: left out
-SET_BRANCH, SET_TEE = u"Branch", u"Tee"            # force the split kind
+SOCKET_UNION = u"Socket Union"                     # an Aspire Fitting Type (VESDA Tools - Config); N/A: left out
+SET_BRANCH, SET_TEE = u"Branch", u"Tee"            # force the split kind ("Branch / Tee": picked from the model)
 SPLIT = u"Split"                                   # an Entry standing for a tee that splits the run
 ITEM_FOR = {SAMPLING_HOLE: HOLE, END_CAP: ENDCAP, TEST_POINT: TESTPOINT, BARB: CAPILLARY_ITEM,
             CAPILLARY: CAPILLARY_ITEM}
@@ -497,7 +497,7 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
     import vesda_pipe_lengths as vpl
     traced = vpl.trace_runs(doc, device, allowed_type_ids)
     axes = vpl.detector_axes(device)
-    types_lower = types or vpl.address_types_lower()   # with the answers to vpl.ask_undefined
+    types_lower = types or vps.address_types_resolver()   # with the answers to vpl.ask_undefined
     out, elements = [], []
     for run in traced:
         els, kind, links = run.elements, run.kind, run.links
