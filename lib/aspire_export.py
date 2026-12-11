@@ -3,7 +3,8 @@
 # Change log (last change first):
 #   v13 - VESDA Tools - Config v12 / Auto-Aspire v13: Aspire Fitting Types - Sampling Hole / Test Point
 #         (were In Pipe / Test Port); a family set to Socket Union, Elbow 90 / 45, Branch or Tee exports as that
-#         (blank: read from the model as before).
+#         (blank: read from the model as before). Fix: conduit_trace imported in _runs_for_device (the v12 audit
+#         dropped it: Auto-Aspire stopped with "global name 'ct' is not defined").
 #   v12 - Code audit (Auto-Aspire v12): runs_for_device runs inside conduit_trace.link_cache;
 #         direction_letter (unused) removed.
 #   v11 - Auto-Aspire v11: aspire_pipe_numbers - a detector's model pipe numbers against ASPIRE's 1, 2, 3 ... (e.g.
@@ -490,6 +491,7 @@ def runs_for_device(doc, device, allowed_type_ids):
 
 
 def _runs_for_device(doc, device, allowed_type_ids):
+    import conduit_trace as ct
     import ew_common as ec
     import vesda_pipe_swap as vps
     import vesda_pipe_lengths as vpl
