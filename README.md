@@ -4,7 +4,7 @@ pyRevit extension with conduit routing, link clash, device addressing, riser dia
 
 Every tool's settings window lives in the **Tool Configs** drop-down (its own panel at the end of the tab) and is named `<Tool Name> - Config`.
 
-The **EW Production Suite** tab holds the **Family QAQC** panel (Family Placer, Family Audit), the **Template Cleanup** panel (Line Audit - production tools for cleaning up a project template) and the Obsolete panel.
+The **EW Production Suite** tab holds the **Family QAQC** panel (Family Placer, Family Audit), the **Template Cleanup** panel (Line Audit, Text Style Audit - production tools for cleaning up a project template) and the Obsolete panel.
 
 Tools being replaced are kept in the **Obsolete** panel on the separate **EW Production Suite** tab, in three drop-downs:
 **Old Tools** (Auto Conduit, Auto-Circuit, Address SLC, Address NAC, Address Voice, NAC Coverage Checker),
@@ -33,6 +33,16 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - **Spacing / Line length** are distances on paper (default 1/4" and 2"), so the list reads the same at any view scale.
 - **Place in:** a new drafting view named Line Audit (numbered if one exists, then opened), or the active view, where you pick the top-left start point. Styles Revit doesn't allow for detail lines (<Room Separation>, <Sketch> ...) are skipped and listed. One Undo removes everything. The last spacing, length and choices are remembered in `%APPDATA%\pyRevit\EWTestSuite\line_audit.json`.
 
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Template%20Cleanup.panel/TextStyleAudit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Template%20Cleanup.panel/TextStyleAudit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Text Style Audit
+- Places one text note of each chosen text style, one under the other and equally spaced, each reading the style's name in that style (optionally followed by **sample text**). Styles are ticked in a table showing each one's preview, font, size, Bold / Italic / Underline, width factor, color, background, border and how many text notes and schedules use it. A filter box (name or font) and **Show only unused text styles** narrow the list; filters never change what is placed.
+- **Fonts tab:** every font the text styles use, with a preview, how many styles and notes use it and whether it is installed on this computer (**Show only fonts not installed on this computer**); sortable by header. **Replace Selected** (or double-click) switches every style using the highlighted fonts to a font you pick.
+- Rows using a font that isn't installed on this computer are light gray, in both tabs.
+- **Order:** click a column header to sort the table (again to reverse); the notes are placed in the order shown. **Font** sorts by font, then size, style and width, and places a font header and a gap between fonts; **Size** does the same by size. The last sort is remembered.
+- **Merge Selected:** highlight two or more styles and they are combined into one: their text notes and schedule text (title, header and body) move onto it and the others are deleted. If their looks differ you pick which to keep; the name defaults to `<Size> <Font> <Bold> <Italic> <Underline>` (plus width and color when not 1 / black, e.g. `3/32" Arial Bold`) and can be typed over.
+- **New Style / Duplicate Selected / Edit Selected / Delete Selected:** like Line Audit. The editor sets the name, font, size (inches on paper), width factor, Bold / Italic / Underline, color, background and border, with a live preview; several styles at once leave parts at "(keep each)" or a half-ticked box as they are. Duplicate copies every setting of the style, also those the table doesn't show. Deleting used styles asks which style their notes and schedule text move to; a deleted default text style hands the default to that style. A style still used by notes that couldn't be moved is kept and reported.
+- **Place / Save and Close / Close:** as Line Audit - table changes are kept only by Place or Save and Close; Close (also Esc or the window's X) asks "Cancel Text Style Audit?" and undoes them. Everything one run did is one Undo.
+- **Spacing** is the gap between notes on paper (default 1/8"); each note is measured so large and small text stay evenly spaced. **Place in:** a new drafting view named Text Style Audit (numbered if one exists, then opened), or the active view, where you pick the top-left start point. The last spacing, sample text and choices are remembered in `%APPDATA%\pyRevit\EWTestSuite\text_style_audit.json`.
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - SLC - Configurable
 - Readdresses SLC devices manually or automatically along the conduit, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), using each device type's mounting and conduit type and each conduit type's elevation (close wall devices are joined by the shortest route). Add to Existing Circuit puts new devices after a device on the circuit, or into a run of conduit, rerouting the conduit through them. Reroute and Readdress does the same and also addresses the devices: a new route in order of selection, or new devices after the highest address or with the full circuit readdressed from the device they follow.
 - **Tagging:** after addressing, asks whether to tag the devices it addressed in the active view with the tag set in Auto Circuit Config > Device Tags (chosen then and saved if none is set); devices that already have that tag in the view are skipped. The same applies to Auto Circuit - NAC and Voice.
@@ -331,9 +341,11 @@ share are in `lib/addressing_ui.py`.
 | lib/vesdanet_riser.py | v5 |
 | lib/riser_config_editor.py | v20 |
 | lib/riser_layout.py | v34 |
-| Line Audit | v13 |
+| Line Audit | v14 |
+| Text Style Audit | v1 |
 | lib/line_styles.py | v6 |
 | lib/line_patterns.py | v2 |
+| lib/text_styles.py | v1 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |
 | Device Shared Params | v1 |

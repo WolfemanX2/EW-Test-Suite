@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v13
+# Line Audit script - version v14
+# v14 - the color picker is now the shared one in lib/ew_common.py (also used by Text Style Audit); no change in use
 # v13 - cancel check reads "Cancel Line Audit?" (Yes, Cancel / No, Continue)
 # v12 - Delete Selected on the Line Patterns tab skips the 'what should use instead' question when no line style or
 #       object style uses the patterns being deleted (as the styles tab already does for styles with no lines)
@@ -34,7 +35,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v13"
+__title__ = "Line\nAudit v14"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -65,7 +66,7 @@ from System.Windows.Media import SolidColorBrush, Color as MediaColor
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
-    XYZ, Line, Plane, SketchPlane, Color, Transaction, TransactionGroup, FilteredElementCollector, View, ViewDrafting,
+    XYZ, Line, Plane, SketchPlane, Transaction, TransactionGroup, FilteredElementCollector, View, ViewDrafting,
     ViewFamily, ViewFamilyType, ViewType, ElementTypeGroup, ElementId, TextNote, TextNoteType, TextNoteOptions,
     HorizontalTextAlignment, VerticalTextAlignment
 )
@@ -1055,29 +1056,6 @@ EDITOR_XAML = """
 """
 
 
-def pick_color(rgb):
-    """Revit's color picker (Windows' on older versions) starting at rgb; the new (r, g, b) or None."""
-    try:
-        from Autodesk.Revit.UI import ColorSelectionDialog, ItemSelectionDialogResult
-        dlg = ColorSelectionDialog()
-        dlg.OriginalColor = Color(rgb[0], rgb[1], rgb[2])
-        if dlg.Show() != ItemSelectionDialogResult.Confirmed:
-            return None
-        c = dlg.SelectedColor
-        return (int(c.Red), int(c.Green), int(c.Blue))
-    except ImportError:
-        pass
-    clr.AddReference("System.Windows.Forms")
-    from System.Windows.Forms import ColorDialog, DialogResult
-    from System.Drawing import Color as DrawingColor
-    dlg = ColorDialog()
-    dlg.FullOpen = True
-    dlg.Color = DrawingColor.FromArgb(rgb[0], rgb[1], rgb[2])
-    if dlg.ShowDialog() != DialogResult.OK:
-        return None
-    return (int(dlg.Color.R), int(dlg.Color.G), int(dlg.Color.B))
-
-
 def _common(values):
     values = list(values)
     return values[0] if values and all(v == values[0] for v in values) else None
@@ -1169,7 +1147,7 @@ class StyleEditor(forms.WPFWindow):
             self._follow()
 
     def color_click(self, sender, args):
-        picked = pick_color(self.rgb or (0, 0, 0))
+        picked = ec.pick_color(self.rgb or (0, 0, 0))
         if picked is None:
             return
         self.rgb = picked

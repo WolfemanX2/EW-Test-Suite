@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v17
+# ew_common module - version v18
 # Change log (last change first):
+#   v18 - Text Style Audit v1 / Line Audit v14: pick_color moved here from Line Audit (shared color picker)
 #   v17 - Cancel check wording (all tools): "Cancel <tool>?" Yes, Cancel / No, Continue; config close "Save Changes to
 #         <tool>?" Yes / No / Cancel
 #   v16 - Config windows (Auto Circuit Config v18, Riser - Config v25, VESDA Tools - Config v17, Sheet Positions -
@@ -10,7 +11,6 @@
 #   v14 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15 / VESDA Pipe Swap v16): SELECT_SINGLE /
 #         SELECT_MULTIPLE and ask_single_or_multiple - the same 'Select Single Instance' / 'Select Multiple Instances'
 #         question in every tool that picks model elements.
-#   v13 - VESDA Pipe Lengths v1: csv_cell / write_csv - a CSV file Excel opens with symbols intact (UTF-8 with BOM).
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -34,6 +34,8 @@ PickFilter           selection filter for elements that pass a rule, or tags hos
 resolve_device / DeviceOrTagFilter / ConduitFilter   the same for Fire Alarm Devices, and conduit only
 shift_down           True while Shift is held (Shift+click to take a pick back)
 make_highlight / highlight                           colour picked elements in the active view
+
+pick_color           Revit's color picker (Windows' on older versions): the (r, g, b) chosen, or None
 
 Changing the model:
 commit               run a change in a transaction; None if Revit kept it, otherwise the reason it didn't
@@ -671,6 +673,33 @@ def pick_or_cancel(pick, tool=None):
         except OperationCanceledException:
             if confirm_cancel(tool):
                 return None
+
+
+def pick_color(rgb=(0, 0, 0)):
+    """Revit's color picker (Windows' on older versions) starting at rgb (r, g, b); the new (r, g, b), or None if
+    cancelled."""
+    import clr
+    try:
+        from Autodesk.Revit.DB import Color
+        from Autodesk.Revit.UI import ColorSelectionDialog, ItemSelectionDialogResult
+        dlg = ColorSelectionDialog()
+        dlg.OriginalColor = Color(rgb[0], rgb[1], rgb[2])
+        if dlg.Show() != ItemSelectionDialogResult.Confirmed:
+            return None
+        c = dlg.SelectedColor
+        return (int(c.Red), int(c.Green), int(c.Blue))
+    except ImportError:
+        pass
+    clr.AddReference("System.Windows.Forms")
+    clr.AddReference("System.Drawing")
+    from System.Windows.Forms import ColorDialog, DialogResult
+    from System.Drawing import Color as DrawingColor
+    dlg = ColorDialog()
+    dlg.FullOpen = True
+    dlg.Color = DrawingColor.FromArgb(rgb[0], rgb[1], rgb[2])
+    if dlg.ShowDialog() != DialogResult.OK:
+        return None
+    return (int(dlg.Color.R), int(dlg.Color.G), int(dlg.Color.B))
 
 
 def alert(msg, title=None, **kwargs):
