@@ -95,5 +95,43 @@ class BendFitting(unittest.TestCase):
         self.assertIsNone(ec.bend_fitting(None))
 
 
+
+class CancelConfirm(unittest.TestCase):
+    def setUp(self):
+        self.saved = ec.alert
+        self.asked = []
+
+    def tearDown(self):
+        ec.alert = self.saved
+
+    def answers(self, *replies):
+        replies = list(replies)
+        ec.alert = lambda *a, **k: (self.asked.append(k.get("options")), replies.pop(0))[1]
+
+    def test_an_answer_is_returned_without_asking(self):
+        self.answers()
+        self.assertEqual(ec.until_answered(lambda: "A", "Tool"), "A")
+        self.assertEqual(self.asked, [])
+
+    def test_go_back_shows_the_popup_again(self):
+        self.answers(ec.GO_BACK)
+        shown = [None, "B"]
+        self.assertEqual(ec.until_answered(lambda: shown.pop(0), "Tool"), "B")
+        self.assertEqual(self.asked, [[ec.CANCEL_TOOL, ec.GO_BACK]])
+
+    def test_cancel_the_tool_returns_none(self):
+        self.answers(ec.CANCEL_TOOL)
+        self.assertIsNone(ec.until_answered(lambda: None, "Tool"))
+
+    def test_closing_the_question_also_cancels(self):
+        self.answers(None)
+        self.assertIsNone(ec.until_answered(lambda: None, "Tool"))
+
+    def test_an_option_bar_with_switches_closed(self):
+        self.answers(ec.CANCEL_TOOL)
+        self.assertEqual(ec.until_answered(lambda: (None, {}), "Tool"), (None, {}))
+        self.assertEqual(len(self.asked), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

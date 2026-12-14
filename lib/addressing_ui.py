@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# addressing_ui module - version v5
+# addressing_ui module - version v6
 # Change log (last change first):
+#   v6 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
+#        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
+#        pick_or_cancel / until_answered.
 #   v5 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: CountDialog's Remember Choice box (remember_text) and
 #        SlcCountRules.REMEMBER_TEXT / remember_count, offered when a type's count isn't set.
 #   v4 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5): its message boxes are ec.alert, pyRevit's box without
@@ -9,8 +12,6 @@
 #        or Family Defaults Config for the Auto Circuit tools).
 #   v2 - Auto-Circuit v11 / Address SLC v12: SlcCountRules (how many SLC addresses a device gets, asking only
 #        when its rule leaves it open), moved here from the copies in Address SLC and Auto-Circuit.
-#   v1 - Code consolidation step 5 (Address SLC v9, Auto-Circuit v9): the windows and menus the addressing tools share,
-#        moved here from Address SLC, nac_voice_addressing and Auto-Circuit (which had copies of them).
 """Windows and menus shared by the addressing tools (Address SLC, Address NAC / Voice, Auto-Circuit).
 
 FROM_SELECTED / NEW_CIRCUIT / FROM_EXISTING   the three choices every addressing tool starts with
@@ -42,8 +43,8 @@ def _xml(text):
 def choose(options, message):
     """One of options, or None. Buttons for a short list, a searchable list for a long one."""
     if len(options) > BUTTON_LIMIT:
-        return forms.SelectFromList.show(options, title=message, button_name="Select", multiselect=False)
-    return forms.CommandSwitchWindow.show(options, message=message)
+        return ec.select_from_list(options, title=message, button_name="Select", multiselect=False)
+    return ec.choose(options, message=message)
 
 
 def preselected_device(doc, uidoc):

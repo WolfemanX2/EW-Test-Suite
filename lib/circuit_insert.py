@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# circuit_insert module - version v1
+# circuit_insert module - version v2
 # Change log (last change first):
+#   v2 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
+#        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
+#        pick_or_cancel / until_answered.
 #   v1 - Auto Circuit - SLC v10 / NAC v9 / Voice v9: Add to Existing Circuit - where new devices go on a circuit
 #        (after a device, or into a run of conduit), which way the circuit runs, and the numbers to carry on from.
 """Add to Existing Circuit (Auto Circuit - SLC / NAC / Voice): where the new devices go on a circuit that is already
@@ -213,9 +216,8 @@ def pick_where(doc, uidoc, kind, new, title):
     new_keys = set(ec.pick_key(e) for e in new)
     reader = slc.AddressParamReader() if kind == "SLC" else None
     while True:
-        try:
-            ref = uidoc.Selection.PickObject(ObjectType.Element, ec.DeviceOrTagFilter(conduit=True), PICK_PROMPT)
-        except OperationCanceledException:
+        ref = ec.pick_or_cancel(lambda: uidoc.Selection.PickObject(ObjectType.Element, ec.DeviceOrTagFilter(conduit=True), PICK_PROMPT))
+        if ref is None:
             return None
         picked = doc.GetElement(ref.ElementId)
         if isinstance(picked, Conduit):
@@ -283,7 +285,7 @@ def _after_device(doc, kind, anchor, reader, title):
         chosen[text] = sd
     end_text = AT_END % _short(place, anchor)
     labels.append(end_text)
-    choice = forms.CommandSwitchWindow.show(labels, message="%s: where do the new devices go?" % title)
+    choice = ec.choose(labels, message="%s: where do the new devices go?" % title)
     if not choice:
         return None, None
     return _make_insert(anchor, chosen.get(choice), place), None
@@ -323,7 +325,7 @@ def _into_run(doc, uidoc, kind, conduit, reader, title):
     elif sign == 0:
         one, two = "From %s to %s" % (_short(place, a), _short(place, b)), \
                    "From %s to %s" % (_short(place, b), _short(place, a))
-        choice = forms.CommandSwitchWindow.show(
+        choice = ec.choose(
             [one, two], message="%s: which way does the circuit run? The new devices go in that order." % title)
         if not choice:
             return None, None

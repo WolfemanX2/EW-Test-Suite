@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# device_tags module - version v1
+# device_tags module - version v2
 # Change log (last change first):
+#   v2 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
+#        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
+#        pick_or_cancel / until_answered.
 #   v1 - Auto Circuit - SLC v11 / NAC v10 / Voice v10, VESDA Sampling Address v4: new - after addressing, ask
 #        whether to tag the addressed devices with the tag set in the tool's config; elements that already have
 #        that tag in the view are skipped.
@@ -162,8 +165,8 @@ def _choose(doc, cat, title):
         ec.alert("No %s tags (or multi-category tags) are loaded in this project, so nothing was tagged."
                  % CATEGORY_NAMES.get(cat, "matching"), title=title)
         return None
-    return forms.SelectFromList.show(labels, title="%s: tag for %s devices" % (title, CATEGORY_NAMES.get(cat, "")),
-                                     multiselect=False, button_name="Use this tag")
+    return ec.select_from_list(labels, title="%s: tag for %s devices" % (title, CATEGORY_NAMES.get(cat, "")),
+                               multiselect=False, button_name="Use this tag", tool=title)
 
 
 def offer(doc, uidoc, elements, labels, title, config_name, save_label=None):
@@ -184,8 +187,8 @@ def offer(doc, uidoc, elements, labels, title, config_name, save_label=None):
             cats.append(c)
     named = [labels.get(c) for c in cats if labels.get(c)]
     which = (" with " + ", ".join(named)) if named else " (choose the tag next; set it in %s)" % config_name
-    answer = forms.CommandSwitchWindow.show(
-        [TAG_YES, TAG_NO], message="Tag the %d addressed device%s in this view%s?"
+    answer = ec.choose(
+        [TAG_YES, TAG_NO], tool=title, message="Tag the %d addressed device%s in this view%s?"
                                    % (len(elements), "" if len(elements) == 1 else "s", which))
     if answer != TAG_YES:
         return None

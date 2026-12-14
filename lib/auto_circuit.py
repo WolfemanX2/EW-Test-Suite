@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v12
+# auto_circuit module - version v13
 # Change log (last change first):
+#   v13 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
+#         <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
+#         pick_or_cancel / until_answered.
 #   v12 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: Remember Choice on the questions about a type with no default (SLC
 #        kind / count, NAC / Voice device type, conduit type: choose_conduit_type) saves it on that type.
 #   v11 - Auto Circuit - SLC v11 / NAC v10 / Voice v10: after Readdress and Reroute and Readdress, asks whether to tag
@@ -12,9 +15,6 @@
 #   v9 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: Automatic's next-device pick skips the device just addressed
 #        picked again by its tag (ew_common.pick_key); picks are marked with their tags (conduit_routing,
 #        slc_session, nac_voice_addressing).
-#   v8 - Auto Circuit - SLC v8 / NAC v7 / Voice v7: Route Conduit - New Conduit Route for NAC and Voice too
-#        (ROUTE_KINDS removed); Family Defaults Config is renamed Auto Circuit Config (button folder
-#        AutoCircuitConfig.pushbutton).
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
 main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Auto Circuit Config.
 
@@ -95,15 +95,15 @@ def main(kind, shift_clicked=False):
         ec.alert("Could not read %s:\n%s\n\nPath: %s\n\nFix or remove the file, then try again."
                     % (CONFIG_NAME, ex, cc.config_path()), title=title)
         return
-    what = forms.CommandSwitchWindow.show([READDRESS, ROUTE, REROUTE], message="%s: what do you want to do?" % title)
+    what = ec.choose([READDRESS, ROUTE, REROUTE], message="%s: what do you want to do?" % title)
     if not what:
         return
     if what == READDRESS:
-        how = forms.CommandSwitchWindow.show([MANUAL, AUTOMATIC], message="%s: how do you want to readdress?" % title)
+        how = ec.choose([MANUAL, AUTOMATIC], message="%s: how do you want to readdress?" % title, tool=title)
         if how:
             readdress(kind, cfg, how == AUTOMATIC)
         return
-    how = forms.CommandSwitchWindow.show([NEW_ROUTE, ADD_TO_CIRCUIT], message="%s - %s:" % (title, what))
+    how = ec.choose([NEW_ROUTE, ADD_TO_CIRCUIT], message="%s - %s:" % (title, what))
     if not how:
         return
     if what == ROUTE:
@@ -115,8 +115,8 @@ def main(kind, shift_clicked=False):
     if how == NEW_ROUTE:
         reroute_new(kind, cfg)
         return
-    numbering = forms.CommandSwitchWindow.show(
-        [AFTER_HIGHEST, READDRESS_FULL], message="%s - %s - %s: how are the new devices addressed?"
+    numbering = ec.choose(
+        [AFTER_HIGHEST, READDRESS_FULL], tool=title, message="%s - %s - %s: how are the new devices addressed?"
                                                 % (title, what, how))
     if numbering:
         add_to_circuit(kind, cfg, numbering)
@@ -258,7 +258,7 @@ def choose_conduit_type(doc, cfg, unset, title):
     message = "No conduit type is set in %s for:\n%s\n\nWhich conduit type should their runs use?" % (
         CONFIG_NAME, "\n".join(unset[:8]) + ("\n... and %d more" % (len(unset) - 8) if len(unset) > 8 else ""))
     switches = [REMEMBER] if unset else []
-    picked = forms.CommandSwitchWindow.show(sorted(names), switches=switches, message=message)
+    picked = ec.choose(sorted(names), switches=switches, message=message, tool=title)
     label, chosen = picked if isinstance(picked, tuple) else (picked, {})
     if not label:
         return None
@@ -287,7 +287,7 @@ def elevations(doc, cfg, link_types, level, title):
         value = ec.parse_length(doc, cfg["elevations"].get(label))
         default = cfg["elevations"].get(label) or cr.DEFAULT_ELEVATION_TEXT
         while value is None:
-            text = forms.ask_for_string(default=default, title=title,
+            text = ec.ask_string(default=default, title=title,
                                         prompt="%s has no Conduit Elevation in %s.\n\nElevation above '%s' for "
                                                "this route:" % (label, CONFIG_NAME, level.Name))
             if text is None:

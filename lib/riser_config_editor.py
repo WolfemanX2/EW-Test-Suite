@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# riser_config_editor module - version v17
+# riser_config_editor module - version v18
 # Change log (last change first):
+#   v18 - Riser - Config: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel <tool>?' (Cancel the
+#         Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string / pick_or_cancel /
+#         until_answered.
 #   v17 - Riser - Config v23: rows for Family Types not loaded in this project (Fire Alarm Device / Electrical
 #         Equipment types) are hidden by default (still saved); 'Show types not in this project' shows them.
 #   v16 - Riser - Config v22: Current phase (updates) - the phase used when a riser is updated from a drafting view, or
@@ -9,8 +12,6 @@
 #         has ROLES - VESDANET Riser: Detector / Power Supply.
 #   v14 - Riser - Config v20 / VESDANET Riser v1: a VESDANET Riser tab (lib/vesdanet_riser.py, with Address Callouts
 #         like SLC Riser's).
-#   v13 - Riser - Config v19: Family Defaults Config is renamed Auto Circuit Config (button folder
-#         AutoCircuitConfig.pushbutton); the Address Group column and messages say Auto Circuit Config.
 """The Riser - Config window: one tab per riser (SLC Riser, NAC Riser), laid out like Auto Circuit Config.
 
 Each tab has the riser's drawing settings (view scale, spacing, devices per line, wrap rounding, address text
@@ -660,16 +661,16 @@ class RiserTab(object):
     def add_click(self, sender, args):
         self.commit()
         existing = set(cell_text(r["FamilyType"]) for r in _live(self.dt))
-        scope = forms.CommandSwitchWindow.show([s[0] for s in SCOPES],
-                                               message="Which loaded types do you want to list?")
+        scope = ec.choose([s[0] for s in SCOPES],
+                                               message="Which loaded types do you want to list?", tool=TITLE)
         if not scope:
             return
         keys = sorted(loaded_type_keys(dict(SCOPES)[scope]) - existing)
         if not keys:
             self.status("no other loaded types to add")
             return
-        picked = forms.SelectFromList.show(keys, title="Add types to the %s table" % self.name,
-                                           button_name="Add Selected", multiselect=True)
+        picked = ec.select_from_list(keys, title="Add types to the %s table" % self.name,
+                                           button_name="Add Selected", multiselect=True, tool=TITLE)
         if not picked:
             return
         for key in picked:
@@ -706,8 +707,8 @@ class RiserTab(object):
         if not rows:
             self.status("select one or more rows first")
             return
-        picked = forms.CommandSwitchWindow.show([label for label, _v in self.roles] + [NO_ROLE],
-                                                message="Role on %s for %d selected type(s)?" % (self.name, len(rows)))
+        picked = ec.choose([label for label, _v in self.roles] + [NO_ROLE],
+                                                message="Role on %s for %d selected type(s)?" % (self.name, len(rows)), tool=TITLE)
         if not picked:
             return
         for row in rows:
@@ -727,9 +728,9 @@ class RiserTab(object):
             note("No Generic Annotation or Detail Item types are loaded in this project.")
             return
         title = cell_text(rows[0]["FamilyType"]) if len(rows) == 1 else "%d selected types" % len(rows)
-        picked = forms.SelectFromList.show([NO_KEYNOTE] + self.symbols,
+        picked = ec.select_from_list([NO_KEYNOTE] + self.symbols,
                                            title="Keynote/Function Symbol for %s" % title,
-                                           button_name="Use", multiselect=False)
+                                           button_name="Use", multiselect=False, tool=TITLE)
         if not picked:
             return
         for row in rows:
@@ -796,8 +797,8 @@ class RiserTab(object):
         first = rows[0]
         what = ("%s - %s" % (cell_text(first["Group"]), cell_text(first["Subgroup"]) or "(only subgroup)")
                 if len(rows) == 1 else "%d subgroups" % len(rows))
-        picked = forms.SelectFromList.show([TEXT_LABEL] + self.symbols, title="Address callout for %s" % what,
-                                           button_name="Use", multiselect=False)
+        picked = ec.select_from_list([TEXT_LABEL] + self.symbols, title="Address callout for %s" % what,
+                                           button_name="Use", multiselect=False, tool=TITLE)
         if not picked:
             return
         for row in rows:

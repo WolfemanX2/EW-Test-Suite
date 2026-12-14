@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Family Placer script - version v8
+# Family Placer script - version v9
 # v8 - fix: "No module named Data" on start - System.Data is now referenced before it is imported
 # v7 - families are picked in a table (tick box, Family Name, Instances Placed) instead of a list; click a column
 #      header to sort, and the grid rows follow the table's order. Replaces v6's sort question
@@ -13,7 +13,7 @@
 # v4 - loaded families by category now come from lib/family_qaqc.py (shared with Family Audit)
 # v3 - model families placed 5.5 ft above the level; type name labels removed (family names only)
 # v2 - text labels: family name to the left of each row, type name above each instance
-__title__ = "Family\nPlacer v8"
+__title__ = "Family\nPlacer v9"
 __doc__ = ("Places one of every loaded type of a chosen category in a grid, like a table: each row is a family "
            "and each column is one of that family's types. Pick the category, then the families to include from a table that shows the instances placed in the project (legends included) and sorts by clicking a column header - rows are placed in the table's order. Then the "
            "spacing - a set distance (6 ft by default) or Avoid Overlap, which sizes each column and row to the "
@@ -21,6 +21,7 @@ __doc__ = ("Places one of every loaded type of a chosen category in a grid, like
            "host (wall, ceiling, etc.) or a curve are skipped and listed at the end.")
 
 import re
+import ew_common as ec      # popups that confirm before cancelling (lib/ew_common.py)
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
     XYZ, FilteredElementCollector, FamilySymbol, FamilyPlacementType, ViewPlan,
@@ -147,9 +148,11 @@ class FamilyTable(forms.WPFWindow):
 
 def pick_families(cat, names, placed_count):
     """The ticked families, in the table's order. None if cancelled."""
-    window = FamilyTable(TITLE + " - Families in " + cat, [(n, placed_count(n)) for n in names])
-    window.ShowDialog()
-    return window.result
+    def show():
+        window = FamilyTable(TITLE + " - Families in " + cat, [(n, placed_count(n)) for n in names])
+        window.ShowDialog()
+        return window.result
+    return ec.until_answered(show, TITLE)       # closing the table asks before cancelling the tool
 
 
 # ---------- What the active view can take ----------
@@ -221,7 +224,7 @@ def ask_spacing(default=DEFAULT_SPACING, prompt="Spacing between rows and column
     """A distance in feet, or None if cancelled."""
     text = default
     while True:
-        text = forms.ask_for_string(default=text, prompt=prompt, title=TITLE)
+        text = ec.ask_string(default=text, prompt=prompt, title=TITLE, tool=TITLE)
         if text is None:
             return None
         ft = parse_feet(text)
@@ -376,8 +379,8 @@ def main():
                     "(Annotate > Component > Legend Component).")
         forms.alert(msg, title=TITLE)
         return
-    cat = forms.SelectFromList.show(sorted(cats, key=natural), title=TITLE + " - Category",
-                                    button_name="Next", multiselect=False)
+    cat = ec.select_from_list(sorted(cats, key=natural), title=TITLE + " - Category",
+                                    button_name="Next", multiselect=False, tool=TITLE)
     if not cat:
         return
 
@@ -393,7 +396,7 @@ def main():
         if not names:
             return
 
-    mode = forms.CommandSwitchWindow.show([SET_DISTANCE, AVOID_OVERLAP], message="Spacing:")
+    mode = ec.choose([SET_DISTANCE, AVOID_OVERLAP], message="Spacing:", tool=TITLE)
     if not mode:
         return
     if mode == SET_DISTANCE:

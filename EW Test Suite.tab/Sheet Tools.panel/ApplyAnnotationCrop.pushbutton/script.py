@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-# Apply Annotation Crop script - version v1
+# Apply Annotation Crop script - version v2
 # v1 - new: set the annotation crop of many views at once - one distance for every side, one per side, or copied
 #      from another view
-__title__ = "Apply\nAnnotation Crop v1"
+__title__ = "Apply\nAnnotation Crop v2"
 __doc__ = ("Turns on the annotation crop of many views at once and sets how far it sits outside the crop region, as "
            "a distance on the sheet:\n"
            "- The same distance on every side\n"
@@ -86,13 +86,13 @@ def ask_offsets():
     modes = [SAME, PER_SIDE, COPY]
     last = cfg.get_option("mode", SAME)
     modes.sort(key=lambda m: m != last)
-    mode = forms.CommandSwitchWindow.show(modes, message="Annotation crop distance outside the crop region:")
+    mode = ec.choose(modes, message="Annotation crop distance outside the crop region:", tool=TITLE)
     if not mode:
         return None, None
     if mode == SAME:
-        text = forms.ask_for_string(default=cfg.get_option("offset", '1/2"'), title=TITLE,
+        text = ec.ask_string(default=cfg.get_option("offset", '1/2"'), title=TITLE,
                                     prompt="Distance on the sheet from the crop region out to the annotation crop "
-                                           "(e.g. 1/2\"; a plain number is inches):")
+                                           "(e.g. 1/2\"; a plain number is inches):", tool=TITLE)
         if text is None:
             return None, None
         value = read_distance(text.strip())

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v20
+# VESDA Sampling Address script - version v21
 # v20 - a Barb with a Capillary off it (and the Capillary) get the :size from the Capillary's type name
 # v19 - shared families nested in other families are left out of the runs (not asked about, addressed or
 #       tagged); a pipe joined to one counts as joined to the family it's nested in
@@ -30,7 +30,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v20"
+__title__ = "VESDA\nSampling Address v21"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
            "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"

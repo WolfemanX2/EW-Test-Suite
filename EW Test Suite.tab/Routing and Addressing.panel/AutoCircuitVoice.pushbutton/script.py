@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - Voice script - version v11
+# Auto Circuit - Voice script - version v12
 # v10 - asks whether to tag the devices addressed (tag set in Auto Circuit Config > Device Tags; devices
 #      that already have it in the view are skipped)
-__title__ = "Auto Circuit\nVoice v11"
+__title__ = "Auto Circuit\nVoice v12"
 __doc__ = ("Voice addresses and circuits (V#-#.# / V#-#), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"

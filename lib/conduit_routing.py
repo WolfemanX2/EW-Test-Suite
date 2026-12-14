@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_routing module - version v8
+# conduit_routing module - version v9
 # Change log (last change first):
+#   v9 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
+#        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
+#        pick_or_cancel / until_answered.
 #   v8 - Auto Circuit - SLC v10 / NAC v9 / Voice v9: pick_chain takes min_picks and noun (one new device for Add
 #        to Existing Circuit); wall_connectors takes fixed (an insert's ends are never skipped); route_chain takes
 #        created (the new conduits) and allow_partial (an insert can't stop early). No change for other callers.
@@ -14,8 +17,6 @@
 #        (link_z; the approach cache is kept per elevation); pick_chain, wall_connectors, chain_level and route_chain
 #        - Auto Conduit's picking, wall check, level and plan-then-create steps as library functions, with messages
 #        without the warning sound.
-#   v4 - Code audit (Family Defaults Config v12, no change for the routing): parse_length is ew_common's (it reads
-#        a length in the project's units), so Family Defaults Config reads its elevations without this module.
 """Conduit routing shared by Auto Conduit and Auto-Circuit (moved here from Auto Conduit v4, unchanged).
 
 Plans orthogonal conduit for a chain of picked devices and creates it with elbows: connector choice, wall and
@@ -926,7 +927,7 @@ def choose_default_type():
     if len(types) == 1:
         return types[0]
     names = dict((mounting_rules.conduit_type_label(t), t) for t in types)
-    pick = forms.SelectFromList.show(sorted(names.keys()), title="Default Conduit Type", multiselect=False)
+    pick = ec.select_from_list(sorted(names.keys()), title="Default Conduit Type", multiselect=False, tool=TOOL_NAME)
     return names[pick] if pick else None
 
 

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-# Save Position script - version v3
+# Save Position script - version v4
 # v3 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v2 - Bottom Center anchor; asks whether to save the view title's spot on the sheet with the position
 # v1 - new: save a viewport's place on its sheet as a named position (like Revit 2026's Saved Positions)
-__title__ = "Save\nPosition v3"
+__title__ = "Save\nPosition v4"
 __doc__ = ("Saves where a view sits on its sheet as a named position, so other views can be put in exactly the same "
            "place with Apply Position (like Revit 2026's Saved Positions, for Revit 2022-2025).\n\n"
            "Select one viewport (on a sheet, or the view in the Project Browser), or pick it when asked. Choose a new "
@@ -60,13 +60,13 @@ def main():
 
     names = sorted(data["positions"], key=lambda n: (n != current, n.lower()))
     labels = [NEW] + [sp.describe(n, data["positions"][n], counts.get(n, 0)) for n in names]
-    choice = forms.CommandSwitchWindow.show(labels, message="Save %s as:" % sp.label(doc, vp))
+    choice = ec.choose(labels, message="Save %s as:" % sp.label(doc, vp), tool=TITLE)
     if not choice:
         return
 
     if choice == NEW:
-        name = forms.ask_for_string(default=doc.GetElement(vp.ViewId).Name, prompt="Name of the new position:",
-                                    title=TITLE)
+        name = ec.ask_string(default=doc.GetElement(vp.ViewId).Name, prompt="Name of the new position:",
+                                    title=TITLE, tool=TITLE)
         name = (name or "").strip()
         if not name:
             return
@@ -74,7 +74,7 @@ def main():
             ec.alert("There is already a position named '%s'. Choose it from the list to update it." % name,
                      title=TITLE)
             return
-        anchor = forms.CommandSwitchWindow.show(sp.ANCHORS, message="Line views up by their:")
+        anchor = ec.choose(sp.ANCHORS, message="Line views up by their:", tool=TITLE)
         if not anchor:
             return
     else:
@@ -83,7 +83,7 @@ def main():
 
     had_title = choice != NEW and bool(data["positions"][name].get("title"))
     options = [WITH_TITLE, VIEW_ONLY] if had_title or choice == NEW else [VIEW_ONLY, WITH_TITLE]
-    what = forms.CommandSwitchWindow.show(options, message="Save the position of:")
+    what = ec.choose(options, message="Save the position of:", tool=TITLE)
     if not what:
         return
 
@@ -102,8 +102,11 @@ def main():
     others = [(o, n) for o, n in sp.assigned_viewports(doc, data, [name]) if o.UniqueId != vp.UniqueId]
     move = False
     if others and choice != NEW:
-        answer = forms.CommandSwitchWindow.show(
-            [MOVE_NOW, LATER], message="%d other view(s) use '%s'. Move them to the new position?" % (len(others), name))
+        answer = ec.choose(
+            [MOVE_NOW, LATER], message="%d other view(s) use '%s'. Move them to the new position?" % (len(others), name),
+            tool=TITLE)
+        if answer is None:
+            return      # cancelled: nothing saved
         move = answer == MOVE_NOW
 
     failed = []

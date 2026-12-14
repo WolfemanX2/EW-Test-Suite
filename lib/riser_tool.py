@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v43
+# riser_tool module - version v44
 # Change log (last change first):
+#   v44 - SLC / NAC / VESDANET Riser: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel <tool>?'
+#         (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string / pick_or_cancel /
+#         until_answered (the layout review window too).
 #   v43 - SLC Riser v66 / NAC Riser v36 / VESDANET Riser v8: from a drafting view the current phase is Riser - Config's
 #         (current_phase) or asked - with a switch to keep it as the default (reference_phase, save_current_phase).
 #   v42 - SLC Riser v65 / NAC Riser v35 / VESDANET Riser v7: halftone also covers an earlier-phase device's address
@@ -9,8 +12,6 @@
 #         drafting view, the last) phase: the user may halftone their symbols, keynotes, callouts and stacked
 #         symbols (ask_halftone, draw halftone=).
 #   v40 - VESDANET Riser v5: a kind's stack_gap_in sets the gap under a stacked symbol (cfg "stack_gap").
-#   v39 - VESDANET Riser v4: KIND.stacks(entry) picks the types stacked (power supplies, conduit or not, within 3'
-#         in plan); a kind with address_callouts False draws no Address Callouts.
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -309,9 +310,9 @@ def choose_head_end_from_list():
         if label in by_label:
             label += "  [id %d]" % sr.eid_int(el.Id)
         by_label[label] = el
-    picked = forms.SelectFromList.show(sorted(by_label, key=lambda t: t.upper()),
+    picked = ec.select_from_list(sorted(by_label, key=lambda t: t.upper()),
                                        title="%s - %s" % (KIND.head_prompt, KIND.head_example),
-                                       button_name="Use Panel", multiselect=False)
+                                       button_name="Use Panel", multiselect=False, tool=TITLE)
     if not picked:
         return None
     return by_label[picked]
@@ -323,18 +324,17 @@ def starting_element():
         el = resolve(doc.GetElement(ids[0]), is_head_candidate)
         if el is not None:
             return el
-    how = forms.CommandSwitchWindow.show([HEAD_FROM_LIST, HEAD_IN_MODEL],
-                                         message="%s (%s)" % (KIND.head_prompt, KIND.head_example))
+    how = ec.choose([HEAD_FROM_LIST, HEAD_IN_MODEL],
+                                         message="%s (%s)" % (KIND.head_prompt, KIND.head_example), tool=TITLE)
     if not how:
         return None
     if how == HEAD_FROM_LIST:
         el = choose_head_end_from_list()
         if el != "model":
             return el
-    try:
-        ref = uidoc.Selection.PickObject(ObjectType.Element, ElementOrTagFilter(is_head_candidate),
-                                         "%s (or its tag) - %s" % (KIND.head_prompt, KIND.head_example))
-    except OperationCanceledException:
+    ref = ec.pick_or_cancel(lambda: uidoc.Selection.PickObject(ObjectType.Element, ElementOrTagFilter(is_head_candidate),
+                                                 "%s (or its tag) - %s" % (KIND.head_prompt, KIND.head_example)), TITLE)
+    if ref is None:
         return None
     return resolve(doc.GetElement(ref.ElementId), is_head_candidate)
 
@@ -431,13 +431,13 @@ def choose_circuits(root=None):
     by_label = {}
     for g in sorted(counts):
         by_label["%s (%d device%s)" % (labels[g], counts[g], "" if counts[g] == 1 else "s")] = g
-    picked = forms.SelectFromList.show([k for k in sorted(by_label, key=lambda k: by_label[k])],
+    picked = ec.select_from_list([k for k in sorted(by_label, key=lambda k: by_label[k])],
                                        title="%s - %s%s" % (TITLE, FIRST_SELECTED,
                                                             (" (power supplies %s)" % ", ".join(
                                                                 str(n) for n in sorted(supplies)))
                                                             if supplies else ""),
                                        button_name="Trace",
-                                       multiselect=True)
+                                       multiselect=True, tool=TITLE)
     if not picked:
         return None
     return set(by_label[k] for k in picked)
@@ -468,9 +468,9 @@ def first_devices(root):
     pressed Esc to follow every run from the panel, or ([], {circuits}) for Trace Selected Circuits.
     None = cancelled."""
     other = FIRST_SELECTED if getattr(KIND, "select_runs", False) else FIRST_ALL_RUNS
-    choice = forms.CommandSwitchWindow.show(
+    choice = ec.choose(
         [FIRST_PICK, other],
-        message="Select first Device in Circuit (or its tag). Esc while picking = trace every run from the panel.")
+        message="Select first Device in Circuit (or its tag). Esc while picking = trace every run from the panel.", tool=TITLE)
     if not choice:
         return None
     if choice == FIRST_ALL_RUNS:
@@ -673,8 +673,8 @@ def choose_conduit_types(net, root_id, start_ids):
     choices = sorted((ConduitTypeChoice(tid, conduit_type_name(net, tid)) for tid in in_network),
                      key=lambda c: c.name)
     items = [forms.TemplateListItem(c, checked=(c.tid in ticked), name_attr="name") for c in choices]
-    picked = forms.SelectFromList.show(items, title="Which conduit type(s) should be traced? (ticked: at the first device)",
-                                       button_name="Trace", multiselect=True)
+    picked = ec.select_from_list(items, title="Which conduit type(s) should be traced? (ticked: at the first device)",
+                                       button_name="Trace", multiselect=True, tool=TITLE)
     if not picked:
         return None
     return set(c.tid for c in picked)
@@ -771,11 +771,11 @@ def add_unconnected(rows, net):
     if BATCH is not None and BATCH.unconnected:
         how = BATCH.unconnected     # Update Panel: answered for an earlier one-line of the panel
     else:
-        how = forms.CommandSwitchWindow.show(
+        how = ec.choose(
             [UNCONNECTED_BY_ADDRESS, UNCONNECTED_AT_END, UNCONNECTED_LEAVE_OFF],
             message="%d device(s)%s have %s but no conduit path from the panel. Add them to the riser?%s"
                     % (len(found), where, KIND.address_phrase,
-                       (" (Used for every one-line of %s.)" % BATCH.panel) if BATCH is not None else ""))
+                       (" (Used for every one-line of %s.)" % BATCH.panel) if BATCH is not None else ""), tool=TITLE)
         if not how:
             return None
         if BATCH is not None:
@@ -830,15 +830,15 @@ def choose_target_view():
     """None = generate a new view, a ViewDrafting = add to it, False = cancelled."""
     views = drafting_views()
     options = [NEW_VIEW, EXISTING_VIEW] if views else [NEW_VIEW]
-    choice = forms.CommandSwitchWindow.show(options, message="Where should this circuit be drawn?")
+    choice = ec.choose(options, message="Where should this circuit be drawn?", tool=TITLE)
     if not choice:
         return False
     if choice == NEW_VIEW:
         return None
     # This kind's riser views first, then the rest, each alphabetical.
     names = sorted(views, key=lambda n: (0 if KIND.view_tag in n.upper() else 1, n.upper()))
-    picked = forms.SelectFromList.show(names, title="Add the circuit to which drafting view?",
-                                       button_name="Add to View", multiselect=False)
+    picked = ec.select_from_list(names, title="Add the circuit to which drafting view?",
+                                       button_name="Add to View", multiselect=False, tool=TITLE)
     if not picked:
         return False
     return views[picked]
@@ -1249,8 +1249,8 @@ def reference_phase(order):
     if BATCH is not None and BATCH.phase is not None:
         return BATCH.phase              # Update Panel: chosen for an earlier one-line of the panel
     names = [ph.Name for ph in doc.Phases]
-    picked = forms.CommandSwitchWindow.show(
-        names, switches=[PHASE_DEFAULT_SWITCH],
+    picked = ec.choose(
+        names, switches=[PHASE_DEFAULT_SWITCH], tool=TITLE,
         message="What is the current phase? Devices created in an earlier phase can be drawn halftone.%s"
                 % ((" (Not found: the default '%s'.)" % CURRENT_PHASE) if CURRENT_PHASE else ""))
     choice, switches = picked if isinstance(picked, tuple) else (picked, {})
@@ -1311,12 +1311,12 @@ def ask_halftone(r):
         answer = BATCH.halftone         # Update Panel: answered for an earlier one-line of the panel
     else:
         names = dict((sr.eid_int(ph.Id), ph.Name) for ph in doc.Phases)
-        answer = forms.CommandSwitchWindow.show(
+        answer = ec.choose(
             [HALFTONE_YES, HALFTONE_NO],
             message="%d device(s) on this riser were created in a phase before '%s'. Halftone them and everything "
                     "drawn for them?%s"
                     % (len(old), names.get(ref, "the current phase"),
-                       (" (Used for every one-line of %s.)" % BATCH.panel) if BATCH is not None else ""))
+                       (" (Used for every one-line of %s.)" % BATCH.panel) if BATCH is not None else ""), tool=TITLE)
         if not answer:
             return None
         if BATCH is not None:
@@ -1518,8 +1518,8 @@ def find_view_panel(view, root):
     for p in pool:
         label = "%s  (id %d)" % (named_value(p, PANEL_NUMBER_PARAM) or "no Panel #", sr.eid_int(p.Id))
         names[label] = p
-    picked = forms.SelectFromList.show(sorted(names), title="Join the circuit to which panel detail?",
-                                       button_name="Use Panel", multiselect=False)
+    picked = ec.select_from_list(sorted(names), title="Join the circuit to which panel detail?",
+                                 button_name="Use Panel", multiselect=False, tool=TITLE)
     return names.get(picked) if picked else None
 
 
@@ -1856,10 +1856,10 @@ def circuit_overlap(view, panel, cands, loop, group):
 def ask_wrap_length(name, current):
     """A new 'devices before wrapping' for a circuit, or None."""
     while True:
-        text = forms.ask_for_string(
+        text = ec.ask_string(
             default=str(current), title=TITLE,
             prompt="Devices before wrapping for %s (now %d). More devices per line means fewer lines, so the "
-                   "one-line takes less height." % (name, current))
+                   "one-line takes less height." % (name, current), tool=TITLE)
         if text is None:
             return None
         try:
@@ -2003,9 +2003,9 @@ def choose_reference(name, reason, placed, top):
         options.append(label)
     if not options:
         return "pick"
-    picked = forms.SelectFromList.show(options + [PICK],
+    picked = ec.select_from_list(options + [PICK],
                                        title="%s - %s Which reference line should it start from?" % (name, reason),
-                                       button_name="Use", multiselect=False)
+                                       button_name="Use", multiselect=False, tool=TITLE)
     if not picked:
         return None
     return "pick" if picked == PICK else by_label[picked]
@@ -2126,8 +2126,8 @@ def pick_origin(view, name, reason):
             uidoc.ActiveView = view
     except Exception:
         pass
-    choice = forms.CommandSwitchWindow.show(
-        [ORIGIN_PICK], message="Select where the one-line diagram for %s should start. %s" % (name, reason))
+    choice = ec.choose(
+        [ORIGIN_PICK], message="Select where the one-line diagram for %s should start. %s" % (name, reason), tool=TITLE)
     if not choice:
         return None
     try:
@@ -2416,10 +2416,9 @@ class GroupFilter(ISelectionFilter):
 
 
 def pick_oneline_group(view):
-    try:
-        ref = uidoc.Selection.PickObject(ObjectType.Element, GroupFilter(),
-                                         "Select the one-line (its group) to update - Esc to cancel")
-    except OperationCanceledException:
+    ref = ec.pick_or_cancel(lambda: uidoc.Selection.PickObject(ObjectType.Element, GroupFilter(),
+                                                 "Select the one-line (its group) to update - Esc to cancel"), TITLE)
+    if ref is None:
         return None
     return doc.GetElement(ref.ElementId)
 
@@ -2539,8 +2538,8 @@ def panel_by_number(number):
     if len(matches) > 1:
         by_label = dict(("%s  -  %s  [id %d]" % (number, ec.family_key(doc, el), sr.eid_int(el.Id)), el)
                         for el in matches)
-        picked = forms.SelectFromList.show(sorted(by_label), title="Which panel is %s?" % number,
-                                           button_name="Use Panel", multiselect=False)
+        picked = ec.select_from_list(sorted(by_label), title="Which panel is %s?" % number,
+                                     button_name="Use Panel", multiselect=False, tool=TITLE)
         return by_label.get(picked) if picked else None
     picked = choose_head_end_from_list()
     return picked if picked not in (None, "model") else None
@@ -2748,8 +2747,8 @@ def choose_view_panel(view):
         if label in by_label and root is not None:
             label += "  [id %d]" % sr.eid_int(root.Id)     # two panels with the same Panel #
         by_label[label] = k
-    picked = forms.SelectFromList.show(sorted(by_label), title="%s - Update which panel's one-lines?" % TITLE,
-                                       button_name=UPDATE_PANEL, multiselect=False)
+    picked = ec.select_from_list(sorted(by_label), title="%s - Update which panel's one-lines?" % TITLE,
+                                       button_name=UPDATE_PANEL, multiselect=False, tool=TITLE)
     if not picked:
         return None
     return tuple(panels[by_label[picked]])
@@ -3128,8 +3127,11 @@ class ReviewDialog(forms.WPFWindow):
 def review_layout(rows, device_count=None):
     """Show the device count and let the user adjust spacing and wrapping. False if cancelled."""
     global DEVICE_SPACING_FT, PER_LINE, WRAP_ROUNDING
-    dlg = ReviewDialog(rows, device_count)
-    dlg.ShowDialog()
+    while True:
+        dlg = ReviewDialog(rows, device_count)
+        dlg.ShowDialog()
+        if dlg.result is not None or ec.confirm_cancel(TITLE):
+            break               # closed: asks before cancelling the tool (Go Back shows it again)
     if dlg.result is None:
         return False
     DEVICE_SPACING_FT, PER_LINE, WRAP_ROUNDING, save = dlg.result
@@ -3214,8 +3216,7 @@ def main():
     view = uidoc.ActiveView or doc.ActiveView
     if in_drafting_view(view):
         # In a drafting view: work on the one-lines already drawn there.
-        choice = forms.CommandSwitchWindow.show([UPDATE_ONELINE, UPDATE_PANEL],
-                                                message="%s - drafting view options" % TITLE)
+        choice = ec.choose([UPDATE_ONELINE, UPDATE_PANEL], message="%s - drafting view options" % TITLE, tool=TITLE)
         if choice == UPDATE_ONELINE:
             update = prepare_update(view)
             if update is not None:

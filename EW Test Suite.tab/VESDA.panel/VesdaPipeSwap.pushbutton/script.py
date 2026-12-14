@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v17
+# VESDA Pipe Swap script - version v18
 # v17 - shared families nested in other families are left out of the runs it swaps (they go with the family
 #       they're nested in)
 # v16 - code audit: 'Single run' / 'Multiple runs' renamed Select Single Instance / Select Multiple Instances,
@@ -23,7 +23,7 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v17"
+__title__ = "VESDA\nPipe Swap v18"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
@@ -96,10 +96,9 @@ def highlight(elements):
 
 def ask_multi_picks():
     """Pick pipes (or fittings, or their tags) on any number of runs."""
-    try:
-        refs = uidoc.Selection.PickObjects(ObjectType.Element, ec.PickFilter(vps.is_run_part),
-                                           "Pick pipes (or their tags) on each run to swap, then Finish")
-    except OperationCanceledException:
+    refs = ec.pick_or_cancel(lambda: uidoc.Selection.PickObjects(ObjectType.Element, ec.PickFilter(vps.is_run_part),
+                                                   "Pick pipes (or their tags) on each run to swap, then Finish"), TITLE)
+    if refs is None:
         return []
     return [ec.resolve_pick(doc.GetElement(r), vps.is_run_part) for r in refs]
 
@@ -120,8 +119,8 @@ def ask_picks(follow_run):
 def main():
     sampling_lower = vps.excluded_selection()     # by type, else by family
     if not len(sampling_lower):
-        answer = forms.CommandSwitchWindow.show(
-            [CONTINUE, CANCEL],
+        answer = ec.choose(
+            [CONTINUE, CANCEL], tool=TITLE,
             message="No sampling point families are set yet. Set them in Tool Configs > VESDA Tools - Config so "
                     "they're left alone.")
         if answer != CONTINUE:
@@ -137,7 +136,7 @@ def main():
     if starts:
         mode = MULTI
     else:
-        mode = forms.CommandSwitchWindow.show([SINGLE, MULTI], message="%s: swap one run, or several?" % TITLE)
+        mode = ec.choose([SINGLE, MULTI], message="%s: swap one run, or several?" % TITLE, tool=TITLE)
         if not mode:
             return
     if mode == MULTI:
@@ -146,14 +145,14 @@ def main():
             if not starts:
                 return
         highlight(starts)
-        scope = forms.CommandSwitchWindow.show(
+        scope = ec.choose(
             [WHOLE_RUNS, SELECTED_ONLY],
-            message="%d selected. Swap every run they're on, or only the selected pipes?" % len(starts))
+            message="%d selected. Swap every run they're on, or only the selected pipes?" % len(starts), tool=TITLE)
         if not scope:
             return
         follow_run = scope == WHOLE_RUNS
     else:
-        scope = forms.CommandSwitchWindow.show([WHOLE_RUN, SELECTED_ONLY], message="What should be swapped?")
+        scope = ec.choose([WHOLE_RUN, SELECTED_ONLY], message="What should be swapped?", tool=TITLE)
         if not scope:
             return
         follow_run = scope == WHOLE_RUN
@@ -177,14 +176,14 @@ def main():
                 self.tid, self.name = tid, "%s  (%d pipe%s)" % (_type_name(t), n, "" if n == 1 else "s")
         choices = sorted([Choice(k, v[0], v[1]) for k, v in current.items()], key=lambda c: c.name)
         items = [forms.TemplateListItem(c, checked=True, name_attr="name") for c in choices]
-        picked = forms.SelectFromList.show(items, title="%s: pipe types to change" % TITLE, multiselect=True,
-                                           button_name="Next")
+        picked = ec.select_from_list(items, title="%s: pipe types to change" % TITLE, multiselect=True,
+                                           button_name="Next", tool=TITLE)
         if not picked:
             return
         swap_ids = set(c.tid for c in picked)
 
     names = [_type_name(t) for t in pipe_types]
-    target_name = forms.CommandSwitchWindow.show(names, message="Swap to which pipe type?")
+    target_name = ec.choose(names, message="Swap to which pipe type?", tool=TITLE)
     if not target_name:
         return
     target = pipe_types[names.index(target_name)]
@@ -200,7 +199,7 @@ def main():
             raise _Undo("Revit changed or removed %d sampling point(s), so nothing was swapped."
                         % len(plan.sampling_changed))
         if plan.broken or plan.size_problems:
-            answer = forms.CommandSwitchWindow.show([KEEP, UNDO], message=plan.summary(target_name))
+            answer = ec.choose([KEEP, UNDO], message=plan.summary(target_name), tool=TITLE)
             if answer != KEEP:
                 raise _Undo("The swap was undone.")
 

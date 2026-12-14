@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Grid Bubbles script - version v5
+# Grid Bubbles script - version v6
 # v5 - the per-side distance window now comes from lib/side_distances.py (shared with Apply Annotation Crop)
 # v4 - levels seen in the view (sections, elevations) are done like grids; after the sides, choose the same distance
 #      outside the crop on every side or a different distance for each side; afterwards, optionally fit each view
@@ -9,7 +9,7 @@
 #      every grid seen in the view is done (v1 wrongly skipped grids near the crop edge); one click picks the view
 #      and moves straight on (no Finish)
 # v1 - new: grid bubbles on chosen sides of views placed on sheets, grid ends an optional sheet distance inside the crop
-__title__ = "Grid\nBubbles v5"
+__title__ = "Grid\nBubbles v6"
 __doc__ = ("Sets which sides of a view show grid and level bubbles, and where their ends go.\n\n"
            "Select one or more viewports on a sheet (or views / sheets in the Project Browser), or pick one when "
            "asked (one click; preselect to do several); with nothing selected in a plan, section or elevation, that "
@@ -93,8 +93,8 @@ def main():
 
     last = (cfg.get_option("sides", "Top,Left") or "").split(",")
     items = [forms.TemplateListItem(Side(s), checked=s in last, name_attr="name") for s in gb.SIDES]
-    picked = forms.SelectFromList.show(items, title="%s: sides that show bubbles" % TITLE, multiselect=True,
-                                       button_name="Next")
+    picked = ec.select_from_list(items, title="%s: sides that show bubbles" % TITLE, multiselect=True,
+                                       button_name="Next", tool=TITLE)
     if picked is None:
         return
     sides = set(s.name for s in picked)
@@ -102,14 +102,14 @@ def main():
     modes = [OUTSIDE, PER_SIDE, ANNOTATION, KEEP]
     last_mode = cfg.get_option("mode", OUTSIDE)
     modes.sort(key=lambda m: m != last_mode)
-    choice = forms.CommandSwitchWindow.show(modes, message="Grid and level ends:")
+    choice = ec.choose(modes, message="Grid and level ends:", tool=TITLE)
     if not choice:
         return
     mode = MODES[choice]
     distance = 0.0 if mode == gb.ANNOTATION_CROP else None
     if choice == OUTSIDE:
-        text = forms.ask_for_string(default=cfg.get_option("offset", '1/2"'), title=TITLE,
-                                    prompt="Distance past the view edge, on the sheet (e.g. 1/2\"):")
+        text = ec.ask_string(default=cfg.get_option("offset", '1/2"'), title=TITLE,
+                                    prompt="Distance past the view edge, on the sheet (e.g. 1/2\"):", tool=TITLE)
         if text is None:
             return
         text = text.strip()
@@ -183,9 +183,9 @@ def fit_titles(views, reports):
     match_width = TITLE_WIDTH in chosen
     gap = None
     if TITLE_GAP in chosen:
-        text = forms.ask_for_string(default=cfg.get_option("title_gap", '1/4"'), title=TITLE,
+        text = ec.ask_string(default=cfg.get_option("title_gap", '1/4"'), title=TITLE,
                                     prompt="Distance from the bottom of the view down to the title, on the sheet "
-                                           "(e.g. 1/4\"; a plain number is inches):")
+                                           "(e.g. 1/4\"; a plain number is inches):", tool=TITLE)
         if text is None:
             return []
         gap = read_distance(text.strip())

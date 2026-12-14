@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v26
+# vesda_pipe_lengths module - version v27
 # Change log (last change first):
+#   v27 - Auto-Aspire / VESDA Sampling Address: cancel check: closing or Esc on a popup that ends the tool asks
+#         'Cancel <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
+#         pick_or_cancel / until_answered.
 #   v26 - VESDA Sampling Address v20: the :size of a point on the run with a Capillary off it by flex (e.g. a
 #         Barb) comes from the Capillary's type name (the point's own only when the Capillary's has none), as
 #         Auto-Aspire sizes them; the Capillary copies that address.
@@ -10,9 +13,6 @@
 #   v23 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15): pick_detectors asks Select Single Instance /
 #         Select Multiple Instances itself (several=None) unless detectors are selected already; address_types_lower
 #         removed (vps.address_types_resolver); ask_undefined checks each type once; unused via_flex removed.
-#   v22 - VESDA Sampling Address v16 / Auto-Aspire v14: ask_undefined - each fitting type on the runs with no Aspire
-#         Fitting Type is shown (zoomed to one) and asked for, Remember Choice saving it on the type; address_plan
-#         takes those answers (types=).
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -634,7 +634,7 @@ def _from_list(doc, title, several):
         if label in by_label:
             label += u"  [id %d]" % ec.eid_int(el.Id)
         by_label[label] = el
-    picked = forms.SelectFromList.show(sorted(by_label, key=lambda t: t.upper()),
+    picked = ec.select_from_list(sorted(by_label, key=lambda t: t.upper()),
                                        title="%s - VESDA detector%s" % (title, "s" if several else ""),
                                        button_name="Use Detector%s" % ("s" if several else ""), multiselect=several)
     if not picked:
@@ -668,7 +668,7 @@ def pick_detectors(doc, uidoc, title, several=False):
     if devices and not several:
         devices = devices[:1]
     if not devices:
-        how = forms.CommandSwitchWindow.show([FROM_LIST, IN_MODEL], message="%s: choose the VESDA detector%s"
+        how = ec.choose([FROM_LIST, IN_MODEL], message="%s: choose the VESDA detector%s"
                                                                             % (title, "s" if several else ""))
         if not how:
             return []
@@ -727,8 +727,8 @@ def choose_pipe_types(doc, devices, title):
             choices.append(_TypeChoice(ec.eid_int(t.Id), t, flex))
     choices.sort(key=lambda c: (c.tid not in connected, c.name.lower()))
     items = [forms.TemplateListItem(c, checked=c.tid in connected, name_attr="name") for c in choices]
-    picked = forms.SelectFromList.show(items, title="%s: pipe types to follow" % title, multiselect=True,
-                                       button_name="Next")
+    picked = ec.select_from_list(items, title="%s: pipe types to follow" % title, multiselect=True,
+                                 button_name="Next", tool=title)
     return set(c.tid for c in picked) if picked else None
 
 
@@ -803,8 +803,7 @@ def ask_undefined(doc, uidoc, devices, allowed_type_ids, title):
         message = (u"%s (element %d, selected in the view) has no Aspire Fitting Type in VESDA Tools - Config.%s\n\n"
                    u"What is it? Remember Choice (on) saves it for this type; untick it to use it for this run only. N/A leaves it out of the ASPIRE export."
                    % (key, ec.eid_int(el.Id), (u"  (%d of %d)" % (n, len(keys))) if len(keys) > 1 else u""))
-        picked = forms.CommandSwitchWindow.show(list(vps.ADDRESS_TYPES), switches={REMEMBER: True},   # on
-                                                message=message)
+        picked = ec.choose(list(vps.ADDRESS_TYPES), switches={REMEMBER: True}, message=message)   # Remember: on
         value, switches = picked if isinstance(picked, tuple) else (picked, {})
         if not value:
             return None, remembered, errors

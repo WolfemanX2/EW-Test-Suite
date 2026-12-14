@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-# Link Clash script - version v14
+# Link Clash script - version v15
 # v14 - code audit: messages without the warning sound; statuses and last results saved with the shared safe
 #       write (lib/config_store.py), so a failed save never loses the file; ElementId numbers from ew_common;
 #       when no fix works and the conduit type has no Bend fitting, the message says so
-__title__ = "Link\nClash v14"
+__title__ = "Link\nClash v15"
 __doc__ = ("Tests the selected elements against MEP and structural elements in every loaded Revit link "
            "and lists each clash. Select elements first, or run with nothing selected to pick them. "
            "When it finishes, the selected elements that clash are left selected and a results window "
@@ -38,6 +38,7 @@ from Autodesk.Revit.Exceptions import OperationCanceledException
 from System.Collections.Generic import List
 from System.Windows.Data import CollectionViewSource, PropertyGroupDescription
 from ew_common import eid, element_id, tagged_hosts, alert, bend_fitting, type_name  # lib/ew_common.py
+import ew_common as ec      # popups and picks that confirm before cancelling
 import config_store as cs    # the safe write for the status and results files (lib/config_store.py)
 
 try:
@@ -198,10 +199,9 @@ def get_selection():
     """Current selection, or a picked set if nothing is selected. Returns a list of elements."""
     ids = list(uidoc.Selection.GetElementIds())
     if not ids:
-        try:
-            refs = uidoc.Selection.PickObjects(ObjectType.Element,
-                                               "Select elements (or their tags) to clash-test against the links, then Finish")
-        except OperationCanceledException:
+        refs = ec.pick_or_cancel(lambda: uidoc.Selection.PickObjects(ObjectType.Element,
+                                                       "Select elements (or their tags) to clash-test against the links, then Finish"))
+        if refs is None:
             return []
         ids = [r.ElementId for r in refs]
     out, seen = [], set()

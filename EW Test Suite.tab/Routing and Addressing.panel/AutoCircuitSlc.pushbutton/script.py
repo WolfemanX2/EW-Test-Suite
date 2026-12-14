@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - SLC script - version v12
+# Auto Circuit - SLC script - version v13
 # v11 - asks whether to tag the devices addressed (tag set in Auto Circuit Config > Device Tags; devices
 #      that already have it in the view are skipped)
-__title__ = "Auto Circuit\nSLC v12"
+__title__ = "Auto Circuit\nSLC v13"
 __doc__ = ("SLC addresses (N#L#M000 / N#L#D000), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"

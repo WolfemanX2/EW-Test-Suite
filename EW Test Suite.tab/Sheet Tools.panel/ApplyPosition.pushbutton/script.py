@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-# Apply Position script - version v4
+# Apply Position script - version v5
 # v4 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v3 - a position that holds a view title spot also moves the title there (lib/sheet_positions v4)
 # v2 - one click picks a viewport and moves on (no Finish); asks whether to apply the position Once or Remember it
 # v1 - new: move viewports onto a saved position and keep them assigned to it
-__title__ = "Apply\nPosition v4"
+__title__ = "Apply\nPosition v5"
 __doc__ = ("Moves views on sheets onto a position saved with Save Position.\n\n"
            "Pick a viewport (one click), or select viewports, views or sheets in the Project Browser first to do "
            "several (a sheet stands for the views on it; with more than one view per sheet you tick which, the "
@@ -61,7 +61,8 @@ def choose_viewports(vps):
     keep = set(ec.eid_int(v.Id) for v in largest.values())
     rows = sorted([Row(vp, sp.label(doc, vp)) for vp in vps], key=lambda r: r.name.lower())
     items = [forms.TemplateListItem(r, checked=ec.eid_int(r.vp.Id) in keep, name_attr="name") for r in rows]
-    picked = forms.SelectFromList.show(items, title="%s: views to move" % TITLE, multiselect=True, button_name="Next")
+    picked = ec.select_from_list(items, title="%s: views to move" % TITLE, multiselect=True, button_name="Next",
+                                 tool=TITLE)
     return [r.vp for r in picked] if picked else []
 
 
@@ -78,7 +79,7 @@ def main():
         return
 
     what = "this view" if len(vps) == 1 else "these %d views" % len(vps)
-    how = forms.CommandSwitchWindow.show([REMEMBER, ONCE], message="Apply the position to %s:" % what)
+    how = ec.choose([REMEMBER, ONCE], message="Apply the position to %s:" % what, tool=TITLE)
     if not how:
         return
     remember = how == REMEMBER
@@ -86,7 +87,7 @@ def main():
     counts = sp.assigned_count(doc, data)
     names = sorted(data["positions"], key=lambda n: n.lower())
     labels = [sp.describe(n, data["positions"][n], counts.get(n, 0)) for n in names]
-    choice = forms.CommandSwitchWindow.show(labels, message="Move %s to:" % what)
+    choice = ec.choose(labels, message="Move %s to:" % what, tool=TITLE)
     if not choice:
         return
     name = names[labels.index(choice)]

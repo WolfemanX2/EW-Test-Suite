@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Family Audit script - version v7
+# Family Audit script - version v8
 # v7 - fuzzy name matching in the remap step (each assumed match is confirmed by the user, unticked by default);
 #      the CSV export comes after the remap step and shows the remapped parameters
 # v6 - Nested Shared Families list: which audited families have shared families nested in them
@@ -10,7 +10,7 @@
 #      reload the updated families into the project
 # v2 - one category at a time (picked like Family Placer); remap step: parameters not found in the shared
 #      parameter files but matching one there by name are swapped for it and the families saved to a folder
-__title__ = "Family\nAudit v7"
+__title__ = "Family\nAudit v8"
 __doc__ = ("Lists the loaded families of a chosen category with their number of types and the shared "
            "parameters inside each family, and which shared parameter file each parameter is in (matched by "
            "GUID against the current shared parameter file and any other files you add). Also lists shared "
@@ -20,6 +20,7 @@ __doc__ = ("Lists the loaded families of a chosen category with their number of 
            "families saved to a folder you pick and, optionally, reloaded into the project.")
 
 import os
+import ew_common as ec      # popups that confirm before cancelling (lib/ew_common.py)
 from collections import OrderedDict
 from pyrevit import revit, forms, script
 from Autodesk.Revit.DB import FilteredElementCollector, SharedParameterElement, Transaction, SaveAsOptions
@@ -131,16 +132,16 @@ class Item(forms.TemplateListItem):
 def pick_families(cats):
     """(category, [(family name, [FamilySymbol])]) chosen by the user, or None if cancelled. One category at a
     time, picked the same way as in Family Placer."""
-    cat = forms.SelectFromList.show(sorted(cats, key=natural), title=TITLE + " - Category",
-                                    button_name="Next", multiselect=False)
+    cat = ec.select_from_list(sorted(cats, key=natural), title=TITLE + " - Category",
+                                    button_name="Next", multiselect=False, tool=TITLE)
     if not cat:
         return None
     fams = cats[cat]
     names = sorted(fams, key=natural)
     if len(names) > 1:
-        picked = forms.SelectFromList.show(
+        picked = ec.select_from_list(
             [Item(n, "%s  (%d type%s)" % (n, len(fams[n]), "" if len(fams[n]) == 1 else "s")) for n in names],
-            title=TITLE + " - Families in " + cat, button_name="Audit", multiselect=True)
+            title=TITLE + " - Families in " + cat, button_name="Audit", multiselect=True, tool=TITLE)
         if not picked:
             return None
         names = [n for n in names if n in picked]
@@ -212,7 +213,8 @@ def pick_remaps(cands, title, button, checked=True):
             label = "%s : %s  [%s]  ->  %s  (%s, %d%% match)" % (c[0]["family"], c[2], c[5], c[6],
                                                                 os.path.basename(c[3]), int(round(c[7] * 100)))
         items.append(Item(i, label, checked))
-    picked = forms.SelectFromList.show(items, title=TITLE + " - " + title, button_name=button, multiselect=True)
+    picked = ec.select_from_list(items, title=TITLE + " - " + title, button_name=button, multiselect=True,
+                                 tool=TITLE)
     return [cands[i] for i in sorted(picked or [])]
 
 
@@ -267,8 +269,8 @@ def remap(results, index, by_name, out):
         options.append(Item(PLAIN, "Map family parameters to the shared parameter of the same or a similar name (%d)"
                                    % n_plain))
     options.append(Item("reload", "Reload the updated families into this project"))
-    picked = forms.SelectFromList.show(options, title=TITLE + " - Remap to shared parameter file",
-                                       button_name="Next", multiselect=True)
+    picked = ec.select_from_list(options, title=TITLE + " - Remap to shared parameter file",
+                                       button_name="Next", multiselect=True, tool=TITLE)
     if not picked or not (SHARED_NOT_FOUND in picked or PLAIN in picked):
         return
     reload_fams = "reload" in picked

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - NAC script - version v11
+# Auto Circuit - NAC script - version v12
 # v10 - asks whether to tag the devices addressed (tag set in Auto Circuit Config > Device Tags; devices
 #      that already have it in the view are skipped)
-__title__ = "Auto Circuit\nNAC v11"
+__title__ = "Auto Circuit\nNAC v12"
 __doc__ = ("NAC addresses and circuits (N#-#.# / N#-#), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"

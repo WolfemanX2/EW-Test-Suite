@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Family Export script - version v4
+# Family Export script - version v5
 # v4 - headers: Family Name, Has Types ("Yes (count)" when the family has more than one type, else "No") and
 #      Instances in Project (legend and non-legend instances combined); the types export adds Type and the
 #      type parameters after them
@@ -9,13 +9,14 @@
 #      included), how many of those are in legends, then the value of every type parameter
 # v1 - pick a category (like Family Placer / Family Audit) and save its loaded family names to a CSV file,
 #      one family name per row
-__title__ = "Family\nExport v4"
+__title__ = "Family\nExport v5"
 __doc__ = ("Saves the loaded families of a chosen category to a CSV file. Choose family names only (one row per "
            "family) or families and types (one row per type, with the value of every type parameter). Both "
            "list the family name, whether it has types (and how many) and its instances in the project, "
            "legend components and anything placed in legend views included.")
 
 import codecs
+import ew_common as ec      # popups that confirm before cancelling (lib/ew_common.py)
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import StorageType
 from ew_common import type_name, eid_int                                # lib/ew_common.py
@@ -66,12 +67,12 @@ def main():
     if not cats:
         forms.alert("No loaded families in this model.", title=TITLE)
         return
-    cat = forms.SelectFromList.show(sorted(cats, key=natural), title=TITLE + " - Category",
-                                    button_name="Next", multiselect=False)
+    cat = ec.select_from_list(sorted(cats, key=natural), title=TITLE + " - Category",
+                                    button_name="Next", multiselect=False, tool=TITLE)
     if not cat:
         return
 
-    mode = forms.CommandSwitchWindow.show([NAMES_ONLY, WITH_TYPES], message="Export " + cat + " as:")
+    mode = ec.choose([NAMES_ONLY, WITH_TYPES], message="Export " + cat + " as:", tool=TITLE)
     if not mode:
         return
 

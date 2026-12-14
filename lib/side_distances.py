@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# side_distances module - version v1
+# side_distances module - version v2
 # Change log (last change first):
+#   v2 - Grid Bubbles / Apply Annotation Crop: closing the side distances window asks before cancelling the tool.
 #   v1 - Apply Annotation Crop v1 / Grid Bubbles v5: new - the Top / Bottom / Left / Right distance window, moved here
 #        from Grid Bubbles so both tools use the same one.
 """A small window with one distance box per side (Top, Bottom, Left, Right), shared by the Sheet Tools.
@@ -9,6 +10,7 @@ ask(title, prompt, defaults)   {side: text} after OK, None when cancelled. The c
                                (e.g. grid_bubbles.parse_offset); sides are grid_bubbles.TOP / BOTTOM / LEFT / RIGHT.
 """
 from pyrevit import forms
+import ew_common as ec      # closing asks before cancelling the tool (lib/ew_common.py)
 
 import grid_bubbles as gb
 
@@ -66,6 +68,8 @@ class _SideDistances(forms.WPFWindow):
 
 def ask(title, prompt, defaults):
     """{side: text} after OK, None when cancelled. defaults: {side: text} shown in the boxes."""
-    w = _SideDistances(title, prompt, defaults)
-    w.ShowDialog()
-    return w.result
+    def show():
+        w = _SideDistances(title, prompt, defaults)
+        w.ShowDialog()
+        return w.result
+    return ec.until_answered(show, title)       # closing asks before cancelling the tool

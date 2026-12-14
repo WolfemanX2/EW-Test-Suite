@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-# Sync Positions script - version v3
+# Sync Positions script - version v4
 # v3 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v2 - a position that holds a view title spot also moves the titles there (lib/sheet_positions v4)
 # v1 - new: move every view assigned to a saved position back onto it
-__title__ = "Sync\nPositions v3"
+__title__ = "Sync\nPositions v4"
 __doc__ = ("Moves every view assigned to a saved position (with Save Position or Apply Position) back onto that "
            "position, across all sheets. Use it after a title block or a crop region changed, or after updating a "
            "position (and their titles onto its title spot, when it holds one). Tick which positions to sync; all are "
@@ -38,8 +38,8 @@ def main():
     if len(used) > 1:
         items = [forms.TemplateListItem(Row(n, sp.describe(n, data["positions"][n], counts[n])), checked=True,
                                         name_attr="text") for n in used]
-        picked = forms.SelectFromList.show(items, title="%s: positions to sync" % TITLE, multiselect=True,
-                                           button_name="Sync")
+        picked = ec.select_from_list(items, title="%s: positions to sync" % TITLE, multiselect=True,
+                                           button_name="Sync", tool=TITLE)
         if not picked:
             return
         names = [r.name for r in picked]

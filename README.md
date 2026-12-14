@@ -283,46 +283,46 @@ share are in `lib/addressing_ui.py`.
 
 | File | Version |
 |---|---|
-| Auto Circuit - SLC | v12 |
-| Auto Circuit - NAC | v11 |
-| Auto Circuit - Voice | v11 |
-| lib/auto_circuit.py | v11 |
-| lib/circuit_rules.py | v2 |
-| lib/ew_common.py | v14 |
-| lib/addressing_ui.py | v4 |
+| Auto Circuit - SLC | v13 |
+| Auto Circuit - NAC | v12 |
+| Auto Circuit - Voice | v12 |
+| lib/auto_circuit.py | v13 |
+| lib/circuit_rules.py | v3 |
+| lib/ew_common.py | v15 |
+| lib/addressing_ui.py | v6 |
 | lib/config_store.py | v2 |
-| Auto Circuit Config | v16 |
-| lib/circuit_config.py | v8 |
-| lib/circuit_config_editor.py | v17 |
+| Auto Circuit Config | v17 |
+| lib/circuit_config.py | v9 |
+| lib/circuit_config_editor.py | v18 |
 | lib/family_detection.py | v4 |
 | Auto Conduit | v6 |
 | Auto-Circuit | v12 |
-| Link Clash | v14 |
+| Link Clash | v15 |
 | Link Clash - Config | v6 |
 | lib/mounting_rules.py | v2 |
-| lib/conduit_routing.py | v8 |
+| lib/conduit_routing.py | v9 |
 | lib/clash_rules.py | v6 |
 | Address SLC | v12 |
-| lib/slc_session.py | v7 |
+| lib/slc_session.py | v8 |
 | lib/slc_addressing.py | v8 |
 | lib/slc_config_editor.py | v4 |
 | Address NAC | v6 |
 | Address Voice | v6 |
-| lib/nac_voice_addressing.py | v13 |
+| lib/nac_voice_addressing.py | v15 |
 | lib/nac_voice_eol.py | v1 |
 | lib/nac_voice_config_editor.py | v1 |
 | lib/nac_voice_types.py | v11 |
 | lib/conduit_trace.py | v13 |
-| SLC Riser | v66 |
-| NAC Riser | v36 |
-| VESDANET Riser | v8 |
-| Riser - Config (was SLC Riser - Config) | v23 |
+| SLC Riser | v67 |
+| NAC Riser | v37 |
+| VESDANET Riser | v9 |
+| Riser - Config (was SLC Riser - Config) | v24 |
 | NAC Coverage Checker | v3 |
 | lib/slc_riser.py | v27 |
-| lib/riser_tool.py | v43 |
+| lib/riser_tool.py | v44 |
 | lib/nac_riser.py | v13 |
 | lib/vesdanet_riser.py | v5 |
-| lib/riser_config_editor.py | v17 |
+| lib/riser_config_editor.py | v18 |
 | lib/riser_layout.py | v34 |
 | Line Audit | v4 |
 | lib/line_styles.py | v2 |
@@ -332,28 +332,28 @@ share are in `lib/addressing_ui.py`.
 | Tag Shared Params | v1 |
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
-| VESDA Pipe Swap | v17 |
+| VESDA Pipe Swap | v18 |
 | VESDA Tools - Config | v16 |
 | lib/vesda_pipe_swap.py | v23 |
 | VESDA Pipe Lengths | v11 |
-| VESDA Sampling Address | v20 |
-| Auto-Aspire | v19 |
+| VESDA Sampling Address | v21 |
+| Auto-Aspire | v20 |
 | lib/aspire_export.py | v17 |
-| lib/vesda_pipe_lengths.py | v26 |
+| lib/vesda_pipe_lengths.py | v27 |
 | lib/vesda_config_editor.py | v15 |
-| lib/device_tags.py | v1 |
-| Save Position | v3 |
-| Apply Position | v4 |
-| Sync Positions | v3 |
-| Sheet Positions - Config | v4 |
+| lib/device_tags.py | v2 |
+| Save Position | v4 |
+| Apply Position | v5 |
+| Sync Positions | v4 |
+| Sheet Positions - Config | v5 |
 | lib/sheet_positions.py | v6 |
 | lib/sheet_positions_editor.py | v3 |
-| Grid Bubbles | v5 |
+| Grid Bubbles | v6 |
 | lib/grid_bubbles.py | v3 |
 | Reset View Title | v1 |
-| Apply Annotation Crop | v1 |
+| Apply Annotation Crop | v2 |
 | lib/annotation_crop.py | v1 |
-| lib/side_distances.py | v1 |
+| lib/side_distances.py | v2 |
 
 ## Tests
 

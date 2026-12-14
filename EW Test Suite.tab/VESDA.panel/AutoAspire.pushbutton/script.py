@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v19
+# Auto-Aspire script - version v20
 # v19 - a Barb and its Capillary take the hole size from the Capillary's type name (the Barb's only when the
 #       Capillary's has none)
 # v18 - Branch and Tee options gone: every tee set to Branch / Tee is read from the model (Branch where the
@@ -32,7 +32,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v19"
+__title__ = "Auto-Aspire v20"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -83,18 +83,18 @@ def detector_type(device, label):
         found = None
     if found:
         return found
-    return forms.CommandSwitchWindow.show(
-        ax.DETECTOR_TYPES, message="%s: Detector Type of %s not found in its family or type name. Which is it?"
+    return ec.choose(
+        ax.DETECTOR_TYPES, tool=TITLE, message="%s: Detector Type of %s not found in its family or type name. Which is it?"
                                    % (TITLE, label))
 
 
 def choose_criteria(label=None):
     """VEWFD, EWFD, or Other (High / Low Sens below / above 300fpm): the criteria's label, None if cancelled."""
     about = (" for %s" % label) if label else ""
-    picked = forms.CommandSwitchWindow.show(ax.CRITERIA_MAIN + [ax.CRITERIA_OTHER_LABEL],
+    picked = ec.choose(ax.CRITERIA_MAIN + [ax.CRITERIA_OTHER_LABEL], tool=TITLE,
                                             message="%s: detection criteria%s?" % (TITLE, about))
     if picked == ax.CRITERIA_OTHER_LABEL:
-        return forms.CommandSwitchWindow.show([c.label for c in ax.CRITERIA if c.label not in ax.CRITERIA_MAIN],
+        return ec.choose([c.label for c in ax.CRITERIA if c.label not in ax.CRITERIA_MAIN], tool=TITLE,
                                               message="%s: detection criteria%s:" % (TITLE, about))
     return picked
 

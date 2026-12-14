@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# nac_voice_addressing module - version v14
+# nac_voice_addressing module - version v15
 # Change log (last change first):
+#   v15 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
+#         <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
+#         pick_or_cancel / until_answered.
 #   v14 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: device_label offers a Remember Choice switch (REMEMBER_TEXT) and calls
 #        remember_label.
 #   v13 - Auto Circuit - NAC v8 / Voice v8: picking a device marks it - the devices addressed this run are selected
@@ -11,8 +14,6 @@
 #         loaded only for Shift+Click, so a normal click starts faster.
 #   v11 - Auto Circuit - NAC v4 / Voice v4: a run follows the side of a split holding the next device (prefer)
 #        and, to an end device, the end device's side (conduit_trace.end_on_its_side), not the side the tee rule puts first.
-#   v10 - Auto Circuit - NAC v3 / Auto Circuit - Voice v3: max current counts only the devices already on the
-#        circuit numbered before the next address (up to the starting device), not ones after it.
 """Address NAC and Address Voice: the shared addressing session (split from Address NAC / Voice v7).
 
 NAC Address = N#-#.#  (power supply - circuit . device order), NAC Circuit = N#-#
@@ -95,8 +96,8 @@ def choose_circuit(kind, existing, preselected):
         circuits.append(label)
 
     while True:
-        choice = forms.CommandSwitchWindow.show([FROM_SELECTED, NEW_CIRCUIT, FROM_EXISTING],
-                                                message="%s: which circuit do you want to address?" % name)
+        choice = ec.choose([FROM_SELECTED, NEW_CIRCUIT, FROM_EXISTING],
+                                                message="%s: which circuit do you want to address?" % name, tool=TITLE)
         if not choice:
             return None
 
@@ -329,10 +330,10 @@ class Session(object):
                 self.show(el)   # found by the tool, not picked: show which one it is
                 message = "Element %d\n%s" % (nv.eid_int(el.Id), message)
             if self.REMEMBER_TEXT:
-                picked = forms.CommandSwitchWindow.show(options, switches=[self.REMEMBER_TEXT], message=message)
+                picked = ec.choose(options, switches=[self.REMEMBER_TEXT], message=message, tool=TITLE)
                 label, switches = picked if isinstance(picked, tuple) else (picked, {})
             else:
-                label, switches = forms.CommandSwitchWindow.show(options, message=message), {}
+                label, switches = ec.choose(options, message=message, tool=TITLE), {}
             if not label:
                 return None
             if (switches or {}).get(self.REMEMBER_TEXT):
@@ -581,9 +582,14 @@ class Session(object):
                       self.address(kind, next_number)))
 
         while True:
-            dlg = DownstreamDialog(message, circuit_text, next_number, existing_amps, existing_count,
-                                   self.downstream)
-            dlg.ShowDialog()
+            def show():
+                dlg = DownstreamDialog(message, circuit_text, next_number, existing_amps, existing_count,
+                                       self.downstream)
+                dlg.ShowDialog()
+                return dlg
+            dlg = show()
+            if dlg.result is None and not ec.confirm_cancel(TITLE):
+                continue        # Go Back: the window again
             if dlg.result is None:
                 return
             mode = dlg.result[0]
@@ -693,14 +699,17 @@ class Session(object):
         """After the first device: Manual (keep picking devices) or Automatic (address downstream)."""
         if self.manual or self.anchor is None:
             return
-        choice = forms.CommandSwitchWindow.show(
-            [MANUAL_LABEL, AUTOMATIC_LABEL],
+        choice = ec.choose(
+            [MANUAL_LABEL, AUTOMATIC_LABEL], tool=TITLE,
             message="Element %d is the first device. How do you want to address the rest of the circuit?"
                     % nv.eid_int(self.anchor.Id))
+        if choice is None:
+            self.finished = True    # cancelled (confirmed): keep what is addressed, stop here
+            return
         if choice == AUTOMATIC_LABEL:
             self.start_automatic()
         else:
-            self.manual = True      # Manual, or the prompt was closed
+            self.manual = True      # Manual
 
     def start_automatic(self):
         """Explains the conduit pick, then follows the conduit the user picks from the first device."""
@@ -722,12 +731,12 @@ class Session(object):
         if not self.follow_conduit(conduit):
             return
         circuits = self.circuit(self.kind)
-        choice = forms.CommandSwitchWindow.show(
-            [FINISH_LABEL, CONTINUE_LABEL % circuits],
+        choice = ec.choose(
+            [FINISH_LABEL, CONTINUE_LABEL % circuits], tool=TITLE,
             message="Addressed up to %s. Finish, or keep adding devices to %s?"
                     % (next_text(dict((k, dict(self.state[k], next=self.state[k]["next"] - 1))
                                       for k in self.state)), circuits))
-        if choice == FINISH_LABEL:
+        if choice is None or choice == FINISH_LABEL:     # None: cancelled (confirmed) - stop here
             self.finished = True
 
     # ---- Picking ----

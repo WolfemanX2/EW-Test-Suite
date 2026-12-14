@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# slc_session module - version v7
+# slc_session module - version v8
 # Change log (last change first):
+#   v8 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
+#        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
+#        pick_or_cancel / until_answered.
 #   v7 - Auto Circuit - SLC v9: picking a device marks it - the devices addressed this run are selected with all of
 #        their tags (mark) - and the device just addressed picked again (directly or by its tag) is not addressed
 #        twice (same_as_last, ew_common.pick_key).
@@ -11,10 +14,6 @@
 #        end device, the end device's side (conduit_trace.end_on_its_side), not the side the tee rule puts first.
 #   v4 - Auto Circuit - SLC v1: hooks for the Auto Circuit tools: settings_line() (the settings named in the
 #        report); main() sets TITLE (Auto Circuit - SLC changes it for its run).
-#   v3 - Address SLC v12: follows conduit with conduit_trace.follow (it had its own copy of the same steps); the
-#        count / kind questions come from addressing_ui.SlcCountRules and the device's addresses from
-#        slc_addressing (shared with Auto-Circuit); saving through ew_common.commit; its messages are titled
-#        'Address SLC'.
 """Address SLC: the addressing session (moved from the button script, like Address NAC / Voice's
 nac_voice_addressing). The Address SLC button runs main()."""
 from System.Collections.Generic import List
@@ -122,8 +121,8 @@ class Session(aui.SlcCountRules):
         labels = dict((slc.loop_label(loop), loop) for loop in loops)
         while True:
             picked = None       # (n, l, start module, start detector)
-            choice = forms.CommandSwitchWindow.show([FROM_SELECTED, NEW_CIRCUIT, FROM_EXISTING],
-                                                    message="SLC: which loop do you want to address?")
+            choice = ec.choose([FROM_SELECTED, NEW_CIRCUIT, FROM_EXISTING],
+                                                    message="SLC: which loop do you want to address?", tool=TITLE)
             if not choice:
                 return False
             if choice == FROM_SELECTED:
@@ -191,13 +190,16 @@ class Session(aui.SlcCountRules):
         Returns False when the run has to stop."""
         if self.manual or self.anchor is None:
             return True
-        choice = forms.CommandSwitchWindow.show(
-            [MANUAL_LABEL, AUTOMATIC_LABEL],
+        choice = ec.choose(
+            [MANUAL_LABEL, AUTOMATIC_LABEL], tool=TITLE,
             message="Element %d is the first device. How do you want to address the rest of the loop?"
                     % slc.eid_int(self.anchor.Id))
+        if choice is None:
+            self.finished = True    # cancelled (confirmed): keep what is addressed, stop here
+            return False
         if choice == AUTOMATIC_LABEL:
             return self.start_automatic()
-        self.manual = True      # Manual, or the prompt was closed
+        self.manual = True      # Manual
         return True
 
     def start_automatic(self):
@@ -222,12 +224,12 @@ class Session(aui.SlcCountRules):
         keep_going = self.follow_conduit(conduit)
         if not keep_going or len(self.log) == before:
             return keep_going
-        choice = forms.CommandSwitchWindow.show(
-            [FINISH_LABEL, CONTINUE_LABEL % self.prefix],
+        choice = ec.choose(
+            [FINISH_LABEL, CONTINUE_LABEL % self.prefix], tool=TITLE,
             message="Addressed up to %s | %s. Finish, or keep adding devices to %s?"
                     % (self.address(slc.MODULE, self.next[slc.MODULE] - 1),
                        self.address(slc.DETECTOR, self.next[slc.DETECTOR] - 1), self.prefix))
-        if choice == FINISH_LABEL:
+        if choice is None or choice == FINISH_LABEL:     # None: cancelled (confirmed) - stop here
             self.finished = True
         return True
 
@@ -330,10 +332,10 @@ class Session(aui.SlcCountRules):
         # How far: the entire run, or up to an end device the user selects.
         found_count = len(todo)
         while True:
-            how = forms.CommandSwitchWindow.show(
+            how = ec.choose(
                 [ENTIRE_LABEL % found_count, END_LABEL],
                 message="Found %d device(s) downstream of element %d on '%s' conduit. Address the entire run, or "
-                        "select the last device to address?" % (found_count, anchor_id, type_name))
+                        "select the last device to address?" % (found_count, anchor_id, type_name), tool=TITLE)
             if not how:
                 return True
             if how == END_LABEL:

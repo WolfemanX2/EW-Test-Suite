@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v14
+# ew_common module - version v15
 # Change log (last change first):
+#   v15 - Cancel check (all tools): confirm_cancel, until_answered and the popups that use them - choose,
+#         select_from_list, ask_string, pick_or_cancel; ask_single_or_multiple asks before cancelling too.
 #   v14 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15 / VESDA Pipe Swap v16): SELECT_SINGLE /
 #         SELECT_MULTIPLE and ask_single_or_multiple - the same 'Select Single Instance' / 'Select Multiple Instances'
 #         question in every tool that picks model elements.
@@ -10,12 +12,12 @@
 #         Revit dialog box whose text it accepts while the change runs.
 #   v11 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: commit takes quiet= (a rule for Revit warnings to dismiss
 #         without showing them); like_text moved here from circuit_config_editor (filter boxes over a table).
-#   v10 - Sheet Positions - Config v2: format_length - a length in the project's units, for tables that show a length
-#         and read it back with parse_length.
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
 element_id           an ElementId from a number in any Revit version (Int64 on 2024+, the int constructor before)
+confirm_cancel       "Cancel <tool>?" (Cancel the Tool / Go Back) when the user cancels out of a popup
+choose / select_from_list / ask_string / pick_or_cancel   pyRevit's popups (and picks) that ask that first
 parse_length         a length typed in the project's units (e.g. 15'-0"), or plain feet, in feet; None if unreadable
 format_length        a length in feet as text in the project's units (what parse_length reads back)
 DEVICE_CATEGORIES    the categories that count as devices (Fire Alarm Devices)
@@ -588,14 +590,65 @@ def write_csv(path, rows):
 SELECT_SINGLE, SELECT_MULTIPLE = "Select Single Instance", "Select Multiple Instances"
 
 
-def ask_single_or_multiple(message):
+def ask_single_or_multiple(message, tool=None):
     """The question every tool that picks model elements asks first: True for Select Multiple Instances, False for
-    Select Single Instance, None when closed."""
-    from pyrevit import forms
-    picked = forms.CommandSwitchWindow.show([SELECT_SINGLE, SELECT_MULTIPLE], message=message)
+    Select Single Instance, None when the user closes it and confirms cancelling the tool."""
+    picked = choose([SELECT_SINGLE, SELECT_MULTIPLE], message=message, tool=tool)
     if not picked:
         return None
     return picked == SELECT_MULTIPLE
+
+
+# ---------- Cancelling a tool ----------
+CANCEL_TOOL, GO_BACK = "Cancel the Tool", "Go Back"
+
+
+def confirm_cancel(tool=None):
+    """Asked when the user cancels out of a list, option bar, prompt or table: True to cancel the tool. Go Back
+    returns False (the caller shows its question again); closing this question also cancels."""
+    answer = alert("Cancel %s? Nothing more will be done." % (tool or "the tool"), title=tool,
+                   options=[CANCEL_TOOL, GO_BACK])
+    return answer != GO_BACK
+
+
+def until_answered(show, tool=None):
+    """show() again while it returns None (closed or cancelled) and the user chooses Go Back. None only when the
+    user confirms cancelling the tool."""
+    while True:
+        answer = show()
+        closed = answer is None or (isinstance(answer, tuple) and answer and answer[0] is None)  # with switches
+        if not closed or confirm_cancel(tool):
+            return answer
+
+
+def choose(options, message=None, tool=None, **kwargs):
+    """pyRevit's option bar (CommandSwitchWindow) that confirms before cancelling the tool."""
+    from pyrevit import forms
+    return until_answered(lambda: forms.CommandSwitchWindow.show(options, message=message, **kwargs), tool)
+
+
+def select_from_list(items, tool=None, **kwargs):
+    """pyRevit's SelectFromList that confirms before cancelling the tool."""
+    from pyrevit import forms
+    return until_answered(lambda: forms.SelectFromList.show(items, **kwargs), tool or kwargs.get("title"))
+
+
+def ask_string(tool=None, **kwargs):
+    """pyRevit's ask_for_string that confirms before cancelling the tool."""
+    from pyrevit import forms
+    return until_answered(lambda: forms.ask_for_string(**kwargs), tool or kwargs.get("title"))
+
+
+def pick_or_cancel(pick, tool=None):
+    """Run a Selection.PickObject(s) call; Esc asks to confirm cancelling the tool (Go Back picks again).
+    None when cancelled."""
+    from Autodesk.Revit.Exceptions import OperationCanceledException
+    while True:
+        try:
+            return pick()
+        except OperationCanceledException:
+            if confirm_cancel(tool):
+                return None
 
 
 def alert(msg, title=None, **kwargs):
