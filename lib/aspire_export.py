@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v18
+# aspire_export module - version v19
 # Change log (last change first):
+#   v19 - Auto-Aspire v23: an elbow counts as Bend 90 / Bend 45 only when its Angle is within 5 degrees of 90 / 45
+#         (93 -> 90); any other angle is left out and listed under Check in ASPIRE. bend_angle replaces is_bend_45.
 #   v18 - Auto-Aspire v22: Detector(exhaust=inches) - written as the detector's exhaustlength (0' when none).
 #   v17 - Auto-Aspire v19: a Barb and the Capillary dropping from it (one ASPIRE Capillary) take the hole size
 #         from the Capillary's type name (the Barb's only when the Capillary's has none); before, the Barb's name
@@ -10,13 +12,11 @@
 #   v15 - VESDA Tools - Config v15 / code audit: "Branch / Tee" picks Branch or Tbranch from the model per
 #         fitting (as a blank did); unused IN_PIPE / TEST_PORT / NA names removed; runs_for_device reads
 #         vps.address_types_resolver directly.
-#   v14 - Auto-Aspire v14: Aspire Fitting Type Elbow (angle from its Angle parameter; Elbow 90 / 45 gone) and
-#         N/A (left out of the export); runs_for_device takes the answers to the undefined-fitting questions (types=).
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
 One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads it), starting in Section0:
-    Elbow           -> Bend 90 (VP-ELB-90) or Bend 45 (VP-ELB-45), whichever its Angle parameter is closer to
+    Elbow           -> Bend 90 (VP-ELB-90) or Bend 45 (VP-ELB-45) when its Angle is within 5 degrees of it (else left out)
     Union fitting   -> Socket Union (VP-UNION)
     Tee, run straight through          -> Branch (VP-TEE, DROPPIPE): the side outlet's pipe in a new section, then
                                           the run carrying on in another
@@ -153,12 +153,18 @@ def match_hole_size(name, default=DEFAULT_HOLE):
     return (u"%s/%s\"" % found.group(1, 2)) if found else default
 
 
-def is_bend_45(family_name, angle_degrees):
-    """True when the elbow's Angle is closer to 45 than to 90 degrees. Only an elbow with no Angle goes by its
-    family name (VP-ELB-45)."""
-    if angle_degrees is not None:
-        return abs(angle_degrees - 45.0) < abs(angle_degrees - 90.0)
-    return BEND_45_FAMILY in (family_name or u"").upper()
+ANGLE_TOLERANCE = 5.0      # degrees either side of 90 / 45 that still count as that bend
+
+
+def bend_angle(family_name, angle_degrees):
+    """90 or 45 when the elbow's Angle is within ANGLE_TOLERANCE of it (93 -> 90, 47 -> 45), else None (not a Bend 90
+    or 45). Only an elbow with no Angle goes by its family name (VP-ELB-45, else 90)."""
+    if angle_degrees is None:
+        return 45 if BEND_45_FAMILY in (family_name or u"").upper() else 90
+    for angle in (90, 45):
+        if abs(angle_degrees - angle) <= ANGLE_TOLERANCE + 1e-9:
+            return angle
+    return None
 
 
 def direction_letters(direction):
@@ -546,7 +552,12 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
                     family = el.Symbol.Family.Name
                 except Exception:
                     family = u""
-                angle = 45 if is_bend_45(family, angle_degrees(el)) else 90
+                degrees = angle_degrees(el)
+                angle = bend_angle(family, degrees)
+                if angle is None:                        # not within 5 degrees of 90 or 45: left out
+                    notes.append(u"PORT %s: elbow %d has an Angle of %.1f degrees (not within %d of 90 or 45), so it "
+                                 u"was left out." % (port, ec.eid_int(el.Id), degrees, int(ANGLE_TOLERANCE)))
+                    label = u"Elbow (other angle)"
             if direction is None:
                 direction, _ = vpl.bend_direction(run, i, el, axes)
             return Entry(label, vpl.element_name(doc, el), direction, cum.get(i, 0.0) if at is None else at, 0,
@@ -608,6 +619,7 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
                 cur = sides[0] if sides else None
             return entries
 
+        notes = []
         open_branches = []
         for i, _, _ in run.order:
             if is_pipe(i) or label_of(i) in ITEM_FOR:
@@ -616,7 +628,6 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
             if len(groups) >= 3 and any(not g for g in groups):
                 open_branches.append(els[i])
 
-        notes = []
         start = run.order[0][0] if run.order else None
         tree = sequence(start) if start is not None else []
         r = AspireRun(port if port is not None else run.number, tree)

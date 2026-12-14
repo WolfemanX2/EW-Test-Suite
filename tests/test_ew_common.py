@@ -207,5 +207,23 @@ class ConfigClosing(unittest.TestCase):
         self.assertFalse(self.close(window=window))
         self.assertEqual(self.asked, [])
 
+class SortGrouped(unittest.TestCase):
+    """Header sorting in the config tables: families by a column, each with its types under it."""
+    def test_families_then_their_types(self):
+        fam = {"B": {"Name": "B", "V": "Tee"}, "A": {"Name": "A", "V": ""}, "C": {"Name": "C", "V": "Elbow"}}
+        types = {"B": [{"Name": "  t2", "V": "Tee"}, {"Name": "  t1", "V": "Barb"}], "A": [], "C": []}
+        ec.sort_grouped(fam, types, lambda r: r["V"])
+        rows = sorted(list(fam.values()) + types["B"], key=lambda r: r["SortKey"])
+        self.assertEqual([r["Name"] for r in rows], ["C", "B", "  t1", "  t2", "A"])      # blank last
+        ec.sort_grouped(fam, types, lambda r: r["V"], descending=True)
+        rows = sorted(list(fam.values()) + types["B"], key=lambda r: r["SortKey"])
+        self.assertEqual([r["Name"] for r in rows], ["B", "  t2", "  t1", "C", "A"])      # still blank last
+
+    def test_numbers_sort_as_numbers(self):
+        fam = {"x": {"Name": "x", "V": "10"}, "y": {"Name": "y", "V": "9"}}
+        ec.sort_grouped(fam, {}, lambda r: r["V"])
+        self.assertLess(fam["y"]["SortKey"], fam["x"]["SortKey"])
+
+
 if __name__ == "__main__":
     unittest.main()

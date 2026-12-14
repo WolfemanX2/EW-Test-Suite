@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit Config script - version v19 (was Family Defaults Config v13)
+# Auto Circuit Config script - version v20 (was Family Defaults Config v13)
+# v20 - click a column header to sort by it (again to reverse); types stay under their family, the Sort by box
+#       follows
 # v19 - close with unsaved changes asks "Save Changes to Auto Circuit Config?" (Yes / No / Cancel); Detect Types
 #       popups no longer ask to cancel the tool
 # v18 - Save / Save and Close / Close buttons; closing with unsaved changes asks Save and Close / Close Without Saving / Keep Editing
 # v15 - Device Tags (Address and Routing Defaults tab): the tag Auto Circuit - SLC / NAC / Voice offers to place
 #       on the devices they address
-__title__ = "Auto Circuit Config v19"
+__title__ = "Auto Circuit Config v20"
 __doc__ = ("One settings window for routing and addressing, used by Auto Circuit - SLC, NAC and Voice.\n\n"
            "Family Defaults: every Fire Alarm Device and Electrical Equipment family in the project, with its "
            "types under it (double-click a family). Set Mounting (Wall / Ceiling), Device Type (NAC Only, Voice "
