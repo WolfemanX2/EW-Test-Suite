@@ -65,13 +65,14 @@ class MergeNames(unittest.TestCase):
 
 
 class Layout(unittest.TestCase):
-    def test_alphabetical_equal_spacing(self):
+    def test_keeps_given_order_equal_spacing(self):
         rows = ls.layout([S("B"), S("A"), S("C")], False, 2.0)
-        self.assertEqual(names(rows), ["A", "B", "C"])
+        self.assertEqual(names(rows), ["B", "A", "C"])
         self.assertEqual([y for _, _, y in rows], [0.0, 2.0, 4.0])
 
     def test_grouped_headers_and_gaps(self):
-        rows = ls.layout([S("r1", RED, 1), S("b3", BLACK, 3), S("b1", BLACK, 1), S("u1", BLUE, 1)], True, 1.0)
+        styles = [S("r1", RED, 1), S("b3", BLACK, 3), S("b1", BLACK, 1), S("u1", BLUE, 1)]
+        rows = ls.layout(sorted(styles, key=ls.similarity_order), True, 1.0)
         self.assertEqual(names(rows), ["[Black]", "b1", "b3", "[Red]", "r1", "[Blue]", "u1"])
         # header, two lines, blank row, header, line, blank row, header, line
         self.assertEqual([y for _, _, y in rows], [0, 1, 2, 4, 5, 7, 8])

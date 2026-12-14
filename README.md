@@ -20,7 +20,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Line Audit
 - Places one detail line of each chosen line style, one under the other and equally spaced, each labeled with the style's name (project's default text type). Styles are ticked in a table showing each one's color, weight, pattern and how many lines use it; Revit's built-in styles (<Thin Lines> ...) are hidden unless **Show Revit built-in line styles** is ticked, and hidden ones are never placed.
-- **Order:** Alphabetical (your styles A-Z, then built-in ones), or Grouped by Similarity: sorted by color (black, grays, white, then by hue), then weight, then pattern (Solid first), with a color header and a blank row between colors. The table shows the order the lines will be placed in.
+- **Order:** click a column header to sort the table (again to reverse); the lines are placed in the order shown. Line Style sorts your styles A-Z, then built-in ones. **Color** sorts by color (black, grays, white, then by hue), then weight, then pattern (Solid first), and places a color header and a blank row between colors. The last sort is remembered.
 - **Merge Selected:** highlight two or more styles in the table (Ctrl / Shift + click) and they are combined into one: their lines move onto it and the others are deleted. If their color / weight / pattern differ you pick which look to keep; the name defaults to `<Color> - <Weight> - <Pattern>` (e.g. `Red - 3 - Solid`) and can be typed over. One built-in style can be in a merge (the others merge into it, its name stays). The table refreshes after it.
 - **New Style / Edit Selected / Delete Selected:** create a style (name, color, weight 1-16, pattern; the name fills in as `<Color> - <Weight> - <Pattern>` until you type your own), or change the highlighted styles - one at a time for the name, several at once for color / weight / pattern (parts left at "(keep each)" stay as they are; double-click a row to edit it). Built-in styles can be recolored and reweighted but not renamed or deleted. Deleting styles that have lines asks which style their lines move to first.
 - **Place / Save and Close / Close:** changes made in the table (new, edited, merged and deleted styles) are only kept by **Place** (keeps them and places the lines) or **Save and Close**. **Close** (also Esc or the window's X) asks to confirm, then undoes them. Everything one run did is one Undo.
@@ -326,8 +326,8 @@ share are in `lib/addressing_ui.py`.
 | lib/vesdanet_riser.py | v5 |
 | lib/riser_config_editor.py | v19 |
 | lib/riser_layout.py | v34 |
-| Line Audit | v7 |
-| lib/line_styles.py | v3 |
+| Line Audit | v8 |
+| lib/line_styles.py | v4 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |
 | Device Shared Params | v1 |

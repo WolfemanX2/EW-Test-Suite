@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v7
+# Line Audit script - version v8
+# v8 - sort by clicking a column header (click again to reverse) instead of the Order buttons; lines are placed in
+#      the order shown. Sorting by Color sorts by color, then weight, then pattern and places a header and a gap
+#      between colors (the old Grouped by Similarity). The last sort is remembered
 # v7 - sub-menus (Merge Selected's look list and name prompt, the style editor, Delete Selected's list) close
 #      straight back to the table without a confirm question; only closing the table / the start-point pick ask
 # v6 - cancel questions use the shared wording (ew_common v15): Cancel the Tool / Go Back for closing the table or
@@ -19,13 +22,13 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v7"
+__title__ = "Line\nAudit v8"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
-           "you show them), choose Alphabetical or Grouped by Similarity (sorted by color, then weight, then "
-           "pattern, with a header and a gap between colors), and set the spacing and line length as distances "
-           "on paper. Then place them in a new drafting view (named Line Audit) or in the active view, where you "
+           "you show them) and click a column header to sort it: lines are placed in the order shown. Sorting by "
+           "Color sorts by color, then weight, then pattern, with a header and a gap between colors. Set the "
+           "spacing and line length as distances on paper. Then place them in a new drafting view (named Line Audit) or in the active view, where you "
            "pick the top-left start point. Styles Revit doesn't allow for detail lines (<Room Separation>, "
            "<Sketch> ...) are skipped and listed. One Undo removes everything.\n\n"
            "Merge Selected (in the table) combines the highlighted line styles into one: their lines move onto "
@@ -83,7 +86,8 @@ def load_settings():
         "spacing": float(data.get("spacing", DEFAULT_SPACING)),
         "length": float(data.get("length", DEFAULT_LENGTH)),
         "show_builtin": bool(data.get("show_builtin", False)),
-        "grouped": bool(data.get("grouped", False)),
+        "sort_column": data.get("sort_column", "Line Style"),
+        "sort_desc": bool(data.get("sort_desc", False)),
         "target": data.get("target", "new"),
     }
 
@@ -178,7 +182,7 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Tick the line styles to place. One detail line of each is placed, one under the other, labeled with the style's name, in the order shown. Hidden built-in styles are never placed. To change styles, highlight rows (Ctrl / Shift + click) and use the Line Styles buttons; double-click a row to edit it. Changes are kept only by Place or Save and Close - Close undoes them."/>
+                   Text="Tick the line styles to place. One detail line of each is placed, one under the other, labeled with the style's name, in the order shown - click a column header to sort (Color groups by color, then weight, then pattern). Hidden built-in styles are never placed. To change styles, highlight rows (Ctrl / Shift + click) and use the Line Styles buttons; double-click a row to edit it. Changes are kept only by Place or Save and Close - Close undoes them."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6" LastChildFill="False">
             <TextBlock Text="Filter:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <TextBox x:Name="filter_box" Width="200" TextChanged="filter_changed" DockPanel.Dock="Left"/>
@@ -187,11 +191,11 @@ WINDOW_XAML = """
                       DockPanel.Dock="Left"/>
         </DockPanel>
         <DataGrid x:Name="grid" Grid.Row="2" AutoGenerateColumns="False" MouseDoubleClick="grid_double_click"
-                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True" Sorting="grid_sorting"
                   SelectionMode="Extended" SelectionUnit="FullRow"
                   GridLinesVisibility="All" HeadersVisibility="Column">
             <DataGrid.Columns>
-                <DataGridTemplateColumn Header="Place" Width="50">
+                <DataGridTemplateColumn Header="Place" Width="50" SortMemberPath="Place">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -200,7 +204,7 @@ WINDOW_XAML = """
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Line Style" Binding="{Binding Name}" IsReadOnly="True" Width="2*"/>
-                <DataGridTemplateColumn Header="Color" Width="1.2*">
+                <DataGridTemplateColumn Header="Color" Width="1.2*" SortMemberPath="GroupOrder">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -240,18 +244,8 @@ WINDOW_XAML = """
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <GroupBox Grid.Column="0" Header="Order" Margin="0,0,6,0">
-                <StackPanel Margin="6">
-                    <RadioButton x:Name="alpha_radio" Content="Alphabetical" GroupName="order" Margin="0,0,0,4"
-                                 Checked="order_changed"/>
-                    <RadioButton x:Name="grouped_radio" GroupName="order" Checked="order_changed">
-                        <TextBlock TextWrapping="Wrap" Text="Grouped by Similarity (color, then weight, then pattern)"/>
-                    </RadioButton>
-                </StackPanel>
-            </GroupBox>
-            <GroupBox Grid.Column="1" Header="Distances on paper" Margin="0,0,6,0">
+            <GroupBox Grid.Column="0" Header="Distances on paper" Margin="0,0,6,0">
                 <Grid Margin="6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -267,7 +261,7 @@ WINDOW_XAML = """
                     <TextBox x:Name="length_box" Grid.Row="1" Grid.Column="1"/>
                 </Grid>
             </GroupBox>
-            <GroupBox Grid.Column="2" Header="Place in">
+            <GroupBox Grid.Column="1" Header="Place in">
                 <StackPanel Margin="6">
                     <RadioButton x:Name="new_radio" Content="New drafting view" GroupName="target" Margin="0,0,0,4"/>
                     <RadioButton x:Name="active_radio" GroupName="target">
@@ -290,6 +284,18 @@ WINDOW_XAML = """
 """
 
 
+# header -> DataView sort ({d} = ASC / DESC); ties go by name
+SORTS = {
+    "Place": "Place {d}, AlphaOrder ASC",
+    "Line Style": "AlphaOrder {d}",
+    "Color": "GroupOrder {d}",
+    "Weight": "Weight {d}, AlphaOrder ASC",
+    "Pattern": "PatternOrder {d}",
+    "Lines": "Lines {d}, AlphaOrder ASC",
+    "Built-in": "Builtin {d}, AlphaOrder ASC",
+}
+
+
 def _swatch(rgb):
     return "#%02X%02X%02X" % tuple(rgb)
 
@@ -308,7 +314,7 @@ class LineAuditWindow(forms.WPFWindow):
         for col, typ in (("Place", Boolean), ("Index", Int32), ("Name", String), ("Swatch", String),
                          ("Color", String), ("Weight", Int32), ("Pattern", String), ("Lines", Int32),
                          ("Builtin", Boolean), ("BuiltinText", String), ("AlphaOrder", Int32),
-                         ("GroupOrder", Int32)):
+                         ("GroupOrder", Int32), ("PatternOrder", Int32)):
             table.Columns.Add(col, clr.GetClrType(typ))
         self.table = table
         self._fill(styles, {})
@@ -321,10 +327,7 @@ class LineAuditWindow(forms.WPFWindow):
         self.spacing_box.Text = ec.format_length(doc, settings["spacing"])
         self.length_box.Text = ec.format_length(doc, settings["length"])
         self.builtin_box.IsChecked = settings["show_builtin"]
-        if settings["grouped"]:
-            self.grouped_radio.IsChecked = True
-        else:
-            self.alpha_radio.IsChecked = True
+        self._sort(settings["sort_column"], settings["sort_desc"])
 
         self.active_ok = takes_detail_lines(active_view)
         if self.active_ok:
@@ -346,11 +349,14 @@ class LineAuditWindow(forms.WPFWindow):
         similar = sorted(range(len(styles)), key=lambda i: ls.similarity_order(styles[i]))
         alpha_pos = dict((i, n) for n, i in enumerate(alpha))
         similar_pos = dict((i, n) for n, i in enumerate(similar))
+        by_pattern = sorted(range(len(styles)), key=lambda i: (ls.pattern_sort_key(styles[i].pattern),
+                                                               ls.alpha_order(styles[i])))
+        pattern_pos = dict((i, n) for n, i in enumerate(by_pattern))
         self.table.Rows.Clear()
         for i, s in enumerate(styles):
             self.table.Rows.Add(ticked.get(s.cat_id, True), i, s.name, _swatch(s.rgb), ls.color_name(s.rgb),
                                 s.weight, s.pattern, s.lines, s.builtin, "Yes" if s.builtin else "No",
-                                alpha_pos[i], similar_pos[i])
+                                alpha_pos[i], similar_pos[i], pattern_pos[i])
 
     # --- filtering, order, counts ---
     def _refresh(self):
@@ -363,12 +369,38 @@ class LineAuditWindow(forms.WPFWindow):
         if text:
             parts.append("Name LIKE '%%%s%%'" % ec.like_text(text))
         self.view.RowFilter = " AND ".join(parts)
-        self.view.Sort = "GroupOrder ASC" if self.grouped_radio.IsChecked else "AlphaOrder ASC"
         self._update_count()
 
+    def _sort(self, header, desc):
+        """Sorts the table by a column (ties by name) and shows the arrow in its header."""
+        from System.ComponentModel import ListSortDirection
+        if header not in SORTS:
+            header, desc = "Line Style", False
+        self.sort_column, self.sort_desc = header, desc
+        self.view.Sort = SORTS[header].format(d="DESC" if desc else "ASC")
+        for col in self.grid.Columns:
+            if str(col.Header) == header:
+                col.SortDirection = ListSortDirection.Descending if desc else ListSortDirection.Ascending
+            else:
+                col.SortDirection = None
+
+    def grid_sorting(self, sender, args):
+        """Header click: sort by that column, again to reverse."""
+        args.Handled = True
+        header = str(args.Column.Header)
+        self._sort(header, not self.sort_desc if header == self.sort_column else False)
+
+    def grouped(self):
+        return self.sort_column == "Color"
+
     def _picked_rows(self):
-        show_builtin = bool(self.builtin_box.IsChecked)
-        return [r for r in self.table.Rows if bool(r["Place"]) and (show_builtin or not bool(r["Builtin"]))]
+        """The ticked rows (hidden built-in styles left out) in the table's sort order - text filter or not."""
+        from System.Data import DataView
+        dv = DataView(self.table)
+        if not self.builtin_box.IsChecked:
+            dv.RowFilter = "Builtin = false"
+        dv.Sort = self.view.Sort
+        return [item.Row for item in dv if bool(item.Row["Place"])]
 
     def _update_count(self):
         n = len(self._picked_rows())
@@ -383,9 +415,6 @@ class LineAuditWindow(forms.WPFWindow):
         self._refresh()
 
     def builtin_changed(self, sender, args):
-        self._refresh()
-
-    def order_changed(self, sender, args):
         self._refresh()
 
     # --- ticking (acts on the rows shown) ---
@@ -629,7 +658,7 @@ class LineAuditWindow(forms.WPFWindow):
             ec.alert("Tick at least one line style.", title=TITLE)
             return
         target = "active" if (self.active_radio.IsChecked and self.active_ok) else "new"
-        self.result = (picked, bool(self.grouped_radio.IsChecked), spacing, length, target)
+        self.result = (picked, self.grouped(), spacing, length, target)
         self.leaving, self.outcome = True, "place"
         self.Close()
 
@@ -940,7 +969,7 @@ def main():
             tg.RollBack()
             return
         settings["show_builtin"] = bool(window.builtin_box.IsChecked)
-        settings["grouped"] = bool(window.grouped_radio.IsChecked)
+        settings["sort_column"], settings["sort_desc"] = window.sort_column, window.sort_desc
         if window.outcome == "place":
             _, grouped, spacing, length, target = window.result
             settings.update({"spacing": spacing, "length": length, "target": target})

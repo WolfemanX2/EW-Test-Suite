@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# line_styles module - version v3
+# line_styles module - version v4
 # Change log (last change first):
+#   v4 - Line Audit v8: layout keeps the order it is given (the table's sort); grouped adds a header and a gap where
+#        the color changes.
 #   v3 - Line Audit v5: editing - line_patterns, create_style, set_look, rename_style and delete_styles (lines
 #        moved to a replacement style first); merge now uses rename_style / the shared delete.
 #   v2 - Line Audit v2: merging - default_name / check_name (the merged style's name), curves_by_style (the lines
@@ -19,7 +21,7 @@ color_sort_key(rgb)  colors in a sensible order: black, grays, white, then by hu
 alpha_order          sort key: your styles A-Z, then Revit's built-in styles A-Z
 similarity_order     sort key: color, then weight (thin first), then pattern (Solid first), then name
 layout(styles, grouped, spacing)
-                     where each line (and each color group's header) goes: [(kind, payload, offset down)]
+                     where each line (and each color's header) goes, in the order given: [(kind, payload, offset)]
                      kind 'line' (payload = LineStyle) or 'header' (payload = header text)
 
 Merging:
@@ -114,19 +116,15 @@ def group_header(rgb):
 
 # ---------- Layout ----------
 def layout(styles, grouped, spacing):
-    """Where each line goes, top to bottom, as (kind, payload, offset) - offset is the distance down from the
-    first row, in the same units as spacing.
-    grouped=False: one line per style, alphabetical, spacing apart.
-    grouped=True:  sorted by color, then weight, then pattern; each color starts with a header row, and a blank
-                   row separates one color from the next."""
+    """Where each line goes, top to bottom, in the order given, as (kind, payload, offset) - offset is the distance
+    down from the first row, in the same units as spacing.
+    grouped=False: one line per style, spacing apart.
+    grouped=True:  each run of one color starts with a header row, and a blank row separates one color from the
+                   next (sort by similarity_order first so each color is one run)."""
     out = []
-    if not grouped:
-        for i, s in enumerate(sorted(styles, key=alpha_order)):
-            out.append(("line", s, i * spacing))
-        return out
     row, last = 0, None
-    for s in sorted(styles, key=similarity_order):
-        if s.rgb != last:
+    for s in styles:
+        if grouped and s.rgb != last:
             if last is not None:
                 row += 1                            # blank row between colors
             out.append(("header", group_header(s.rgb), row * spacing))
