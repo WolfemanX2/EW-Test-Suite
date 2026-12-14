@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v17
+# aspire_export module - version v18
 # Change log (last change first):
+#   v18 - Auto-Aspire v22: Detector(exhaust=inches) - written as the detector's exhaustlength (0' when none).
 #   v17 - Auto-Aspire v19: a Barb and the Capillary dropping from it (one ASPIRE Capillary) take the hole size
 #         from the Capillary's type name (the Barb's only when the Capillary's has none); before, the Barb's name
 #         came first and a Barb without a size gave the default.
@@ -11,10 +12,6 @@
 #         vps.address_types_resolver directly.
 #   v14 - Auto-Aspire v14: Aspire Fitting Type Elbow (angle from its Angle parameter; Elbow 90 / 45 gone) and
 #         N/A (left out of the export); runs_for_device takes the answers to the undefined-fitting questions (types=).
-#   v13 - VESDA Tools - Config v12 / Auto-Aspire v13: Aspire Fitting Types - Sampling Hole / Test Point
-#         (were In Pipe / Test Port); a family set to Socket Union, Elbow 90 / 45, Branch or Tee exports as that
-#         (blank: read from the model as before). Fix: conduit_trace imported in _runs_for_device (the v12 audit
-#         dropped it: Auto-Aspire stopped with "global name 'ct' is not defined").
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
@@ -397,9 +394,10 @@ def aspire_pipe_numbers(ports):
 
 class Detector(object):
     """One detector installation: name (Panel #), type (VEU ...), criteria (a Criteria or its label), runs
-    [(port, items, pipe length inches, sample points)]."""
-    def __init__(self, name, detector_type, criteria_, runs):
+    [(port, items, pipe length inches, sample points)], exhaust: the exhaust pipe's length in inches (0 = none)."""
+    def __init__(self, name, detector_type, criteria_, runs, exhaust=0):
         self.name, self.type, self.runs = name, detector_type, runs
+        self.exhaust = exhaust or 0
         self.criteria = criteria(criteria_) if not isinstance(criteria_, Criteria) else criteria_
 
 
@@ -424,7 +422,7 @@ def _detector_xml(d):
     holes = sum(r[3] for r in d.runs)
     out = [_element("detectorinstallation", [
         ("temperature", "68.0"), ("sensitivity.constraint", c.limit), ("endcapusage", ENDCAP_USAGE),
-        ("aspiratorspeed", ASPIRATOR_SPEED.get(d.type, 8)), ("exhaustlength", "0'"),
+        ("aspiratorspeed", ASPIRATOR_SPEED.get(d.type, 8)), ("exhaustlength", aspire_length(d.exhaust)),
         ("iscalculationvalid", "0"), ("totalpipelength", aspire_length(total)), ("notes", ""),
         ("firethreshold", c.setting[2]), ("maximumtransporttime", c.fire1_time), ("detectormodels", ""),
         ("invertdetector", "No"), ("exhaustdiameter", DIAMETER), ("relaltitude", "0'"), ("type", d.type),

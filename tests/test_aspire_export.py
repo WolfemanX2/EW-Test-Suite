@@ -253,5 +253,14 @@ class CapillaryHoleSize(unittest.TestCase):
         self.assertEqual([i["hole"] for i in items], ['5/32"'])
 
 
+class ExhaustLength(unittest.TestCase):
+    def test_written_as_exhaustlength(self):
+        def length_of(d):
+            root = ET.fromstring(ax.project_xml("Job", "2026-12-14", [d]).encode("iso-8859-1"))
+            return list(root.iter("detectorinstallation"))[0].get("exhaustlength")
+        self.assertEqual(length_of(ax.Detector("A", "VEU", "EWFD", [], 149)), "12' 5\"")
+        self.assertEqual(length_of(ax.Detector("A", "VEU", "EWFD", [])), "0'")
+
+
 if __name__ == "__main__":
     unittest.main()
