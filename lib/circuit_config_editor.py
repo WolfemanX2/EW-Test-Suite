@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_config_editor module - version v19
+# circuit_config_editor module - version v20
 # Change log (last change first):
+#   v20 - Auto Circuit Config v19: Detect Types popups are sub-menus (no cancel check); close asks Save Changes to
+#         ...? Yes / No / Cancel
 #   v19 - Auto Circuit Config v18: Save / Save and Close / Close buttons; Close with unsaved changes asks Save and
 #         Close / Close Without Saving / Keep Editing
 #   v18 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
@@ -11,7 +13,6 @@
 #   v16 - Auto Circuit Config v15: Device Tags on the Address and Routing Defaults tab - the tag each of Auto Circuit
 #         - SLC / NAC / Voice offers to place on the devices it addressed (Fire Alarm Device and multi-category tags
 #         loaded in the project, or a saved one that isn't loaded here).
-#   v15 - VESDA Pipe Swap - Config v3 (no change in use): _like now calls the shared copy, ec.like_text.
 """The Auto Circuit Config window (lib/circuit_config.py holds the settings). show_editor(doc).
 
 Family Defaults tab: every Fire Alarm Device and Electrical Equipment family in the project (and any in the settings
@@ -1108,8 +1109,8 @@ class ConfigEditor(forms.WPFWindow):
         if errors:
             ec.alert("Fix the Detection Rules first:\n\n" + "\n".join(errors[:20]), title=TITLE)
             return
-        mode = ec.choose([FILL_BLANKS, REPLACE],
-                                              message="Detect Types in Project: where should detected values go?", tool=TITLE)
+        mode = forms.CommandSwitchWindow.show([FILL_BLANKS, REPLACE],
+                                              message="Detect Types in Project: where should detected values go?")
         if not mode:
             return
         families = [f for f in self.family_rows if self.family_elements.get(f) is not None]
@@ -1153,9 +1154,9 @@ class ConfigEditor(forms.WPFWindow):
                         % ("a blank cell" if mode == FILL_BLANKS else "any type", note), title=TITLE)
             return
         items = [forms.TemplateListItem(c, checked=True, name_attr="text") for c in changes]
-        picked = ec.select_from_list(
+        picked = forms.SelectFromList.show(
             items, title="Detect Types in Project - %d change(s). Untick any you don't want." % len(changes),
-            button_name="Apply to Table", multiselect=True, width=900, height=640, tool=TITLE)
+            button_name="Apply to Table", multiselect=True, width=900, height=640)
         if not picked:
             return
         self._apply_changes(picked)
@@ -1189,10 +1190,10 @@ class ConfigEditor(forms.WPFWindow):
                 by_label[label] = value
             options += [SKIP_DEVICE, STOP_DETECT]
             types = [k.split(" : ", 1)[-1] for _r, k, _f, _c in members]
-            answer = ec.choose(
+            answer = forms.CommandSwitchWindow.show(
                 options, message=u"%s matches more than one kind of device (%s%s). Which Device Type is correct?%s"
                 % (family, ", ".join(types[:4]), u" ..." if len(types) > 4 else u"",
-                   u"   (%d of %d)" % (n, len(order)) if len(order) > 1 else u""), tool=TITLE)
+                   u"   (%d of %d)" % (n, len(order)) if len(order) > 1 else u""))
             if not answer or answer == STOP_DETECT:
                 return False
             for _row, _key, found, _choices in members:

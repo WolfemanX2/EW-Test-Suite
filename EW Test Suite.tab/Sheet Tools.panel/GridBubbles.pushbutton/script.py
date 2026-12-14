@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Grid Bubbles script - version v6
+# Grid Bubbles script - version v7
+# v7 - cancel check reads "Cancel Grid Bubbles?" (Yes, Cancel / No, Continue)
 # v5 - the per-side distance window now comes from lib/side_distances.py (shared with Apply Annotation Crop)
 # v4 - levels seen in the view (sections, elevations) are done like grids; after the sides, choose the same distance
 #      outside the crop on every side or a different distance for each side; afterwards, optionally fit each view
@@ -9,7 +10,7 @@
 #      every grid seen in the view is done (v1 wrongly skipped grids near the crop edge); one click picks the view
 #      and moves straight on (no Finish)
 # v1 - new: grid bubbles on chosen sides of views placed on sheets, grid ends an optional sheet distance inside the crop
-__title__ = "Grid\nBubbles v6"
+__title__ = "Grid\nBubbles v7"
 __doc__ = ("Sets which sides of a view show grid and level bubbles, and where their ends go.\n\n"
            "Select one or more viewports on a sheet (or views / sheets in the Project Browser), or pick one when "
            "asked (one click; preselect to do several); with nothing selected in a plan, section or elevation, that "
@@ -121,7 +122,8 @@ def main():
         defaults = dict((side, cfg.get_option("offset_" + side.lower(), cfg.get_option("offset", '1/2"')))
                         for side in gb.SIDES)
         texts = sd.ask("Grid Bubbles: distance past each edge",
-                       "Distance on the sheet past each view edge (e.g. 1/2\"; a plain number is inches):", defaults)
+                       "Distance on the sheet past each view edge (e.g. 1/2\"; a plain number is inches):", defaults,
+                       tool=TITLE)
         if texts is None:
             return
         distance = {}

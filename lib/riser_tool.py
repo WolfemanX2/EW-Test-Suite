@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v44
+# riser_tool module - version v45
 # Change log (last change first):
+#   v45 - SLC Riser v68 / NAC Riser v38 / VESDANET Riser v10: wrap-length prompt is a sub-menu (no cancel check)
 #   v44 - SLC / NAC / VESDANET Riser: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel <tool>?'
 #         (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string / pick_or_cancel /
 #         until_answered (the layout review window too).
@@ -11,7 +12,6 @@
 #   v41 - SLC Riser v64 / NAC Riser v34 / VESDANET Riser v6: devices created in a phase before the view's (or, from a
 #         drafting view, the last) phase: the user may halftone their symbols, keynotes, callouts and stacked
 #         symbols (ask_halftone, draw halftone=).
-#   v40 - VESDANET Riser v5: a kind's stack_gap_in sets the gap under a stacked symbol (cfg "stack_gap").
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -1856,10 +1856,10 @@ def circuit_overlap(view, panel, cands, loop, group):
 def ask_wrap_length(name, current):
     """A new 'devices before wrapping' for a circuit, or None."""
     while True:
-        text = ec.ask_string(
+        text = forms.ask_for_string(
             default=str(current), title=TITLE,
             prompt="Devices before wrapping for %s (now %d). More devices per line means fewer lines, so the "
-                   "one-line takes less height." % (name, current), tool=TITLE)
+                   "one-line takes less height." % (name, current))
         if text is None:
             return None
         try:

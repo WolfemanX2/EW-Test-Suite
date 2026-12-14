@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# nac_voice_addressing module - version v15
+# nac_voice_addressing module - version v16
 # Change log (last change first):
+#   v16 - Auto Circuit - NAC v13 / Voice v13: device-type question is a sub-menu (cancel skips the device, no check)
 #   v15 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #         <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #         pick_or_cancel / until_answered.
@@ -12,8 +13,6 @@
 #   v12 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5): its message boxes are ec.alert, pyRevit's box
 #         without the warning icon and its sound; Address NAC / Voice - Config's window (nac_voice_config_editor) is
 #         loaded only for Shift+Click, so a normal click starts faster.
-#   v11 - Auto Circuit - NAC v4 / Voice v4: a run follows the side of a split holding the next device (prefer)
-#        and, to an end device, the end device's side (conduit_trace.end_on_its_side), not the side the tee rule puts first.
 """Address NAC and Address Voice: the shared addressing session (split from Address NAC / Voice v7).
 
 NAC Address = N#-#.#  (power supply - circuit . device order), NAC Circuit = N#-#
@@ -330,10 +329,10 @@ class Session(object):
                 self.show(el)   # found by the tool, not picked: show which one it is
                 message = "Element %d\n%s" % (nv.eid_int(el.Id), message)
             if self.REMEMBER_TEXT:
-                picked = ec.choose(options, switches=[self.REMEMBER_TEXT], message=message, tool=TITLE)
+                picked = forms.CommandSwitchWindow.show(options, switches=[self.REMEMBER_TEXT], message=message)
                 label, switches = picked if isinstance(picked, tuple) else (picked, {})
             else:
-                label, switches = ec.choose(options, message=message, tool=TITLE), {}
+                label, switches = forms.CommandSwitchWindow.show(options, message=message), {}
             if not label:
                 return None
             if (switches or {}).get(self.REMEMBER_TEXT):

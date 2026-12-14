@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v12
+# Line Audit script - version v13
+# v13 - cancel check reads "Cancel Line Audit?" (Yes, Cancel / No, Continue)
 # v12 - Delete Selected on the Line Patterns tab skips the 'what should use instead' question when no line style or
 #       object style uses the patterns being deleted (as the styles tab already does for styles with no lines)
 # v11 - Line Patterns tab: filter box, Show Revit built-in line patterns toggle, and New Pattern / Duplicate / Edit /
@@ -33,7 +34,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v12"
+__title__ = "Line\nAudit v13"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -964,11 +965,12 @@ class LineAuditWindow(forms.WPFWindow):
         """Close, Esc or the window's X: confirm before closing without saving."""
         if self.leaving:
             return
-        msg = "Close Line Audit without saving? No lines will be placed."
+        sub = "Nothing will be saved and no lines will be placed."
         if self.changes:
-            msg += "\n\nYour %d change%s to line styles will be undone." % (self.changes,
-                                                                         "" if self.changes == 1 else "s")
-        if ec.alert(msg, title=TITLE, options=[ec.CANCEL_TOOL, ec.GO_BACK]) != ec.GO_BACK:
+            sub += " Your %d change%s to line styles will be undone." % (self.changes,
+                                                                        "" if self.changes == 1 else "s")
+        if ec.alert("Cancel %s?" % TITLE, sub_msg=sub, title=TITLE,
+                    options=[ec.CANCEL_TOOL, ec.GO_BACK]) != ec.GO_BACK:
             self.leaving, self.outcome = True, None
         else:
             args.Cancel = True
@@ -1455,7 +1457,8 @@ def summary(view, placed, skipped):
 
 def ask_pick_again():
     """Picking the start point was cancelled: True to pick again, False to stop placing (changes stay saved)."""
-    return ec.alert("Cancel placing the lines? Your changes to line styles are still saved.",
+    return ec.alert("Cancel %s?" % TITLE, sub_msg="No more lines will be placed. Your changes to line styles are "
+                                                   "still saved.",
                     title=TITLE, options=[ec.CANCEL_TOOL, ec.GO_BACK]) == ec.GO_BACK
 
 

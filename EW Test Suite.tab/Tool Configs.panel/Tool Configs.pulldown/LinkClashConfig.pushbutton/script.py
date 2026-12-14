@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# Link Clash - Config script - version v7
-__title__ = "Link Clash - Config v7"
+# Link Clash - Config script - version v8
+__title__ = "Link Clash - Config v8"
 __doc__ = "Set the rules Link Clash's Auto Fix follows: distances, which kinds of fix are allowed, and their order."
 
 from pyrevit import forms

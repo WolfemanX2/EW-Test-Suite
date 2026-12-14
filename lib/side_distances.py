@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# side_distances module - version v2
+# side_distances module - version v3
 # Change log (last change first):
+#   v3 - Grid Bubbles v7 / Apply Annotation Crop v3: cancel check names the tool (tool=)
 #   v2 - Grid Bubbles / Apply Annotation Crop: closing the side distances window asks before cancelling the tool.
 #   v1 - Apply Annotation Crop v1 / Grid Bubbles v5: new - the Top / Bottom / Left / Right distance window, moved here
 #        from Grid Bubbles so both tools use the same one.
@@ -66,10 +67,10 @@ class _SideDistances(forms.WPFWindow):
         self.Close()
 
 
-def ask(title, prompt, defaults):
+def ask(title, prompt, defaults, tool=None):
     """{side: text} after OK, None when cancelled. defaults: {side: text} shown in the boxes."""
     def show():
         w = _SideDistances(title, prompt, defaults)
         w.ShowDialog()
         return w.result
-    return ec.until_answered(show, title)       # closing asks before cancelling the tool
+    return ec.until_answered(show, tool or title)       # closing asks "Cancel <tool>?"

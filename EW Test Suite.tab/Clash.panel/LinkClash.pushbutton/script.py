@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# Link Clash script - version v15
+# Link Clash script - version v16
+# v16 - cancel check reads "Cancel Link Clash?" (Yes, Cancel / No, Continue)
 # v14 - code audit: messages without the warning sound; statuses and last results saved with the shared safe
 #       write (lib/config_store.py), so a failed save never loses the file; ElementId numbers from ew_common;
 #       when no fix works and the conduit type has no Bend fitting, the message says so
-__title__ = "Link\nClash v15"
+__title__ = "Link\nClash v16"
 __doc__ = ("Tests the selected elements against MEP and structural elements in every loaded Revit link "
            "and lists each clash. Select elements first, or run with nothing selected to pick them. "
            "When it finishes, the selected elements that clash are left selected and a results window "
@@ -200,7 +201,8 @@ def get_selection():
     ids = list(uidoc.Selection.GetElementIds())
     if not ids:
         refs = ec.pick_or_cancel(lambda: uidoc.Selection.PickObjects(ObjectType.Element,
-                                                       "Select elements (or their tags) to clash-test against the links, then Finish"))
+                                                       "Select elements (or their tags) to clash-test against the links, then Finish"),
+                                 "Link Clash")
         if refs is None:
             return []
         ids = [r.ElementId for r in refs]

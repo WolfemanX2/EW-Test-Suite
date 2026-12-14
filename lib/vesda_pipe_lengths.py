@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v27
+# vesda_pipe_lengths module - version v28
 # Change log (last change first):
+#   v28 - Auto-Aspire v21 / VESDA Sampling Address v22: picking detectors in the model asks Cancel <tool>? on Esc;
+#         checks name the tool
 #   v27 - Auto-Aspire / VESDA Sampling Address: cancel check: closing or Esc on a popup that ends the tool asks
 #         'Cancel <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #         pick_or_cancel / until_answered.
@@ -10,9 +12,6 @@
 #   v25 - VESDA Sampling Address v19 / Auto-Aspire v17: runs leave out shared families nested in other families
 #         (conduit_trace v13); leaving_direction reads a connector joined to a nested part as joined to its family.
 #   v24 - VESDA Sampling Address v18 / Auto-Aspire v16: ask_undefined's Remember Choice starts ticked.
-#   v23 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15): pick_detectors asks Select Single Instance /
-#         Select Multiple Instances itself (several=None) unless detectors are selected already; address_types_lower
-#         removed (vps.address_types_resolver); ask_undefined checks each type once; unused via_flex removed.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -636,7 +635,8 @@ def _from_list(doc, title, several):
         by_label[label] = el
     picked = ec.select_from_list(sorted(by_label, key=lambda t: t.upper()),
                                        title="%s - VESDA detector%s" % (title, "s" if several else ""),
-                                       button_name="Use Detector%s" % ("s" if several else ""), multiselect=several)
+                                       button_name="Use Detector%s" % ("s" if several else ""), multiselect=several,
+                                       tool=title)
     if not picked:
         return []
     if not several:
@@ -651,7 +651,6 @@ def pick_detectors(doc, uidoc, title, several=False):
     import ew_common as ec
     from pyrevit import forms
     from Autodesk.Revit.UI.Selection import ObjectType
-    from Autodesk.Revit.Exceptions import OperationCanceledException
     devices, seen = [], set()
     for i in uidoc.Selection.GetElementIds():
         device = ec.resolve_device(doc.GetElement(i))
@@ -669,7 +668,7 @@ def pick_detectors(doc, uidoc, title, several=False):
         devices = devices[:1]
     if not devices:
         how = ec.choose([FROM_LIST, IN_MODEL], message="%s: choose the VESDA detector%s"
-                                                                            % (title, "s" if several else ""))
+                                                                            % (title, "s" if several else ""), tool=title)
         if not how:
             return []
         if how == FROM_LIST:
@@ -680,12 +679,14 @@ def pick_detectors(doc, uidoc, title, several=False):
             prompt = "Pick the VESDA detector%s (or %s tag%s)%s" % (
                 "s" if several else "", "their" if several else "its", "s" if several else "",
                 ", then Finish" if several else "")
-            try:
-                if several:
-                    refs = uidoc.Selection.PickObjects(ObjectType.Element, ec.DeviceOrTagFilter(), prompt)
-                else:
-                    refs = [uidoc.Selection.PickObject(ObjectType.Element, ec.DeviceOrTagFilter(), prompt)]
-            except OperationCanceledException:
+            if several:
+                refs = ec.pick_or_cancel(
+                    lambda: uidoc.Selection.PickObjects(ObjectType.Element, ec.DeviceOrTagFilter(), prompt), title)
+            else:
+                ref = ec.pick_or_cancel(
+                    lambda: uidoc.Selection.PickObject(ObjectType.Element, ec.DeviceOrTagFilter(), prompt), title)
+                refs = None if ref is None else [ref]
+            if refs is None:
                 return []
             devices = []
             for ref in refs:
@@ -803,7 +804,8 @@ def ask_undefined(doc, uidoc, devices, allowed_type_ids, title):
         message = (u"%s (element %d, selected in the view) has no Aspire Fitting Type in VESDA Tools - Config.%s\n\n"
                    u"What is it? Remember Choice (on) saves it for this type; untick it to use it for this run only. N/A leaves it out of the ASPIRE export."
                    % (key, ec.eid_int(el.Id), (u"  (%d of %d)" % (n, len(keys))) if len(keys) > 1 else u""))
-        picked = ec.choose(list(vps.ADDRESS_TYPES), switches={REMEMBER: True}, message=message)   # Remember: on
+        picked = ec.choose(list(vps.ADDRESS_TYPES), switches={REMEMBER: True}, message=message,   # Remember: on
+                           tool=title)
         value, switches = picked if isinstance(picked, tuple) else (picked, {})
         if not value:
             return None, remembered, errors

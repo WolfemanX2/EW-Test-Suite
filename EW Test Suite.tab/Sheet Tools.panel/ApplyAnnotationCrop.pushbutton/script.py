@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-# Apply Annotation Crop script - version v2
+# Apply Annotation Crop script - version v3
+# v3 - cancel check reads "Cancel Apply Annotation Crop?" (Yes, Cancel / No, Continue)
 # v1 - new: set the annotation crop of many views at once - one distance for every side, one per side, or copied
 #      from another view
-__title__ = "Apply\nAnnotation Crop v2"
+__title__ = "Apply\nAnnotation Crop v3"
 __doc__ = ("Turns on the annotation crop of many views at once and sets how far it sits outside the crop region, as "
            "a distance on the sheet:\n"
            "- The same distance on every side\n"
@@ -105,7 +106,7 @@ def ask_offsets():
                         for side in gb.SIDES)
         texts = sd.ask("%s: distance on each side" % TITLE,
                        "Distance on the sheet from the crop region out to the annotation crop, per side "
-                       "(e.g. 1/2\"; a plain number is inches):", defaults)
+                       "(e.g. 1/2\"; a plain number is inches):", defaults, tool=TITLE)
         if texts is None:
             return None, None
         offsets = {}

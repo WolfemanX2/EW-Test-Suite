@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# addressing_ui module - version v6
+# addressing_ui module - version v7
 # Change log (last change first):
+#   v7 - Auto Circuit - SLC / NAC / Voice v14/v13/v13: choose() is a sub-menu list again (no cancel check)
 #   v6 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #        pick_or_cancel / until_answered.
@@ -10,8 +11,6 @@
 #        the warning icon and its sound.
 #   v3 - Auto Circuit - SLC v1: SlcCountRules.CONFIG_NAME, the config named in its questions (Address SLC - Config,
 #        or Family Defaults Config for the Auto Circuit tools).
-#   v2 - Auto-Circuit v11 / Address SLC v12: SlcCountRules (how many SLC addresses a device gets, asking only
-#        when its rule leaves it open), moved here from the copies in Address SLC and Auto-Circuit.
 """Windows and menus shared by the addressing tools (Address SLC, Address NAC / Voice, Auto-Circuit).
 
 FROM_SELECTED / NEW_CIRCUIT / FROM_EXISTING   the three choices every addressing tool starts with
@@ -41,10 +40,12 @@ def _xml(text):
 
 # ---------- Menus ----------
 def choose(options, message):
-    """One of options, or None. Buttons for a short list, a searchable list for a long one."""
+    """One of options, or None. Buttons for a short list, a searchable list for a long one. Used for sub-menus
+    (cancelling goes back to the first list), so no cancel check."""
+    from pyrevit import forms
     if len(options) > BUTTON_LIMIT:
-        return ec.select_from_list(options, title=message, button_name="Select", multiselect=False)
-    return ec.choose(options, message=message)
+        return forms.SelectFromList.show(options, title=message, button_name="Select", multiselect=False)
+    return forms.CommandSwitchWindow.show(options, message=message)
 
 
 def preselected_device(doc, uidoc):

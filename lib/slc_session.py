@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# slc_session module - version v8
+# slc_session module - version v9
 # Change log (last change first):
+#   v9 - Auto Circuit - SLC v14: entire run / last device question is a sub-menu (no cancel check)
 #   v8 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #        pick_or_cancel / until_answered.
@@ -12,8 +13,6 @@
 #        Shift+Click, so a normal click starts faster.
 #   v5 - Auto Circuit - SLC v3: a run follows the side of a split holding the next device (prefer) and, to an
 #        end device, the end device's side (conduit_trace.end_on_its_side), not the side the tee rule puts first.
-#   v4 - Auto Circuit - SLC v1: hooks for the Auto Circuit tools: settings_line() (the settings named in the
-#        report); main() sets TITLE (Auto Circuit - SLC changes it for its run).
 """Address SLC: the addressing session (moved from the button script, like Address NAC / Voice's
 nac_voice_addressing). The Address SLC button runs main()."""
 from System.Collections.Generic import List
@@ -332,10 +331,10 @@ class Session(aui.SlcCountRules):
         # How far: the entire run, or up to an end device the user selects.
         found_count = len(todo)
         while True:
-            how = ec.choose(
+            how = forms.CommandSwitchWindow.show(
                 [ENTIRE_LABEL % found_count, END_LABEL],
                 message="Found %d device(s) downstream of element %d on '%s' conduit. Address the entire run, or "
-                        "select the last device to address?" % (found_count, anchor_id, type_name), tool=TITLE)
+                        "select the last device to address?" % (found_count, anchor_id, type_name))
             if not how:
                 return True
             if how == END_LABEL:

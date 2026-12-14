@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v20
+# Auto-Aspire script - version v21
+# v21 - cancel check reads "Cancel <tool>?" (Yes, Cancel / No, Continue); Esc while picking detectors asks too
 # v19 - a Barb and its Capillary take the hole size from the Capillary's type name (the Barb's only when the
 #       Capillary's has none)
 # v18 - Branch and Tee options gone: every tee set to Branch / Tee is read from the model (Branch where the
@@ -32,7 +33,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v20"
+__title__ = "Auto-Aspire v21"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "

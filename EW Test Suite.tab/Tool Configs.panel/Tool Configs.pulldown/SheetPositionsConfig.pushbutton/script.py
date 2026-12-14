@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-# Sheet Positions - Config script - version v6
+# Sheet Positions - Config script - version v7
+# v7 - close with unsaved changes asks "Save Changes to Sheet Positions - Config?" (Yes / No / Cancel); the "move
+#       now?" question after Save no longer asks to cancel the tool
 # v6 - Save / Save and Close / Close buttons; closing with unsaved changes asks Save and Close / Close Without Saving / Keep Editing
 # v4 - fix: the window failed to open with "No module named Data" (lib/sheet_positions_editor v3)
 # v3 - Title Horizontal / Title Vertical columns: the view title spot a position holds (blank = none)
 # v2 - all positions in one editable table: Name, Assigned Views, Horizontal Offset, Vertical Offset (and Anchor);
 #      Delete Selected and Unassign Selected Views; offers to move the views of positions whose offsets changed
 # v1 - new: list, rename and delete saved sheet positions; unassign selected views
-__title__ = "Sheet Positions - Config v6"
+__title__ = "Sheet Positions - Config v7"
 __doc__ = ("Every position saved with Save Position in this project, in a table: Name, Assigned Views, Horizontal "
            "Offset, Vertical Offset, Title Horizontal, Title Vertical and Anchor. Type over a name or an offset to "
            "change it (offsets are in the "
@@ -45,9 +47,9 @@ def save(new, moved):
     targets = sp.assigned_viewports(doc, new, moved) if moved else []
     move = False
     if targets:
-        answer = ec.choose(
+        answer = forms.CommandSwitchWindow.show(
             [MOVE_NOW, LATER], message="%d view(s) use the position(s) whose offsets changed. Move them (and their "
-                                       "titles)?" % len(targets), tool=TITLE)
+                                       "titles)?" % len(targets))
         if answer is None:
             return False        # cancelled: nothing saved
         move = answer == MOVE_NOW

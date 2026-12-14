@@ -119,6 +119,12 @@ class CancelConfirm(unittest.TestCase):
         self.assertEqual(ec.until_answered(lambda: shown.pop(0), "Tool"), "B")
         self.assertEqual(self.asked, [[ec.CANCEL_TOOL, ec.GO_BACK]])
 
+    def test_wording(self):
+        said = []
+        ec.alert = lambda msg, **k: (said.append((msg, k.get("options"))), ec.CANCEL_TOOL)[1]
+        ec.until_answered(lambda: None, "Grid Bubbles")
+        self.assertEqual(said, [("Cancel Grid Bubbles?", ["Yes, Cancel", "No, Continue"])])
+
     def test_cancel_the_tool_returns_none(self):
         self.answers(ec.CANCEL_TOOL)
         self.assertIsNone(ec.until_answered(lambda: None, "Tool"))
@@ -164,28 +170,34 @@ class ConfigClosing(unittest.TestCase):
         self.assertEqual(self.asked, [])
 
     def test_options_offered(self):
-        self.answer(ec.KEEP_EDITING)
+        self.answer(ec.SAVE_CANCEL)
         self.close()
-        self.assertEqual(self.asked, [[ec.SAVE_AND_CLOSE, ec.CLOSE_WITHOUT_SAVING, ec.KEEP_EDITING]])
+        self.assertEqual(self.asked, [["Yes", "No", "Cancel"]])
+
+    def test_wording(self):
+        said = []
+        ec.alert = lambda msg, **k: (said.append(msg), None)[1]
+        self.close()
+        self.assertEqual(said, ["Save Changes to Some - Config?"])
 
     def test_keep_editing_and_closing_the_question_stay_open(self):
-        for reply in (ec.KEEP_EDITING, None):
+        for reply in (ec.SAVE_CANCEL, None):
             self.answer(reply)
             self.assertTrue(self.close())
         self.assertEqual(self.saves, [])
 
     def test_close_without_saving(self):
-        self.answer(ec.CLOSE_WITHOUT_SAVING)
+        self.answer(ec.SAVE_NO)
         self.assertFalse(self.close())
         self.assertEqual(self.saves, [])
 
     def test_save_and_close_saves(self):
-        self.answer(ec.SAVE_AND_CLOSE)
+        self.answer(ec.SAVE_YES)
         self.assertFalse(self.close())
         self.assertEqual(self.saves, [1])
 
     def test_a_failed_save_stays_open(self):
-        self.answer(ec.SAVE_AND_CLOSE)
+        self.answer(ec.SAVE_YES)
         self.assertTrue(self.close(saves=False))
 
     def test_the_save_and_close_button_closes_without_asking(self):

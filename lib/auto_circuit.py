@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v13
+# auto_circuit module - version v14
 # Change log (last change first):
+#   v14 - Auto Circuit - SLC v14 / NAC v13 / Voice v13: cancel check: "Cancel <tool>?" (Yes, Cancel / No, Continue),
+#         only where cancelling ends the tool; every check names the tool
 #   v13 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #         <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #         pick_or_cancel / until_answered.
@@ -12,9 +14,6 @@
 #   v10 - Auto Circuit - SLC v10 / NAC v9 / Voice v9: Route Conduit - Add to Existing Circuit, Reroute and Readdress
 #        - New Conduit Route and - Add to Existing Circuit (Address after the highest address / Readdress full
 #        circuit) replace the 'next update' message; route_new's steps are route_devices (shared by all four).
-#   v9 - Auto Circuit - SLC v9 / NAC v8 / Voice v8: Automatic's next-device pick skips the device just addressed
-#        picked again by its tag (ew_common.pick_key); picks are marked with their tags (conduit_routing,
-#        slc_session, nac_voice_addressing).
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
 main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Auto Circuit Config.
 
@@ -95,7 +94,7 @@ def main(kind, shift_clicked=False):
         ec.alert("Could not read %s:\n%s\n\nPath: %s\n\nFix or remove the file, then try again."
                     % (CONFIG_NAME, ex, cc.config_path()), title=title)
         return
-    what = ec.choose([READDRESS, ROUTE, REROUTE], message="%s: what do you want to do?" % title)
+    what = ec.choose([READDRESS, ROUTE, REROUTE], message="%s: what do you want to do?" % title, tool=title)
     if not what:
         return
     if what == READDRESS:
@@ -103,7 +102,7 @@ def main(kind, shift_clicked=False):
         if how:
             readdress(kind, cfg, how == AUTOMATIC)
         return
-    how = ec.choose([NEW_ROUTE, ADD_TO_CIRCUIT], message="%s - %s:" % (title, what))
+    how = ec.choose([NEW_ROUTE, ADD_TO_CIRCUIT], message="%s - %s:" % (title, what), tool=title)
     if not how:
         return
     if what == ROUTE:
@@ -287,7 +286,7 @@ def elevations(doc, cfg, link_types, level, title):
         value = ec.parse_length(doc, cfg["elevations"].get(label))
         default = cfg["elevations"].get(label) or cr.DEFAULT_ELEVATION_TEXT
         while value is None:
-            text = ec.ask_string(default=default, title=title,
+            text = ec.ask_string(default=default, title=title, tool=title,
                                         prompt="%s has no Conduit Elevation in %s.\n\nElevation above '%s' for "
                                                "this route:" % (label, CONFIG_NAME, level.Name))
             if text is None:

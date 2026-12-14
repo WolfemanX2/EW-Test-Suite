@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - Voice script - version v12
+# Auto Circuit - Voice script - version v13
+# v13 - cancel check reads "Cancel <tool>?" (Yes, Cancel / No, Continue), only where cancelling ends the tool
 # v10 - asks whether to tag the devices addressed (tag set in Auto Circuit Config > Device Tags; devices
 #      that already have it in the view are skipped)
-__title__ = "Auto Circuit\nVoice v12"
+__title__ = "Auto Circuit\nVoice v13"
 __doc__ = ("Voice addresses and circuits (V#-#.# / V#-#), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"

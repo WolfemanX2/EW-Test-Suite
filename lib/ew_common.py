@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v16
+# ew_common module - version v17
 # Change log (last change first):
+#   v17 - Cancel check wording (all tools): "Cancel <tool>?" Yes, Cancel / No, Continue; config close "Save Changes to
+#         <tool>?" Yes / No / Cancel
 #   v16 - Config windows (Auto Circuit Config v18, Riser - Config v25, VESDA Tools - Config v17, Sheet Positions -
 #         Config v6, Link Clash - Config v7): unsaved_changes + closing_config for Save / Save and Close / Close
 #   v15 - Cancel check (all tools): confirm_cancel, until_answered and the popups that use them - choose,
@@ -9,14 +11,11 @@
 #         SELECT_MULTIPLE and ask_single_or_multiple - the same 'Select Single Instance' / 'Select Multiple Instances'
 #         question in every tool that picks model elements.
 #   v13 - VESDA Pipe Lengths v1: csv_cell / write_csv - a CSV file Excel opens with symbols intact (UTF-8 with BOM).
-#   v12 - VESDA Pipe Swap v7: commit(quiet=) works - the warning rule is attached after the transaction starts (Revit
-#         resets failure options on Start, so it never ran) and passed to Commit; the same rule also answers OK to a
-#         Revit dialog box whose text it accepts while the change runs.
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
 element_id           an ElementId from a number in any Revit version (Int64 on 2024+, the int constructor before)
-confirm_cancel       "Cancel <tool>?" (Cancel the Tool / Go Back) when the user cancels out of a popup
+confirm_cancel       "Cancel <tool>?" (Yes, Cancel / No, Continue) when cancelling a popup would end the tool
 choose / select_from_list / ask_string / pick_or_cancel   pyRevit's popups (and picks) that ask that first
 parse_length         a length typed in the project's units (e.g. 15'-0"), or plain feet, in feet; None if unreadable
 format_length        a length in feet as text in the project's units (what parse_length reads back)
@@ -600,14 +599,14 @@ def ask_single_or_multiple(message, tool=None):
 
 
 # ---------- Cancelling a tool ----------
-CANCEL_TOOL, GO_BACK = "Cancel the Tool", "Go Back"
+CANCEL_TOOL, GO_BACK = "Yes, Cancel", "No, Continue"
 
 
 def confirm_cancel(tool=None):
-    """Asked when the user cancels out of a list, option bar, prompt or table: True to cancel the tool. Go Back
-    returns False (the caller shows its question again); closing this question also cancels."""
-    answer = alert("Cancel %s? Nothing more will be done." % (tool or "the tool"), title=tool,
-                   options=[CANCEL_TOOL, GO_BACK])
+    """Asked when the user cancels out of a list, option bar, prompt or table and that would end the tool (not for
+    sub-menu popups, which just go back): "Cancel <tool>?" True to cancel the tool. No, Continue returns False (the
+    caller shows its question again); closing this question also cancels."""
+    answer = alert("Cancel %s?" % (tool or "the tool"), title=tool, options=[CANCEL_TOOL, GO_BACK])
     return answer != GO_BACK
 
 
@@ -641,19 +640,20 @@ def ask_string(tool=None, **kwargs):
 
 # ---------- Config windows: Save / Save and Close / Close ----------
 SAVE, SAVE_AND_CLOSE, CLOSE = "Save", "Save and Close", "Close"
-CLOSE_WITHOUT_SAVING, KEEP_EDITING = "Close Without Saving", "Keep Editing"
+SAVE_YES, SAVE_NO, SAVE_CANCEL = "Yes", "No", "Cancel"
+
 
 def unsaved_changes(tool):
-    """Asked when a config window with unsaved changes is closed: 'save' (Save and Close), 'discard' (Close Without
-    Saving) or 'keep' (Keep Editing; also when the question is closed)."""
-    answer = alert("You have unsaved changes in %s." % tool, title=tool,
-                   options=[SAVE_AND_CLOSE, CLOSE_WITHOUT_SAVING, KEEP_EDITING])
-    return {SAVE_AND_CLOSE: "save", CLOSE_WITHOUT_SAVING: "discard"}.get(answer, "keep")
+    """Asked when a config window with unsaved changes is closed: "Save Changes to <tool>?" - 'save' (Yes: save,
+    then close), 'discard' (No: close without saving) or 'keep' (Cancel: back to the window; also when the question
+    is closed)."""
+    answer = alert("Save Changes to %s?" % tool, title=tool, options=[SAVE_YES, SAVE_NO, SAVE_CANCEL])
+    return {SAVE_YES: "save", SAVE_NO: "discard"}.get(answer, "keep")
 
 
 def closing_config(window, args, has_changes, save, tool):
-    """A config window's Closing event: with unsaved changes, asks Save and Close / Close Without Saving / Keep
-    Editing. save() returns True when saved. window.closing_ok (set by Save and Close) skips the question."""
+    """A config window's Closing event: with unsaved changes, asks "Save Changes to <tool>?" (Yes / No / Cancel).
+    save() returns True when saved. window.closing_ok (set by Save and Close) skips the question."""
     if getattr(window, "closing_ok", False) or not has_changes():
         return
     what = unsaved_changes(tool)
@@ -662,7 +662,7 @@ def closing_config(window, args, has_changes, save, tool):
 
 
 def pick_or_cancel(pick, tool=None):
-    """Run a Selection.PickObject(s) call; Esc asks to confirm cancelling the tool (Go Back picks again).
+    """Run a Selection.PickObject(s) call; Esc asks to confirm cancelling the tool (No, Continue picks again).
     None when cancelled."""
     from Autodesk.Revit.Exceptions import OperationCanceledException
     while True:

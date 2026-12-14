@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_insert module - version v2
+# circuit_insert module - version v3
 # Change log (last change first):
+#   v3 - Auto Circuit - SLC v14 / NAC v13 / Voice v13: cancel check: "Cancel <tool>?" (Yes, Cancel / No, Continue),
+#        only where cancelling ends the tool; checks name the tool
 #   v2 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #        pick_or_cancel / until_answered.
@@ -216,7 +218,8 @@ def pick_where(doc, uidoc, kind, new, title):
     new_keys = set(ec.pick_key(e) for e in new)
     reader = slc.AddressParamReader() if kind == "SLC" else None
     while True:
-        ref = ec.pick_or_cancel(lambda: uidoc.Selection.PickObject(ObjectType.Element, ec.DeviceOrTagFilter(conduit=True), PICK_PROMPT))
+        ref = ec.pick_or_cancel(lambda: uidoc.Selection.PickObject(ObjectType.Element, ec.DeviceOrTagFilter(conduit=True),
+                                                                   PICK_PROMPT), title)
         if ref is None:
             return None
         picked = doc.GetElement(ref.ElementId)
@@ -285,7 +288,7 @@ def _after_device(doc, kind, anchor, reader, title):
         chosen[text] = sd
     end_text = AT_END % _short(place, anchor)
     labels.append(end_text)
-    choice = ec.choose(labels, message="%s: where do the new devices go?" % title)
+    choice = ec.choose(labels, message="%s: where do the new devices go?" % title, tool=title)
     if not choice:
         return None, None
     return _make_insert(anchor, chosen.get(choice), place), None
@@ -326,7 +329,8 @@ def _into_run(doc, uidoc, kind, conduit, reader, title):
         one, two = "From %s to %s" % (_short(place, a), _short(place, b)), \
                    "From %s to %s" % (_short(place, b), _short(place, a))
         choice = ec.choose(
-            [one, two], message="%s: which way does the circuit run? The new devices go in that order." % title)
+            [one, two], message="%s: which way does the circuit run? The new devices go in that order." % title,
+            tool=title)
         if not choice:
             return None, None
         if choice == two:
