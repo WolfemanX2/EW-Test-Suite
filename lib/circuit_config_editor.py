@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_config_editor module - version v18
+# circuit_config_editor module - version v19
 # Change log (last change first):
+#   v19 - Auto Circuit Config v18: Save / Save and Close / Close buttons; Close with unsaved changes asks Save and
+#         Close / Close Without Saving / Keep Editing
 #   v18 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #         <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #         pick_or_cancel / until_answered.
@@ -10,8 +12,6 @@
 #         - SLC / NAC / Voice offers to place on the devices it addressed (Fire Alarm Device and multi-category tags
 #         loaded in the project, or a saved one that isn't loaded here).
 #   v15 - VESDA Pipe Swap - Config v3 (no change in use): _like now calls the shared copy, ec.like_text.
-#   v14 - Auto Circuit Config v14: Family Defaults Config is renamed Auto Circuit Config (button folder
-#         AutoCircuitConfig.pushbutton); the window's title and messages say Auto Circuit Config.
 """The Auto Circuit Config window (lib/circuit_config.py holds the settings). show_editor(doc).
 
 Family Defaults tab: every Fire Alarm Device and Electrical Equipment family in the project (and any in the settings
@@ -375,6 +375,7 @@ EDITOR_XAML = """
                     ToolTip="Fill Mounting, Device Type and Conduit Type from each type's family / type name and parameters, using the rules on the Detection Rules tab. You choose blanks only or replace, and review the changes first."/>
             <TextBlock x:Name="status_text" VerticalAlignment="Center" Margin="12,0,0,0" DockPanel.Dock="Left"/>
             <Button Content="Close" Width="80" Click="close_click" DockPanel.Dock="Right"/>
+            <Button Content="Save and Close" Width="110" Margin="0,0,8,0" Click="save_close_click" DockPanel.Dock="Right"/>
             <Button Content="Save" Width="80" Margin="0,0,8,0" Click="save_click" DockPanel.Dock="Right"/>
         </DockPanel>
     </Grid>
@@ -972,21 +973,31 @@ class ConfigEditor(forms.WPFWindow):
         return cfg, errors
 
     def save_click(self, sender, args):
+        self._save()
+
+    def save_close_click(self, sender, args):
+        if self._save():
+            self.closing_ok = True
+            self.Close()
+
+    def _save(self):
+        """Save the settings; True when saved (the window stays open)."""
         self._commit()
         cfg, errors = self._collect()
         if errors:
             ec.alert("Nothing was saved. Please fix:\n\n" + "\n".join(errors[:25]) +
                         ("\n... and %d more" % (len(errors) - 25) if len(errors) > 25 else ""), title=TITLE)
-            return
+            return False
         try:
             cc.save(cfg)
         except Exception as ex:
             ec.alert("Could not save the settings:\n%s\n\nPath: %s" % (ex, cc.config_path()), title=TITLE)
-            return
+            return False
         for table in (self.dt, self.dt_elev, self.dt_groups, self.dt_rules, self.dt_conduit_rules):
             table.AcceptChanges()
         self._dirty = False
         self.status_text.Text = "Saved"
+        return True
 
     # ---------- Detection Rules tab ----------
     def _show_detection(self, detection):
@@ -1265,10 +1276,7 @@ class ConfigEditor(forms.WPFWindow):
 
     def window_closing(self, sender, args):
         self._commit()
-        if self._dirty:
-            discard = ec.alert("You have unsaved changes.\n\nClose without saving?", title=TITLE, yes=True, no=True)
-            if not discard:
-                args.Cancel = True
+        ec.closing_config(self, args, lambda: self._dirty, self._save, TITLE)
 
 
 def show_editor(doc):

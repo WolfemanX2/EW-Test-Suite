@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v15
+# ew_common module - version v16
 # Change log (last change first):
+#   v16 - Config windows (Auto Circuit Config v18, Riser - Config v25, VESDA Tools - Config v17, Sheet Positions -
+#         Config v6, Link Clash - Config v7): unsaved_changes + closing_config for Save / Save and Close / Close
 #   v15 - Cancel check (all tools): confirm_cancel, until_answered and the popups that use them - choose,
 #         select_from_list, ask_string, pick_or_cancel; ask_single_or_multiple asks before cancelling too.
 #   v14 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15 / VESDA Pipe Swap v16): SELECT_SINGLE /
@@ -10,8 +12,6 @@
 #   v12 - VESDA Pipe Swap v7: commit(quiet=) works - the warning rule is attached after the transaction starts (Revit
 #         resets failure options on Start, so it never ran) and passed to Commit; the same rule also answers OK to a
 #         Revit dialog box whose text it accepts while the change runs.
-#   v11 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: commit takes quiet= (a rule for Revit warnings to dismiss
-#         without showing them); like_text moved here from circuit_config_editor (filter boxes over a table).
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -637,6 +637,28 @@ def ask_string(tool=None, **kwargs):
     """pyRevit's ask_for_string that confirms before cancelling the tool."""
     from pyrevit import forms
     return until_answered(lambda: forms.ask_for_string(**kwargs), tool or kwargs.get("title"))
+
+
+# ---------- Config windows: Save / Save and Close / Close ----------
+SAVE, SAVE_AND_CLOSE, CLOSE = "Save", "Save and Close", "Close"
+CLOSE_WITHOUT_SAVING, KEEP_EDITING = "Close Without Saving", "Keep Editing"
+
+def unsaved_changes(tool):
+    """Asked when a config window with unsaved changes is closed: 'save' (Save and Close), 'discard' (Close Without
+    Saving) or 'keep' (Keep Editing; also when the question is closed)."""
+    answer = alert("You have unsaved changes in %s." % tool, title=tool,
+                   options=[SAVE_AND_CLOSE, CLOSE_WITHOUT_SAVING, KEEP_EDITING])
+    return {SAVE_AND_CLOSE: "save", CLOSE_WITHOUT_SAVING: "discard"}.get(answer, "keep")
+
+
+def closing_config(window, args, has_changes, save, tool):
+    """A config window's Closing event: with unsaved changes, asks Save and Close / Close Without Saving / Keep
+    Editing. save() returns True when saved. window.closing_ok (set by Save and Close) skips the question."""
+    if getattr(window, "closing_ok", False) or not has_changes():
+        return
+    what = unsaved_changes(tool)
+    if what == "keep" or (what == "save" and not save()):
+        args.Cancel = True
 
 
 def pick_or_cancel(pick, tool=None):

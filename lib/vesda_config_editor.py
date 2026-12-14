@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v15
+# vesda_config_editor module - version v16
 # Change log (last change first):
+#   v16 - VESDA Tools - Config v17: Save / Save and Close / Close buttons; Close with unsaved changes asks Save and
+#         Close / Close Without Saving / Keep Editing; saving moved into the window (saver), status shows what was
+#         saved
 #   v15 - VESDA Tools - Config v16: help text - Branch and Tee options removed (Branch / Tee covers both).
 #   v14 - VESDA Tools - Config v15: help text names the Branch / Tee option (Auto-Aspire picks per fitting).
 #   v13 - VESDA Tools - Config v14: columns Family / Type | Revit Fitting Type | Aspire Fitting Type | Exclude
@@ -8,9 +11,6 @@
 #         (clears every setting, kept when you Save); 'Show shared families' (hidden by default).
 #   v12 - VESDA Tools - Config v13: families and types not loaded in this project are hidden by default (their
 #         settings are still kept); 'Show families not in this project' shows them.
-#   v11 - VESDA Tools - Config v12: columns renamed Revit Fitting Type and Aspire Fitting Type; the Aspire Fitting
-#         Type choices are ASPIRE's fittings (Sampling Hole, Capillary, Barb, End Cap, Test Point, Socket Union,
-#         Elbow 90 / 45, Branch, Tee).
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table, each with its types under
 it (double-click a family's name, or Expand All), as in Auto Circuit Config.
 
@@ -46,7 +46,7 @@ WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="VESDA Tools - Config" Width="1000" Height="640" WindowStartupLocation="CenterScreen"
-        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip" Closing="window_closing">
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -107,9 +107,9 @@ WINDOW_XAML = """
                     ToolTip="Add families and types loaded in this project that are missing from the table, and remove the ones that aren't loaded here"/>
             <Button Content="Reset User Config" Width="120" Margin="8,0,0,0" Click="reset_click" DockPanel.Dock="Left"
                     ToolTip="Clear every setting: all Aspire Fitting Types blank, nothing excluded, no tag, no Standard Hole Size (kept only when you Save)"/>
-            <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
-            <Button Content="Save" Width="80" Margin="0,0,8,0" IsDefault="True" Click="save_click"
-                    DockPanel.Dock="Right"/>
+            <Button Content="Close" Width="80" Click="close_click" DockPanel.Dock="Right"/>
+            <Button Content="Save and Close" Width="110" Margin="0,0,8,0" Click="save_close_click" DockPanel.Dock="Right"/>
+            <Button Content="Save" Width="80" Margin="0,0,8,0" Click="save_click" DockPanel.Dock="Right"/>
             <TextBlock x:Name="status_text" VerticalAlignment="Center" Margin="12,0,0,0" DockPanel.Dock="Left"/>
         </DockPanel>
     </Grid>
@@ -125,9 +125,10 @@ DEFAULTS = {"Exclude": NO, "Sampling": NOT_ADDRESSED}
 
 
 class VesdaConfigWindow(forms.WPFWindow):
-    def __init__(self, rows, doc=None, shared=None):
+    def __init__(self, rows, doc=None, shared=None, saver=None):
         forms.WPFWindow.__init__(self, WINDOW_XAML, literal_string=True)
         self.result = None
+        self.saver = saver      # saver(result): writes the settings, returns a short note of what was saved
         self.doc = doc
         self._busy = False                  # True while a family's value is copied to its types (or back)
         self.family_rows, self.type_rows = {}, {}
@@ -159,6 +160,7 @@ class VesdaConfigWindow(forms.WPFWindow):
         self.filter_changed(None, None)
         self._status()
         self._show_tags(doc)
+        self.saved = self._collect()        # what Close compares against, to ask about unsaved changes
 
     # ---------- Rows ----------
     def _add_family(self, family, kind, excluded, address):
@@ -436,6 +438,34 @@ class VesdaConfigWindow(forms.WPFWindow):
         self.status_text.Text += "  |  Reset - click Save to keep it"
 
     def save_click(self, sender, args):
+        self._save()
+
+    def save_close_click(self, sender, args):
+        if self._save():
+            self.closing_ok = True
+            self.Close()
+
+    def close_click(self, sender, args):
+        self.Close()
+
+    def window_closing(self, sender, args):
+        ec.closing_config(self, args, lambda: self._collect() != self.saved, self._save, TITLE)
+
+    def _save(self):
+        """Save through self.saver; True when saved (the window stays open)."""
+        result = self._collect()
+        try:
+            note = self.saver(result)
+        except Exception as ex:
+            ec.alert("Could not save the settings:\n%s\n\nPath: %s" % (ex, vps.config_path()), title=TITLE)
+            return False
+        self.result, self.saved = result, result
+        self.status_text.Text = "Saved" + (": " + note if note else "")
+        return True
+
+    def _collect(self):
+        """What Save writes: (families excluded, {family: Aspire Fitting Type}, {'Family : Type': excluded},
+        {'Family : Type': Aspire Fitting Type}, {category id: tag}, Standard Hole Size or None)."""
         self._commit_edits()
         fam_excluded, fam_types, type_excluded, type_types = [], {}, {}, {}
         for family, frow in self.family_rows.items():
@@ -452,17 +482,15 @@ class VesdaConfigWindow(forms.WPFWindow):
             elif addr:
                 fam_types[family] = addr
         size = self.hole_size_box.SelectedItem
-        self.result = (fam_excluded, fam_types, type_excluded, type_types, self._tags(),
-                       None if size in (None, NO_STANDARD) else u"%s" % size)
-        self.Close()
-
-    def cancel_click(self, sender, args):
-        self.Close()
+        return (fam_excluded, fam_types, type_excluded, type_types, self._tags(),
+                None if size in (None, NO_STANDARD) else u"%s" % size)
 
 
-def show(doc):
-    """Shows the window; (families excluded, {family: Aspire Fitting Type}, {'Family : Type': excluded}, {'Family : Type':
-    Aspire Fitting Type}, {category id: tag}, Standard Hole Size or None) after Save, else None."""
+def show(doc, saver):
+    """Shows the window. Save and Save and Close call saver(result) with (families excluded, {family: Aspire Fitting
+    Type}, {'Family : Type': excluded}, {'Family : Type': Aspire Fitting Type}, {category id: tag}, Standard Hole
+    Size or None); saver writes it and returns a short note of what was saved. Returns the last saved result, or
+    None."""
     rows = vps.config_rows(doc)
     if not rows:
         ec.alert("No Pipe Fitting or Pipe Accessory families are loaded in this project.", title=TITLE)
@@ -471,6 +499,6 @@ def show(doc):
         shared = vps.shared_families(doc)
     except Exception:
         shared = set()
-    w = VesdaConfigWindow(rows, doc, shared)
+    w = VesdaConfigWindow(rows, doc, shared, saver)
     w.ShowDialog()
     return w.result

@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-# Link Clash - Config script - version v6
-__title__ = "Link Clash - Config v6"
+# Link Clash - Config script - version v7
+__title__ = "Link Clash - Config v7"
 __doc__ = "Set the rules Link Clash's Auto Fix follows: distances, which kinds of fix are allowed, and their order."
 
 from pyrevit import forms
 
 import clash_rules
+import ew_common as ec              # shared helpers (lib/ew_common.py)
 
 XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -80,7 +81,8 @@ XAML = """
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
             <Button x:Name="defaults_btn" Content="Reset to office defaults" Padding="10,2" Margin="0,0,20,0" />
             <Button x:Name="save_btn" Content="Save" Width="80" Margin="0,0,6,0" />
-            <Button x:Name="cancel_btn" Content="Cancel" Width="80" />
+            <Button x:Name="save_close_btn" Content="Save and Close" Width="110" Margin="0,0,6,0" />
+            <Button x:Name="close_btn" Content="Close" Width="80" />
         </StackPanel>
     </StackPanel>
 </Window>
@@ -113,9 +115,25 @@ class RulesWindow(forms.WPFWindow):
             for a in clash_rules.ANGLES:
                 getattr(self, k).Items.Add(a)
         self.fill(rules)
+        self.saved = self._values()         # what Close compares against, to ask about unsaved changes
         self.defaults_btn.Click += lambda s, e: self.fill(clash_rules.default_rules())
-        self.save_btn.Click += self.on_save
-        self.cancel_btn.Click += lambda s, e: self.Close()
+        self.save_btn.Click += lambda s, e: self._save()
+        self.save_close_btn.Click += self.on_save_close
+        self.close_btn.Click += lambda s, e: self.Close()
+        self.Closing += lambda s, e: ec.closing_config(self, e, lambda: self._values() != self.saved, self._save,
+                                                       "Link Clash - Config")
+
+    def _values(self):
+        """The controls' values, to tell whether anything changed since the last Save."""
+        return ([bool(getattr(self, k).IsChecked) for k in clash_rules.BOOL_KEYS] +
+                [getattr(self, k).Text for k in clash_rules.LENGTH_KEYS] +
+                [self.elevation_mode.SelectedItem, self.device_mode.SelectedItem] +
+                [getattr(self, k).SelectedIndex for k in clash_rules.ANGLE_KEYS])
+
+    def on_save_close(self, sender, args):
+        if self._save():
+            self.closing_ok = True
+            self.Close()
 
     def fill(self, rules):
         for k in clash_rules.BOOL_KEYS:
@@ -128,7 +146,8 @@ class RulesWindow(forms.WPFWindow):
             getattr(self, k).SelectedIndex = clash_rules.ANGLES.index(rules[k])
         self.status_text.Text = ""
 
-    def on_save(self, sender, args):
+    def _save(self):
+        """Save the rules; True when saved (the window stays open)."""
         rules = {}
         for k in clash_rules.BOOL_KEYS:
             rules[k] = bool(getattr(self, k).IsChecked)
@@ -139,7 +158,7 @@ class RulesWindow(forms.WPFWindow):
                 v = None
             if v is None or v <= 0:
                 self.status_text.Text = "{} must be a number of inches greater than 0.".format(LABELS[k])
-                return
+                return False
             rules[k] = v / 12.0
         rules["elevation_mode"] = self.elevation_mode.SelectedItem or clash_rules.ELEV_NEVER
         rules["device_mode"] = self.device_mode.SelectedItem or clash_rules.DEVICE_ASK
@@ -147,16 +166,18 @@ class RulesWindow(forms.WPFWindow):
             rules[k] = clash_rules.ANGLES[max(0, getattr(self, k).SelectedIndex)]
         if rules["v_jog_min_angle"] > rules["v_jog_max_angle"]:
             self.status_text.Text = "The lowest jog angle can't be larger than the highest."
-            return
+            return False
         if rules["shift_step"] > rules["max_shift"]:
             self.status_text.Text = "The step between positions can't be larger than the maximum sideways move."
-            return
+            return False
         try:
             clash_rules.save_rules(rules)
         except Exception as ex:
             self.status_text.Text = "Could not save the rules: {}".format(ex)
-            return
-        self.Close()
+            return False
+        self.saved = self._values()
+        self.status_text.Text = "Saved"
+        return True
 
 
 RulesWindow(clash_rules.load_rules()).ShowDialog()

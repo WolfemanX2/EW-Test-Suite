@@ -290,17 +290,17 @@ share are in `lib/addressing_ui.py`.
 | Auto Circuit - Voice | v12 |
 | lib/auto_circuit.py | v13 |
 | lib/circuit_rules.py | v3 |
-| lib/ew_common.py | v15 |
+| lib/ew_common.py | v16 |
 | lib/addressing_ui.py | v6 |
 | lib/config_store.py | v2 |
-| Auto Circuit Config | v17 |
+| Auto Circuit Config | v18 |
 | lib/circuit_config.py | v9 |
-| lib/circuit_config_editor.py | v18 |
+| lib/circuit_config_editor.py | v19 |
 | lib/family_detection.py | v4 |
 | Auto Conduit | v6 |
 | Auto-Circuit | v12 |
 | Link Clash | v15 |
-| Link Clash - Config | v6 |
+| Link Clash - Config | v7 |
 | lib/mounting_rules.py | v2 |
 | lib/conduit_routing.py | v9 |
 | lib/clash_rules.py | v6 |
@@ -318,13 +318,13 @@ share are in `lib/addressing_ui.py`.
 | SLC Riser | v67 |
 | NAC Riser | v37 |
 | VESDANET Riser | v9 |
-| Riser - Config (was SLC Riser - Config) | v24 |
+| Riser - Config (was SLC Riser - Config) | v25 |
 | NAC Coverage Checker | v3 |
 | lib/slc_riser.py | v27 |
 | lib/riser_tool.py | v44 |
 | lib/nac_riser.py | v13 |
 | lib/vesdanet_riser.py | v5 |
-| lib/riser_config_editor.py | v18 |
+| lib/riser_config_editor.py | v19 |
 | lib/riser_layout.py | v34 |
 | Line Audit | v6 |
 | lib/line_styles.py | v3 |
@@ -335,21 +335,21 @@ share are in `lib/addressing_ui.py`.
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
 | VESDA Pipe Swap | v18 |
-| VESDA Tools - Config | v16 |
+| VESDA Tools - Config | v17 |
 | lib/vesda_pipe_swap.py | v23 |
 | VESDA Pipe Lengths | v11 |
 | VESDA Sampling Address | v21 |
 | Auto-Aspire | v20 |
 | lib/aspire_export.py | v17 |
 | lib/vesda_pipe_lengths.py | v27 |
-| lib/vesda_config_editor.py | v15 |
+| lib/vesda_config_editor.py | v16 |
 | lib/device_tags.py | v2 |
 | Save Position | v4 |
 | Apply Position | v5 |
 | Sync Positions | v4 |
-| Sheet Positions - Config | v5 |
+| Sheet Positions - Config | v6 |
 | lib/sheet_positions.py | v6 |
-| lib/sheet_positions_editor.py | v3 |
+| lib/sheet_positions_editor.py | v4 |
 | Grid Bubbles | v6 |
 | lib/grid_bubbles.py | v3 |
 | Reset View Title | v1 |

@@ -133,5 +133,67 @@ class CancelConfirm(unittest.TestCase):
         self.assertEqual(len(self.asked), 1)
 
 
+class ConfigClosing(unittest.TestCase):
+    """Config windows: Save / Save and Close / Close, and the unsaved-changes question on Close."""
+    class Window(object):
+        pass
+
+    class Args(object):
+        Cancel = False
+
+    def setUp(self):
+        self.saved_alert = ec.alert
+        self.asked = []
+        self.saves = []
+
+    def tearDown(self):
+        ec.alert = self.saved_alert
+
+    def answer(self, reply):
+        ec.alert = lambda *a, **k: (self.asked.append(k.get("options")), reply)[1]
+
+    def close(self, changed=True, saves=True, window=None):
+        args = self.Args()
+        ec.closing_config(window or self.Window(), args, lambda: changed,
+                          lambda: (self.saves.append(1), saves)[1], "Some - Config")
+        return args.Cancel
+
+    def test_nothing_changed_closes_without_asking(self):
+        self.answer(None)
+        self.assertFalse(self.close(changed=False))
+        self.assertEqual(self.asked, [])
+
+    def test_options_offered(self):
+        self.answer(ec.KEEP_EDITING)
+        self.close()
+        self.assertEqual(self.asked, [[ec.SAVE_AND_CLOSE, ec.CLOSE_WITHOUT_SAVING, ec.KEEP_EDITING]])
+
+    def test_keep_editing_and_closing_the_question_stay_open(self):
+        for reply in (ec.KEEP_EDITING, None):
+            self.answer(reply)
+            self.assertTrue(self.close())
+        self.assertEqual(self.saves, [])
+
+    def test_close_without_saving(self):
+        self.answer(ec.CLOSE_WITHOUT_SAVING)
+        self.assertFalse(self.close())
+        self.assertEqual(self.saves, [])
+
+    def test_save_and_close_saves(self):
+        self.answer(ec.SAVE_AND_CLOSE)
+        self.assertFalse(self.close())
+        self.assertEqual(self.saves, [1])
+
+    def test_a_failed_save_stays_open(self):
+        self.answer(ec.SAVE_AND_CLOSE)
+        self.assertTrue(self.close(saves=False))
+
+    def test_the_save_and_close_button_closes_without_asking(self):
+        self.answer(None)
+        window = self.Window()
+        window.closing_ok = True
+        self.assertFalse(self.close(window=window))
+        self.assertEqual(self.asked, [])
+
 if __name__ == "__main__":
     unittest.main()

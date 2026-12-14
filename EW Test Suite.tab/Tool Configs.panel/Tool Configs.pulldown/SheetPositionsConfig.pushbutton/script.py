@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-# Sheet Positions - Config script - version v5
+# Sheet Positions - Config script - version v6
+# v6 - Save / Save and Close / Close buttons; closing with unsaved changes asks Save and Close / Close Without Saving / Keep Editing
 # v4 - fix: the window failed to open with "No module named Data" (lib/sheet_positions_editor v3)
 # v3 - Title Horizontal / Title Vertical columns: the view title spot a position holds (blank = none)
 # v2 - all positions in one editable table: Name, Assigned Views, Horizontal Offset, Vertical Offset (and Anchor);
 #      Delete Selected and Unassign Selected Views; offers to move the views of positions whose offsets changed
 # v1 - new: list, rename and delete saved sheet positions; unassign selected views
-__title__ = "Sheet Positions - Config v5"
+__title__ = "Sheet Positions - Config v6"
 __doc__ = ("Every position saved with Save Position in this project, in a table: Name, Assigned Views, Horizontal "
            "Offset, Vertical Offset, Title Horizontal, Title Vertical and Anchor. Type over a name or an offset to "
            "change it (offsets are in the "
@@ -36,18 +37,19 @@ def main():
         ec.alert("No positions are saved in this project yet. Use Save Position on a view first.", title=TITLE)
         return
     selected, _ = sp.viewports_from_selection(doc, uidoc)
-    result = spe.edit(doc, data, [vp.UniqueId for vp in selected])
-    if result is None:
-        return
-    new, moved = result
+    spe.edit(doc, data, [vp.UniqueId for vp in selected], save)      # Save / Save and Close write through save()
 
+
+def save(new, moved):
+    """Save the edited positions (offering to move the views using a moved one). True when saved."""
     targets = sp.assigned_viewports(doc, new, moved) if moved else []
     move = False
     if targets:
         answer = ec.choose(
-            [MOVE_NOW, LATER], message="%d view(s) use the position(s) whose offsets changed. Move them (and their titles)?" % len(targets), tool=TITLE)
+            [MOVE_NOW, LATER], message="%d view(s) use the position(s) whose offsets changed. Move them (and their "
+                                       "titles)?" % len(targets), tool=TITLE)
         if answer is None:
-            return      # cancelled: nothing saved
+            return False        # cancelled: nothing saved
         move = answer == MOVE_NOW
 
     failed = []
@@ -63,12 +65,12 @@ def main():
     error = ec.commit(Transaction(doc, TITLE), work)
     if error:
         ec.alert("Not saved:\n%s" % error, title=TITLE)
-        return
+        return False
     if move:
         msg = "Saved, and moved %d view(s)." % (len(targets) - len(failed))
         if failed:
             msg += "\n\nCould not move:\n" + "\n".join(failed)
         ec.alert(msg, title=TITLE)
-
+    return True
 
 main()

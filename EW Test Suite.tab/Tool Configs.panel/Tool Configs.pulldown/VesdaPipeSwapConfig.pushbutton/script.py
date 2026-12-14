@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v16
+# VESDA Tools - Config script - version v17
+# v17 - Save / Save and Close / Close buttons; closing with unsaved changes asks Save and Close / Close Without Saving / Keep Editing
 # v16 - Branch and Tee options removed from Aspire Fitting Type (Branch / Tee covers both; saved ones read
 #       as Branch / Tee)
 # v15 - Aspire Fitting Type 'Branch / Tee': Auto-Aspire picks Branch or Tee per fitting from the model
@@ -21,7 +22,7 @@
 # v3 - the families as a table: Family Name, Fitting Type, Exclude from Swapping (Yes / No) (lib/vesda_config_editor)
 # v2 - a new user starts from the office default (config/vesda_pipe_swap.default.json)
 # v1 - new: tick which pipe fitting / pipe accessory families are VESDA sampling points
-__title__ = "VESDA Tools - Config v16"
+__title__ = "VESDA Tools - Config v17"
 __doc__ = ("A table of the Pipe Fitting and Pipe Accessory families in this project (one row per family) with their "
            "Revit Fitting Type, Aspire Fitting Type and Exclude from Swapping. Aspire Fitting Type: what Auto-Aspire "
            "exports it as - Sampling Hole, Capillary, Barb (a capillary on a flex drop), End Cap and Test Point are "
@@ -50,29 +51,25 @@ import vesda_config_editor as editor    # the window (lib/vesda_config_editor.py
 TITLE = "VESDA Tools - Config"
 
 
-def main():
-    try:
-        result = editor.show(revit.doc)
-    except Exception as ex:
-        ec.alert("Could not open the settings:\n%s\n\nPath: %s" % (ex, vps.config_path()), title=TITLE)
-        return
-    if result is None:
-        return
+def save(result):
+    """Write what the window's Save collected; a short note of what was saved."""
     excluded, types, type_excluded, type_types, tags, hole_size = result
-    try:
-        vps.save_settings(excluded, types, type_excluded, type_types)
-        vps.save_tags(tags)
-        vps.save_standard_hole_size(hole_size)
-    except Exception as ex:
-        ec.alert("Could not save the settings:\n%s\n\nPath: %s" % (ex, vps.config_path()), title=TITLE)
-        return
+    vps.save_settings(excluded, types, type_excluded, type_types)
+    vps.save_tags(tags)
+    vps.save_standard_hole_size(hole_size)
+
     def fams(n):
         return "%d famil%s" % (n, "y" if n == 1 else "ies")
     by_type = len(set(list(type_excluded) + list(type_types)))
-    ec.alert("Saved: %s excluded from swapping, %s with an Aspire Fitting Type%s."
-             % (fams(len(excluded)), fams(len(types)),
-                (", %d type%s set on their own" % (by_type, "" if by_type == 1 else "s")) if by_type else ""),
-             title=TITLE)
+    return ("%s excluded from swapping, %s with an Aspire Fitting Type%s"
+            % (fams(len(excluded)), fams(len(types)),
+               (", %d type%s set on their own" % (by_type, "" if by_type == 1 else "s")) if by_type else ""))
 
+
+def main():
+    try:
+        editor.show(revit.doc, save)        # Save / Save and Close write through save()
+    except Exception as ex:
+        ec.alert("Could not open the settings:\n%s\n\nPath: %s" % (ex, vps.config_path()), title=TITLE)
 
 main()

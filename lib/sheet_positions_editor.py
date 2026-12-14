@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# sheet_positions_editor module - version v3
+# sheet_positions_editor module - version v4
 # Change log (last change first):
+#   v4 - Sheet Positions - Config v6: Save / Save and Close / Close buttons; Close with unsaved changes asks Save and
+#        Close / Close Without Saving / Keep Editing; saving through the script's saver, table refilled after Save
 #   v3 - Sheet Positions - Config v4: load System.Data / PresentationCore / PresentationFramework before importing
 #        from them (the window failed with "No module named Data").
 #   v2 - Sheet Positions - Config v3: Title Horizontal / Title Vertical columns (the saved view title spot; blank =
@@ -30,7 +32,7 @@ WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Sheet Positions - Config" Width="1000" Height="460" WindowStartupLocation="CenterScreen"
-        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip" Closing="window_closing">
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -57,9 +59,9 @@ WINDOW_XAML = """
             <Button Content="Delete Selected" Width="120" Margin="0,0,8,0" Click="delete_click" DockPanel.Dock="Left"/>
             <Button x:Name="unassign_btn" Content="Unassign Selected Views" Width="190" Click="unassign_click"
                     DockPanel.Dock="Left"/>
-            <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
-            <Button Content="Save" Width="80" Margin="0,0,8,0" IsDefault="True" Click="save_click"
-                    DockPanel.Dock="Right"/>
+            <Button Content="Close" Width="80" Click="close_click" DockPanel.Dock="Right"/>
+            <Button Content="Save and Close" Width="110" Margin="0,0,8,0" Click="save_close_click" DockPanel.Dock="Right"/>
+            <Button Content="Save" Width="80" Margin="0,0,8,0" Click="save_click" DockPanel.Dock="Right"/>
         </DockPanel>
     </Grid>
 </Window>
@@ -86,20 +88,28 @@ def _live(table):
 class SheetPositionsWindow(forms.WPFWindow):
     """self.result = (new data, [names whose offsets changed]) after Save, else None.
     selected_uids: UniqueIds of the viewports selected in Revit (for Unassign Selected Views)."""
-    def __init__(self, doc, data, selected_uids):
+    def __init__(self, doc, data, selected_uids, saver=None):
         forms.WPFWindow.__init__(self, WINDOW_XAML, literal_string=True)
         self.doc = doc
-        self.data = data
         self.result = None
-        self.unassign = set()
-        self.selected = [u for u in selected_uids if u in data["assigned"]]
-        self._update_unassign_button()
-
-        counts = sp.assigned_count(doc, data)
+        self.saver = saver      # saver(new data, [names moved]): True when saved
+        self.selected_uids = selected_uids
         self.table = DataTable("positions")
         for col in ("Original", "Name", "Views", "Horizontal", "Vertical", "TitleH", "TitleV", "Anchor",
                     "H0", "V0", "TH0", "TV0"):
             self.table.Columns.Add(col, clr.GetClrType(Int32 if col == "Views" else String))
+        self._fill(data)
+        self.grid.ItemsSource = self.table.DefaultView
+
+    def _fill(self, data):
+        """The table from data (again after each Save)."""
+        doc = self.doc
+        self.data = data
+        self.unassign = set()
+        self.selected = [u for u in self.selected_uids if u in data["assigned"]]
+        self._update_unassign_button()
+        self.table.Rows.Clear()
+        counts = sp.assigned_count(doc, data)
         for name in sorted(data["positions"], key=lambda n: n.lower()):
             pos = data["positions"][name]
             h, v = ec.format_length(doc, pos["x"]), ec.format_length(doc, pos["y"])
@@ -112,7 +122,6 @@ class SheetPositionsWindow(forms.WPFWindow):
             row["TitleH"], row["TitleV"], row["TH0"], row["TV0"] = th, tv, th, tv
             self.table.Rows.Add(row)
         self.table.AcceptChanges()
-        self.grid.ItemsSource = self.table.DefaultView
 
     def _update_unassign_button(self):
         left = [u for u in self.selected if u not in self.unassign]
@@ -153,6 +162,23 @@ class SheetPositionsWindow(forms.WPFWindow):
         return value
 
     def save_click(self, sender, args):
+        self._save()
+
+    def save_close_click(self, sender, args):
+        if self._save():
+            self.closing_ok = True
+            self.Close()
+
+    def close_click(self, sender, args):
+        self.Close()
+
+    def window_closing(self, sender, args):
+        self._commit_edits()
+        ec.closing_config(self, args, lambda: self.table.GetChanges() is not None or bool(self.unassign),
+                          self._save, "Sheet Positions - Config")
+
+    def _save(self):
+        """Save through self.saver; True when saved (the table then shows the saved positions)."""
         self._commit_edits()
         try:
             rows = []
@@ -169,18 +195,20 @@ class SheetPositionsWindow(forms.WPFWindow):
                 if (tx is None) != (ty is None):
                     raise ValueError("'%s': fill in both title values, or leave both blank." % name)
                 rows.append((_text(row["Original"]), name, x, y, None if tx is None else (tx, ty)))
-            self.result = sp.apply_edits(self.data, rows, self.unassign)
+            result = sp.apply_edits(self.data, rows, self.unassign)
         except ValueError as ex:
             ec.alert(str(ex), title="Sheet Positions - Config")
-            return
-        self.Close()
+            return False
+        if not self.saver(*result):
+            return False
+        self.result = result
+        self._fill(result[0])
+        return True
 
-    def cancel_click(self, sender, args):
-        self.Close()
 
-
-def edit(doc, data, selected_uids):
-    """Shows the window; (new data, [names whose offsets changed]) after Save, else None."""
-    w = SheetPositionsWindow(doc, data, selected_uids)
+def edit(doc, data, selected_uids, saver):
+    """Shows the window. Save and Save and Close call saver(new data, [names whose offsets changed]), which saves
+    (and offers to move the views) and returns True when saved. Returns the last saved result, or None."""
+    w = SheetPositionsWindow(doc, data, selected_uids, saver)
     w.ShowDialog()
     return w.result

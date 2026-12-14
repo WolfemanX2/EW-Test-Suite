@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_config_editor module - version v18
+# riser_config_editor module - version v19
 # Change log (last change first):
+#   v19 - Riser - Config v25: Save / Save and Close / Close buttons; Close with unsaved changes asks Save and Close /
+#         Close Without Saving / Keep Editing
 #   v18 - Riser - Config: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel <tool>?' (Cancel the
 #         Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string / pick_or_cancel /
 #         until_answered.
@@ -10,8 +12,6 @@
 #         ask each time.
 #   v15 - Riser - Config v21 / VESDANET Riser v4: a Role column (and Set Role For Selected...) on a tab whose store
 #         has ROLES - VESDANET Riser: Detector / Power Supply.
-#   v14 - Riser - Config v20 / VESDANET Riser v1: a VESDANET Riser tab (lib/vesdanet_riser.py, with Address Callouts
-#         like SLC Riser's).
 """The Riser - Config window: one tab per riser (SLC Riser, NAC Riser), laid out like Auto Circuit Config.
 
 Each tab has the riser's drawing settings (view scale, spacing, devices per line, wrap rounding, address text
@@ -57,8 +57,6 @@ TEXT_LABEL = "(45 degree address text)"     # the Address Callouts table when a 
 NO_KEYNOTE = "(no keynote / function symbol)"
 NO_ROLE = "(none)"
 PHASE_ASK = "(ask each time)"
-CLOSE_ANYWAY = "Close Without Saving"
-KEEP_EDITING = "Keep Editing"
 
 
 def note(msg):
@@ -382,6 +380,7 @@ TAB_ITEMS
         <DockPanel Grid.Row="1" Margin="0,10,0,0" LastChildFill="False">
             <TextBlock x:Name="status_text" VerticalAlignment="Center" DockPanel.Dock="Left"/>
             <Button Content="Close" Width="80" Click="close_click" DockPanel.Dock="Right"/>
+            <Button Content="Save and Close" Width="110" Margin="0,0,8,0" Click="save_close_click" DockPanel.Dock="Right"/>
             <Button Content="Save" Width="80" Margin="0,0,8,0" Click="save_click" DockPanel.Dock="Right"/>
         </DockPanel>
     </Grid>
@@ -875,34 +874,41 @@ class RiserConfigWindow(forms.WPFWindow):
         self.status_text.Text = "   ".join("%s: %d type(s)" % (t.name, t.count) for t in self.tab_list)
 
     def save_click(self, sender, args):
+        self._save()
+
+    def save_close_click(self, sender, args):
+        if self._save():
+            self.closing_ok = True
+            self.Close()
+
+    def _save(self):
+        """Save every tab; True when saved (the window stays open)."""
         errors, collected = [], []
         for tab in self.tab_list:
             if not tab.failed:
                 collected.append((tab,) + tab.collect(errors))
         if errors:
             note("Nothing was saved. Please fix:\n\n" + "\n".join(errors))
-            return
+            return False
         parts = []
         for tab, table, settings, blank in collected:
             problem = tab.save(table, settings)
             if problem:
                 note(problem)
-                return
+                return False
             text = "%s: %d type(s)" % (tab.name, len(table))
             if blank:
                 text += " (%d without a symbol)" % blank
             parts.append(text)
         self.status_text.Text = "Saved - " + "   ".join(parts)
+        return True
 
     def close_click(self, sender, args):
         self.Close()
 
     def window_closing(self, sender, args):
-        if any(t.has_changes() for t in self.tab_list):
-            answer = forms.CommandSwitchWindow.show([CLOSE_ANYWAY, KEEP_EDITING],
-                                                    message="You have unsaved changes in Riser - Config.")
-            if answer != CLOSE_ANYWAY:
-                args.Cancel = True
+        ec.closing_config(self, args, lambda: any(t.has_changes() for t in self.tab_list), self._save,
+                          "Riser - Config")
 
 
 def show_editor():
