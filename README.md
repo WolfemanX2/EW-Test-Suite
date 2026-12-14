@@ -22,7 +22,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Places one detail line of each chosen line style, one under the other and equally spaced, each labeled with the style's name (project's default text type). Styles are ticked in a table showing each one's color, weight, pattern and how many lines use it; Revit's built-in styles (<Thin Lines> ...) are hidden unless **Show Revit built-in line styles** is ticked, and hidden ones are never placed.
 - **Order:** Alphabetical (your styles A-Z, then built-in ones), or Grouped by Similarity: sorted by color (black, grays, white, then by hue), then weight, then pattern (Solid first), with a color header and a blank row between colors. The table shows the order the lines will be placed in.
 - **Merge Selected:** highlight two or more styles in the table (Ctrl / Shift + click) and they are combined into one: their lines move onto it and the others are deleted. If their color / weight / pattern differ you pick which look to keep; the name defaults to `<Color> - <Weight> - <Pattern>` (e.g. `Red - 3 - Solid`) and can be typed over. One built-in style can be in a merge (the others merge into it, its name stays). Each merge is its own Undo, and the table refreshes after it.
-- Esc or closing the table asks to confirm cancelling the tool.
+- Cancel, Esc or closing the table asks to confirm cancelling the tool; cancelling Merge Selected's look list or name prompt asks to confirm cancelling the merge.
 - **Spacing / Line length** are distances on paper (default 1/4" and 2"), so the list reads the same at any view scale.
 - **Place in:** a new drafting view named Line Audit (numbered if one exists, then opened), or the active view, where you pick the top-left start point. Styles Revit doesn't allow for detail lines (<Room Separation>, <Sketch> ...) are skipped and listed. One Undo removes everything. The last spacing, length and choices are remembered in `%APPDATA%\pyRevit\EWTestSuite\line_audit.json`.
 
@@ -324,7 +324,7 @@ share are in `lib/addressing_ui.py`.
 | lib/vesdanet_riser.py | v5 |
 | lib/riser_config_editor.py | v17 |
 | lib/riser_layout.py | v34 |
-| Line Audit | v3 |
+| Line Audit | v4 |
 | lib/line_styles.py | v2 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |

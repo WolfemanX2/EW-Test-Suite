@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v3
+# Line Audit script - version v4
+# v4 - cancel check: the Cancel button now asks to confirm cancelling the tool too (as Esc and the window's X do),
+#      and cancelling Merge Selected's look list or name prompt asks to confirm cancelling the merge
 # v3 - fix: "cannot import name Key" on start - Esc is now checked by the key's name, no import needed
 # v2 - Merge Selected: the line styles highlighted in the table are merged into one (lines moved onto it, the
 #      rest deleted), named '<Color> - <Weight> - <Pattern>' unless another name is typed; when their looks differ,
@@ -9,7 +11,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v3"
+__title__ = "Line\nAudit v4"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -260,6 +262,12 @@ WINDOW_XAML = """
 """
 
 
+def confirm_cancel_merge():
+    """True if the user confirms cancelling Merge Selected (back to the table; nothing merged)."""
+    return bool(ec.alert("Cancel this merge? Nothing will be merged and you'll go back to the table.",
+                         title="Merge Selected", yes=True, no=True))
+
+
 def _swatch(rgb):
     return "#%02X%02X%02X" % tuple(rgb)
 
@@ -383,11 +391,14 @@ class LineAuditWindow(forms.WPFWindow):
         for s in ranked:
             labels.append(u"%s   |   %s - %d - %s   |   %d line%s" % (s.name, ls.color_name(s.rgb), s.weight,
                                                                      s.pattern, s.lines, "" if s.lines == 1 else "s"))
-        picked = forms.SelectFromList.show(labels, title="Merge Selected - which look should the merged style keep?",
-                                           multiselect=False, button_name="Use This Look")
-        if not picked:
-            return None
-        return ranked[labels.index(picked)]
+        while True:
+            picked = forms.SelectFromList.show(labels,
+                                               title="Merge Selected - which look should the merged style keep?",
+                                               multiselect=False, button_name="Use This Look")
+            if picked:
+                return ranked[labels.index(picked)]
+            if confirm_cancel_merge():
+                return None
 
     def _ask_name(self, keeper, chosen):
         """The merged style's name, checked. None if cancelled."""
@@ -396,7 +407,10 @@ class LineAuditWindow(forms.WPFWindow):
             text = forms.ask_for_string(default=text, title="Merge Selected",
                                         prompt="Name of the merged line style (default <Color> - <Weight> - <Pattern>):")
             if text is None:
-                return None
+                if confirm_cancel_merge():
+                    return None
+                text = ls.default_name(keeper)
+                continue
             text = text.strip()
             problem = ls.check_name(text, self.styles, chosen)
             if problem is None:
@@ -459,7 +473,7 @@ class LineAuditWindow(forms.WPFWindow):
             self.Close()                            # _closing asks to confirm
 
     def _closing(self, sender, args):
-        """Esc or the window's X: confirm before cancelling the tool."""
+        """Cancel, Esc or the window's X: confirm before cancelling the tool."""
         if self.leaving:
             return
         msg = "Cancel Line Audit? No lines will be placed."
@@ -498,8 +512,7 @@ class LineAuditWindow(forms.WPFWindow):
         self.Close()
 
     def cancel_click(self, sender, args):
-        self.leaving = True
-        self.Close()
+        self.Close()                                # _closing asks to confirm
 
 
 # ---------- Placing ----------
