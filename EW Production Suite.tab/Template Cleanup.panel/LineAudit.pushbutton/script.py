@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v11
+# Line Audit script - version v12
+# v12 - Delete Selected on the Line Patterns tab skips the 'what should use instead' question when no line style or
+#       object style uses the patterns being deleted (as the styles tab already does for styles with no lines)
 # v11 - Line Patterns tab: filter box, Show Revit built-in line patterns toggle, and New Pattern / Duplicate / Edit /
 #       Delete / Merge Selected like the styles tab. The pattern editor sets the name and the dashes, dots and
 #       spaces (lengths on paper) with a preview. Deleting or merging switches everything using those patterns
@@ -31,7 +33,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v11"
+__title__ = "Line\nAudit v12"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -573,19 +575,24 @@ class LineAuditWindow(forms.WPFWindow):
             ec.alert("Highlight one or more of the project's line patterns, then click Delete Selected. Revit's own "
                      "patterns (Solid) can't be deleted.", title="Delete Selected")
             return
-        gone = set(id(p) for p in chosen)
-        options = [p for p in self.pattern_list if id(p) not in gone]
-        options.sort(key=lambda p: (not p.builtin, p.name.lower()))          # Solid first
-        labels = [self._pattern_label(p) for p in options]
-        picked = forms.SelectFromList.show(
-            labels, title="Delete Selected - what should use instead of the deleted patterns?",
-            multiselect=False, button_name="Use This Pattern")
-        if not picked:
-            return
-        replacement = options[labels.index(picked)]
-        msg = (u"Delete %d line pattern%s?\n\n%s\n\nLine styles and object styles using them switch to '%s'. "
-               u"View and filter overrides that used them fall back to Solid." %
-               (len(chosen), "" if len(chosen) == 1 else "s", u"\n".join(p.name for p in chosen), replacement.name))
+        uses = lpat.pattern_uses(doc)
+        replacement = None
+        if any(uses.get(p.pattern_id, 0) for p in chosen):      # only ask when something uses them
+            gone = set(id(p) for p in chosen)
+            options = [p for p in self.pattern_list if id(p) not in gone]
+            options.sort(key=lambda p: (not p.builtin, p.name.lower()))          # Solid first
+            labels = [self._pattern_label(p) for p in options]
+            picked = forms.SelectFromList.show(
+                labels, title="Delete Selected - what should use instead of the deleted patterns?",
+                multiselect=False, button_name="Use This Pattern")
+            if not picked:
+                return
+            replacement = options[labels.index(picked)]
+        msg = u"Delete %d line pattern%s?\n\n%s" % (len(chosen), "" if len(chosen) == 1 else "s",
+                                                     u"\n".join(p.name for p in chosen))
+        if replacement is not None:
+            msg += (u"\n\nLine styles and object styles using them switch to '%s'. View and filter overrides that "
+                    u"used them fall back to Solid." % replacement.name)
         if builtins:
             msg += u"\n\nSkipped (built-in): %s" % u", ".join(p.name for p in builtins)
         if not ec.alert(msg, title="Delete Selected", yes=True, no=True):
@@ -596,8 +603,9 @@ class LineAuditWindow(forms.WPFWindow):
             holder["res"] = lpat.delete_patterns(doc, chosen, replacement)
         if not self._run("Delete Line Patterns", work, "Delete Selected"):
             res = holder["res"]
-            self._changed(res, u"Deleted %d pattern(s); %d style setting(s) switched to '%s'." %
-                          (len(res["deleted"]), res["changed"], replacement.name), "Delete Selected",
+            switched = (u"; %d style setting(s) switched to '%s'" % (res["changed"], replacement.name)
+                        if replacement is not None else u"")
+            self._changed(res, u"Deleted %d pattern(s)%s." % (len(res["deleted"]), switched), "Delete Selected",
                           always_report=False)
 
     def pattern_merge_click(self, sender, args):

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# line_patterns module - version v1
+# line_patterns module - version v2
 # Change log (last change first):
+#   v2 - Line Audit v12: pattern_uses (how many line / object style settings use each pattern); delete_patterns
+#        takes replacement None for patterns nothing uses (no switching).
 #   v1 - Line Audit v11: new - line pattern editing for the Line Patterns tab: segment rules and typed lengths,
 #        create / edit / duplicate / delete / merge (anything using a deleted pattern - line styles and object
 #        styles - switches to the pattern kept).
@@ -19,7 +21,9 @@ Changing the project (each inside a transaction; each returns {'changed', 'delet
 create_pattern(doc, name, segs)
 edit_pattern(doc, pattern, name, segs)       name None = keep, segs None = keep
 duplicate_pattern(doc, pattern, name)
-delete_patterns(doc, patterns, replacement)  uses switch to replacement (a LinePattern; Solid allowed) first
+pattern_uses(doc)                         {pattern id number: line / object style settings using it}
+delete_patterns(doc, patterns, replacement)  uses switch to replacement (a LinePattern; Solid allowed) first;
+                                             None when nothing uses them
 merge_patterns(doc, keeper, others, new_name)
 """
 import re
@@ -157,6 +161,22 @@ def _categories(doc):
             pass
 
 
+def pattern_uses(doc):
+    """{pattern ElementId number: how many category / subcategory settings (projection and cut) use it} - line styles
+    and object styles. View and filter overrides aren't counted."""
+    from Autodesk.Revit.DB import GraphicsStyleType
+    from ew_common import eid_int
+    out = {}
+    for cat in _categories(doc):
+        for gst in (GraphicsStyleType.Projection, GraphicsStyleType.Cut):
+            try:
+                n = eid_int(cat.GetLinePatternId(gst))
+            except Exception:
+                continue
+            out[n] = out.get(n, 0) + 1
+    return out
+
+
 def switch_uses(doc, old_ids, new_id):
     """Every category / subcategory (projection and cut) using one of old_ids (ElementId numbers) switches to new_id
     (an ElementId). Returns how many were switched."""
@@ -183,12 +203,14 @@ def _target_id(doc, pattern):
 
 
 def _switch_and_delete(doc, patterns, target_id, result):
+    """target_id None: nothing is switched (for patterns nothing uses)."""
     from ew_common import element_id
     doomed = [p for p in patterns if not p.builtin and p.pattern_id is not None]
     for p in patterns:
         if p not in doomed:
             result["problems"].append(u"'%s' is Revit's own pattern and can't be deleted." % p.name)
-    result["changed"] += switch_uses(doc, set(p.pattern_id for p in doomed), target_id)
+    if target_id is not None:
+        result["changed"] += switch_uses(doc, set(p.pattern_id for p in doomed), target_id)
     for p in doomed:
         try:
             doc.Delete(element_id(p.pattern_id))
@@ -199,9 +221,10 @@ def _switch_and_delete(doc, patterns, target_id, result):
 
 def delete_patterns(doc, patterns, replacement):
     """Deletes the patterns; line styles and object styles using them switch to replacement first. (View and
-    filter overrides that used them fall back to Solid - Revit's own behaviour.)"""
+    filter overrides that used them fall back to Solid - Revit's own behaviour.) replacement None: no switching."""
     result = _result()
-    _switch_and_delete(doc, patterns, _target_id(doc, replacement), result)
+    target = _target_id(doc, replacement) if replacement is not None else None
+    _switch_and_delete(doc, patterns, target, result)
     return result
 
 
