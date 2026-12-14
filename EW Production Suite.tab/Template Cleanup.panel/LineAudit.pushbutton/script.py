@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v5
+# Line Audit script - version v6
+# v6 - cancel questions use the shared wording (ew_common v15): Cancel the Tool / Go Back for closing the table or
+#      the start-point pick, Cancel the <Merge / Edit / ...> / Go Back for prompts opened from the table
 # v5 - edit line styles in the table: New Style, Edit Selected (name, color, weight, pattern - several at once
 #      changes only what you set; double-click a row too) and Delete Selected (their lines move to a style you
 #      pick). Buttons are now Place / Save and Close / Close: table changes (edits, merges, deletes) stay pending
@@ -15,7 +17,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v5"
+__title__ = "Line\nAudit v6"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -287,9 +289,12 @@ WINDOW_XAML = """
 
 
 def confirm_cancel(action):
-    """True if the user confirms cancelling an action started from the table (back to the table; nothing done)."""
-    return bool(ec.alert("Cancel this %s? Nothing will be changed and you'll go back to the table." % action,
-                         title=TITLE, yes=True, no=True))
+    """True if the user confirms cancelling an action started from the table (back to the table; nothing done).
+    Same layout as ew_common.confirm_cancel, which cancels the whole tool."""
+    cancel = "Cancel the %s" % action.title()
+    answer = ec.alert("Cancel this %s? Nothing will be changed and you'll go back to the table." % action,
+                      title=TITLE, options=[cancel, ec.GO_BACK])
+    return answer != ec.GO_BACK
 
 
 def _swatch(rgb):
@@ -613,7 +618,7 @@ class LineAuditWindow(forms.WPFWindow):
         if self.changes:
             msg += "\n\nYour %d change%s to line styles will be undone." % (self.changes,
                                                                          "" if self.changes == 1 else "s")
-        if ec.alert(msg, title=TITLE, yes=True, no=True):
+        if ec.alert(msg, title=TITLE, options=[ec.CANCEL_TOOL, ec.GO_BACK]) != ec.GO_BACK:
             self.leaving, self.outcome = True, None
         else:
             args.Cancel = True
@@ -907,8 +912,8 @@ def summary(view, placed, skipped):
 
 def ask_pick_again():
     """Picking the start point was cancelled: True to pick again, False to stop placing (changes stay saved)."""
-    return not ec.alert("Cancel placing the lines? Your changes to line styles are still saved.",
-                        title=TITLE, yes=True, no=True)
+    return ec.alert("Cancel placing the lines? Your changes to line styles are still saved.",
+                    title=TITLE, options=[ec.CANCEL_TOOL, ec.GO_BACK]) == ec.GO_BACK
 
 
 def run_place(window, settings, active):
