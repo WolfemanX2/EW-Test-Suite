@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v25
+# Auto-Aspire script - version v26
+# v26 - sampling points are no longer dropped when a copied branch repeats an earlier branch's ADDRESS values
+#       (the branch used to end at its elbow); repeats are listed under Check in ASPIRE; pipe ends within 1/2"
+#       (was 1") count as joined
 # v25 - a fitting joined to the next pipe through a shared family nested in it is followed past it (the run used
 #       to stop there); its direction is read through the nested part too
 # v24 - an elbow's angle is measured between the pipes going into and out of it in the model (its Angle parameter
@@ -41,7 +44,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v25"
+__title__ = "Auto-Aspire v26"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -65,7 +68,7 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "target and thresholds too; with several detectors you choose whether they all use the same criteria; Aspirator Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fire 1 and "
            "Fire 2 shown, safety factor 0%. ASPIRE recalculates flows, pressures and transport times when the file "
            "is opened." "\n\n"
-           "Pipe ends within 1\" of each other count as joined (a pipe that looks joined but isn't). A branch "
+           "Pipe ends within 1/2\" of each other count as joined (a pipe that looks joined but isn't). A branch "
            "fitting with nothing joined on one side is listed and selected before the export, which goes on only if "
            "you choose. ASPIRE numbers a detector's pipes from 1 (model pipes 2, 3, 4 show as 1, 2, 3); the summary "
            "notes it." "\n\n"
@@ -203,7 +206,7 @@ def main():
         listed = ["%s PORT %s: %s (element %d)" % (p, port, vpl.element_name(doc, b), ec.eid_int(b.Id))
                   for p, port, b in open_branches[:15]]
         more = len(open_branches) - len(listed)
-        go = ec.alert("%d branch fitting%s with nothing joined on one side (not even within 1\"), so that side "
+        go = ec.alert("%d branch fitting%s with nothing joined on one side (not even within 1/2\"), so that side "
                       "isn't in the export. They're selected in the model:\n\n%s%s"
                       % (len(open_branches), "" if len(open_branches) == 1 else "s", "\n".join(listed),
                          ("\n... and %d more" % more) if more > 0 else ""),

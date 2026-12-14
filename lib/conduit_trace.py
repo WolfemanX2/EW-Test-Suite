@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# conduit_trace module - version v14
+# conduit_trace module - version v15
 # Change log (last change first):
+#   v15 - Auto-Aspire v26 / VESDA Sampling Address / VESDA Pipe Swap: PIPE_GAP 1/2" (was 1").
 #   v14 - Auto-Aspire v25 / VESDA Sampling Address / VESDA Pipe Swap: piping_connectors - a family's own pipe
 #         connectors plus those of the shared families nested in it; connected_elements (piping) reads them all and
 #         merges ports at the same spot, so a pipe joined to a nested part is found from the family too (the run
@@ -14,9 +15,6 @@
 #   v11 - VESDA Sampling Address v11 / Auto-Aspire v11 / VESDA Pipe Swap v12: the gap check also joins a fitting's
 #         open port to a straight pipe whose centre line runs within the gap of it, in line with the port, when
 #         that pipe's nearer end is open (a pipe that runs into or stops short inside the fitting); both ways.
-#   v10 - VESDA Sampling Address v10 / Auto-Aspire v10 / VESDA Pipe Swap v11: connected_elements and walk take an
-#         optional gap: an end that isn't connected joins an open end of another element within that distance (a
-#         pipe that looks joined but isn't); PIPE_GAP = 1". Without gap nothing changes for the conduit tools.
 """Follows conduit from one device to the devices downstream of it, in order of connection.
 
 The one copy of the conduit tracing: used by Address NAC / Voice, Address SLC (through slc_addressing),
@@ -35,7 +33,7 @@ eid_int = ec.eid_int            # from ew_common
 
 CONDUIT = Domain.DomainCableTrayConduit
 PIPING = Domain.DomainPiping
-PIPE_GAP = 1.0 / 12.0           # feet: VESDA pipe ends this close count as joined (gap=PIPE_GAP)
+PIPE_GAP = 0.5 / 12.0           # feet (1/2"): VESDA pipe ends this close count as joined (gap=PIPE_GAP)
 
 
 def conduit_connectors(el, domain=CONDUIT):

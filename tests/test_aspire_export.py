@@ -162,8 +162,8 @@ class Criteria(unittest.TestCase):
 class RunItems(unittest.TestCase):
     def test_items_rel_and_distance(self):
         entries = [E("Elbow", "E", "Front", 180.0), E("Coupling", "C", "", 300.0),       # couplings are passed over
-                   E("Sampling Hole", "INSERT 5/64", "", 360.0, address="P1:S0:H1"),
-                   E("Sampling Hole", "Ceiling Insert", "", 400.0, address="P1:S0:H1"),      # flex end: same address
+                   E("Sampling Hole", "INSERT 5/64", "", 360.0, address="P1:S0:H1", key=5),
+                   E("Sampling Hole", "Ceiling Insert", "", 400.0, address="P1:S0:H1", key=5),  # flex end: same point
                    E("Sampling Hole", "INSERT 5/64", "", 528.0, address="P1:S0:H2"),
                    E("Test Point", "Test Point", "", 600.0, address="P1:S0:TP")]
         items, length, holes, notes = ax.pipe_sections(entries, 1)
@@ -275,6 +275,19 @@ class MeasuredBend(unittest.TestCase):
         r = math.radians(87)                                                               # a 93 degree bend
         self.assertEqual(ax.bend_angle("Elbow", ax.bend_from_directions((1, 0, 0), (math.cos(r), math.sin(r), 0))), 90)
         self.assertIsNone(ax.bend_from_directions(None, (1, 0, 0)))
+
+
+class CopiedBranches(unittest.TestCase):
+    """A branch copied from another keeps the same ADDRESS values: its points are still exported (flagged)."""
+    def test_same_address_different_points(self):
+        entries = [E("Sampling Hole", "INSERT", "", 100.0, address="P1:S1:H1", key=1),
+                   E("Sampling Hole", "INSERT", "", 200.0, address="P1:S1:H1", key=2),
+                   E("End Cap", "CAP", "", 300.0, address="P1:S1:H2", key=3)]
+        items, _, holes, notes = ax.pipe_sections(entries, 1)
+        self.assertEqual([i["type"] for i in items], ["Hole", "Hole", "Endcap"])
+        self.assertEqual(holes, 3)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("P1:S1:H1", notes[0])
 
 
 if __name__ == "__main__":

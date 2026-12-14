@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# aspire_export module - version v20
+# aspire_export module - version v21
 # Change log (last change first):
+#   v21 - Auto-Aspire v26: sampling points are merged by run point (key) only, not by ADDRESS - copied branches
+#         whose points carry the same ADDRESS as an earlier branch were dropped (the branch ended at its elbow);
+#         a repeated ADDRESS is now listed under Check in ASPIRE. Gap text 1/2".
 #   v20 - Auto-Aspire v24: an elbow's angle is measured in the model - the bend between the pipe coming in and the
 #         pipe going out (180 - the angle between the two ports' directions); the Angle parameter, then the family
 #         name, only when it can't be measured. bend_from_directions.
@@ -10,8 +13,6 @@
 #   v17 - Auto-Aspire v19: a Barb and the Capillary dropping from it (one ASPIRE Capillary) take the hole size
 #         from the Capillary's type name (the Barb's only when the Capillary's has none); before, the Barb's name
 #         came first and a Barb without a size gave the default.
-#   v16 - VESDA Tools - Config v16 / Auto-Aspire v18: Branch and Tee no longer force the split kind (those options
-#         are gone; Branch / Tee is picked per fitting from the model): forced_split and SET_BRANCH / SET_TEE removed.
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
@@ -232,7 +233,7 @@ class Entry(object):
 def pipe_sections(entries, port):
     """(items, pipe length inches, sample points, notes) for one run: items in order as dicts with type, rel and
     distance (inches) and their type's details; a Branch / Tbranch item has "sections": [(name, items), ...]."""
-    ctx = {"counter": 0, "seen": {}, "keys": {}, "numbers": {}, "notes": [], "holes": 0}
+    ctx = {"counter": 0, "seen": {}, "keys": {}, "numbers": {}, "notes": [], "holes": 0, "repeated": set()}
 
     def merge_size(earlier, e):
         """A Barb and its Capillary are one item: the Capillary's hole size wins, the Barb's fills in."""
@@ -252,9 +253,6 @@ def pipe_sections(entries, port):
         if e.kind == UNION:
             return {"type": UNION_ITEM}
         if e.kind in ITEM_FOR:
-            if e.address and e.address in ctx["seen"]:
-                merge_size(ctx["seen"][e.address], e)
-                return None
             if e.key is not None and e.key in ctx["keys"]:
                 merge_size(ctx["keys"][e.key], e)
                 return None
@@ -263,7 +261,11 @@ def pipe_sections(entries, port):
             size = match_hole_size(e.name, default=None)
             item = {"type": ITEM_FOR[e.kind], "hole": size or DEFAULT_HOLE, "sized": bool(size),
                     "spname": u"%s:%s-%d" % (port, logical, n)}
-            if e.address:
+            if e.address:                   # a repeated ADDRESS (e.g. a copied branch): exported, but flagged
+                if e.address in ctx["seen"] and e.address not in ctx["repeated"]:
+                    ctx["repeated"].add(e.address)
+                    ctx["notes"].append(u"PORT %s: ADDRESS %s is on more than one sampling point (a copied branch?) - "
+                                        u"run VESDA Sampling Address to renumber them." % (port, e.address))
                 ctx["seen"][e.address] = item
             if e.key is not None:
                 ctx["keys"][e.key] = item
@@ -495,7 +497,7 @@ class AspireRun(object):
     def __init__(self, port, entries):
         self.port, self.entries = port, entries
         self.notes = []
-        self.open_branches = []     # branch fittings with a port joined to nothing (not even within 1")
+        self.open_branches = []     # branch fittings with a port joined to nothing (not even within 1/2")
 
 
 def runs_for_device(doc, device, allowed_type_ids, types=None):
@@ -596,8 +598,10 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
                     if label in ITEM_FOR:
                         if label in (BARB, CAPILLARY):
                             found.append(entry(n, label, direction_to(point, start), cum.get(point, 0.0), point))
-                        else:
-                            found.append(entry(n, label))
+                        else:                    # same point as the run's when it copies its ADDRESS
+                            address = ec.named_value(els[n], vpl.ADDRESS_PARAM)
+                            same = address and address == ec.named_value(els[point], vpl.ADDRESS_PARAM)
+                            found.append(entry(n, label, key=point if same else None))
                 todo += [(c, n, start) for c in children(n)]
             return found
 
@@ -615,7 +619,7 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
                     drop = [b for b in branches if not has_rigid(b)]
                     entries.append(entry(cur, label, direction_to(cur, drop[0]) if drop else u"", key=cur))
                 elif label in ITEM_FOR or label in (ELBOW, UNION):          # N/A and others: left out
-                    entries.append(entry(cur, label))
+                    entries.append(entry(cur, label, key=cur if label in ITEM_FOR else None))
                 sides = [c for c in children(cur) if has_rigid(c)]
                 for d in [c for c in children(cur) if not has_rigid(c)]:
                     entries += drop_entries(cur, d)
