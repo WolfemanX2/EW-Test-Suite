@@ -4,7 +4,7 @@ pyRevit extension with conduit routing, link clash, device addressing, riser dia
 
 Every tool's settings window lives in the **Tool Configs** drop-down (its own panel at the end of the tab) and is named `<Tool Name> - Config`.
 
-The **EW Production Suite** tab holds the **Family QAQC** panel (Family Placer, Family Audit) and the Obsolete panel.
+The **EW Production Suite** tab holds the **Family QAQC** panel (Family Placer, Family Audit), the **Template Cleanup** panel (Line Audit - production tools for cleaning up a project template) and the Obsolete panel.
 
 Tools being replaced are kept in the **Obsolete** panel on the separate **EW Production Suite** tab, in three drop-downs:
 **Old Tools** (Auto Conduit, Auto-Circuit, Address SLC, Address NAC, Address Voice, NAC Coverage Checker),
@@ -17,6 +17,12 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Family%20QAQC.panel/FamilyAudit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Family%20QAQC.panel/FamilyAudit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Family Audit
 - Lists the loaded families of one category (picked like Family Placer) with their number of types, the shared parameters inside each family and the shared parameter file each one is in (matched by GUID against the current file and any other files you add, which are remembered). Also lists the shared families nested in each family and shared parameters with the same name but different GUIDs, and can save the results as a CSV file (offered after the remap step, so it shows the remapped parameters). Shared parameters not found in any file but with a parameter of the same name in one can then be remapped to that file's parameter, as can plain family parameters with a matching name (each is an option). Similar names (fuzzy match) are offered too, but each one must be confirmed; the changed families are saved to a folder you pick and can be reloaded into the project.
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Line Audit
+- Places one detail line of each chosen line style, one under the other and equally spaced, each labeled with the style's name (project's default text type). Styles are ticked in a table showing each one's color, weight and pattern; Revit's built-in styles (<Thin Lines> ...) are hidden unless **Show Revit built-in line styles** is ticked, and hidden ones are never placed.
+- **Order:** Alphabetical (your styles A-Z, then built-in ones), or Grouped by Similarity: sorted by color (black, grays, white, then by hue), then weight, then pattern (Solid first), with a color header and a blank row between colors. The table shows the order the lines will be placed in.
+- **Spacing / Line length** are distances on paper (default 1/4" and 2"), so the list reads the same at any view scale.
+- **Place in:** a new drafting view named Line Audit (numbered if one exists, then opened), or the active view, where you pick the top-left start point. Styles Revit doesn't allow for detail lines (<Room Separation>, <Sketch> ...) are skipped and listed. One Undo removes everything. The last spacing, length and choices are remembered in `%APPDATA%\pyRevit\EWTestSuite\line_audit.json`.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Routing%20and%20Addressing.panel/AutoCircuitSlc.pushbutton/icon.png" width="32" height="32" alt=""></picture> Auto Circuit - SLC - Configurable
 - Readdresses SLC devices manually or automatically along the conduit, and routes a new conduit run through devices picked in order (Route Conduit - New Conduit Route), using each device type's mounting and conduit type and each conduit type's elevation (close wall devices are joined by the shortest route). Add to Existing Circuit puts new devices after a device on the circuit, or into a run of conduit, rerouting the conduit through them. Reroute and Readdress does the same and also addresses the devices: a new route in order of selection, or new devices after the highest address or with the full circuit readdressed from the device they follow.
@@ -316,6 +322,8 @@ share are in `lib/addressing_ui.py`.
 | lib/vesdanet_riser.py | v5 |
 | lib/riser_config_editor.py | v17 |
 | lib/riser_layout.py | v34 |
+| Line Audit | v1 |
+| lib/line_styles.py | v1 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |
 | Device Shared Params | v1 |
