@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# line_styles module - version v2
+# line_styles module - version v3
 # Change log (last change first):
+#   v3 - Line Audit v5: editing - line_patterns, create_style, set_look, rename_style and delete_styles (lines
+#        moved to a replacement style first); merge now uses rename_style / the shared delete.
 #   v2 - Line Audit v2: merging - default_name / check_name (the merged style's name), curves_by_style (the lines
 #        on each style, also counted into LineStyle.lines by read_styles) and merge (moves the lines onto one style,
 #        deletes the rest, renames it - by making a new style where Revit can't rename one in place).
@@ -27,6 +29,13 @@ check_name(name, styles, merging)
 curves_by_style(doc) {graphics style id number: [CurveElement]} - every line in the project by its style
 merge(doc, keeper, others, new_name)
                      moves the others' lines onto keeper, deletes the others and renames keeper (in a transaction)
+
+Editing (each inside a transaction; each returns {'moved', 'deleted', 'renamed', 'problems'} like merge):
+line_patterns(doc)   [(pattern name, ElementId)] - Solid first, then the project's line patterns A-Z
+create_style(doc, name, rgb, weight, pattern_id)
+set_look(doc, style, rgb=None, weight=None, pattern_id=None)    None = leave that part as it is
+rename_style(doc, style, new_name)
+delete_styles(doc, styles, replacement)   lines on them move to replacement first (None: only empty ones go)
 """
 import colorsys
 
@@ -247,8 +256,12 @@ def read_styles(doc, curves=None):
     return out
 
 
-# ---------- Merging (Revit) ----------
-def _move_lines(curves, src_gs, dst_gs_el, result):
+# ---------- Editing (Revit) ----------
+def _result():
+    return {"moved": 0, "deleted": [], "renamed": False, "problems": []}
+
+
+def _move_lines(curves, src_gs, dst_gs_el, result, owner):
     """Moves every line on src_gs (id number) onto dst_gs_el. True when none were left behind."""
     from ew_common import eid_int
     stuck, first_error = [], ""
@@ -262,8 +275,8 @@ def _move_lines(curves, src_gs, dst_gs_el, result):
             first_error = first_error or str(ex)
     if stuck:
         curves[src_gs] = stuck
-        result["problems"].append(u"%d line(s) couldn't be moved off one style, so it was kept: %s" %
-                                  (len(stuck), first_error))
+        result["problems"].append(u"'%s': %d line(s) couldn't be moved, so the style was kept. %s" %
+                                  (owner, len(stuck), first_error))
     return not stuck
 
 
@@ -275,56 +288,137 @@ def _try_rename(cat, name):
     return cat.Name == name
 
 
-def merge(doc, keeper, others, new_name):
-    """Merges the line styles others (LineStyles) into keeper: their lines move onto keeper, then they are
-    deleted, and keeper is renamed new_name (None or its own name: not renamed). Built-in styles can be the keeper
-    but are never deleted or renamed. Run inside a transaction.
-    Returns {'moved': lines moved, 'deleted': [names], 'renamed': True/False, 'problems': [text]}."""
-    from Autodesk.Revit.DB import ElementId
-    from ew_common import eid_int, element_id
-    proj = _projection()
-    result = {"moved": 0, "deleted": [], "renamed": False, "problems": []}
-    keep_cat = _subcategory(doc, keeper.cat_id)
-    if keep_cat is None:
-        result["problems"].append(u"'%s' is no longer in the project." % keeper.name)
-        return result
-    keep_gs = keep_cat.GetGraphicsStyle(proj)
-    curves = curves_by_style(doc)
+def line_patterns(doc):
+    """[(name, ElementId)]: Solid first, then the project's line patterns A-Z."""
+    from Autodesk.Revit.DB import FilteredElementCollector, LinePatternElement, ElementId
+    try:
+        solid = LinePatternElement.GetSolidPatternId()
+    except Exception:
+        solid = ElementId.InvalidElementId
+    out = [(SOLID, solid)]
+    others = [(lp.Name, lp.Id) for lp in FilteredElementCollector(doc).OfClass(LinePatternElement)
+              if lp.Name and lp.Name.lower() != SOLID.lower()]
+    return out + sorted(others, key=lambda p: p[0].lower())
 
-    for o in others:
+
+def _apply(doc, cat, rgb=None, weight=None, pattern_id=None):
+    from Autodesk.Revit.DB import Color
+    proj = _projection()
+    if rgb is not None:
+        cat.LineColor = Color(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+    if weight is not None:
+        cat.SetLineWeight(int(weight), proj)
+    if pattern_id is not None:
+        cat.SetLinePatternId(pattern_id, proj)
+
+
+def create_style(doc, name, rgb, weight, pattern_id):
+    """A new line style with this look."""
+    result = _result()
+    cat = doc.Settings.Categories.NewSubcategory(_lines_category(doc), name)
+    _apply(doc, cat, rgb, weight, pattern_id)
+    return result
+
+
+def set_look(doc, style, rgb=None, weight=None, pattern_id=None):
+    """Changes a style's color / weight / pattern (None = leave as it is)."""
+    result = _result()
+    cat = _subcategory(doc, style.cat_id)
+    if cat is None:
+        result["problems"].append(u"'%s' is no longer in the project." % style.name)
+        return result
+    try:
+        _apply(doc, cat, rgb, weight, pattern_id)
+    except Exception as ex:
+        result["problems"].append(u"'%s': %s" % (style.name, ex))
+    return result
+
+
+def rename_style(doc, style, new_name, curves=None, result=None):
+    """Renames a style. Where this Revit can't rename one in place, a new style with the new name and the same look
+    takes over its lines and the old one is deleted (its id changes)."""
+    from Autodesk.Revit.DB import ElementId
+    from ew_common import eid_int
+    result = result if result is not None else _result()
+    cat = _subcategory(doc, style.cat_id)
+    if cat is None:
+        result["problems"].append(u"'%s' is no longer in the project." % style.name)
+        return result
+    if style.builtin:
+        result["problems"].append(u"'%s' is a Revit built-in style and can't be renamed." % style.name)
+        return result
+    new_name = (new_name or u"").strip()
+    if not new_name or new_name == cat.Name:
+        return result
+    if _try_rename(cat, new_name):
+        result["renamed"] = True
+        return result
+    proj = _projection()
+    try:
+        if curves is None:
+            curves = curves_by_style(doc)
+        new_cat = doc.Settings.Categories.NewSubcategory(_lines_category(doc), new_name)
+        new_cat.LineColor = cat.LineColor
+        new_cat.SetLineWeight(cat.GetLineWeight(proj), proj)
+        pid = cat.GetLinePatternId(proj)
+        if pid is not None and pid != ElementId.InvalidElementId:
+            new_cat.SetLinePatternId(pid, proj)
+        doc.Regenerate()
+        old_gs = cat.GetGraphicsStyle(proj)
+        if _move_lines(curves, eid_int(old_gs.Id), new_cat.GetGraphicsStyle(proj), result, style.name):
+            doc.Delete(cat.Id)
+        result["renamed"] = True
+    except Exception as ex:
+        result["problems"].append(u"Couldn't rename '%s' to '%s': %s" % (style.name, new_name, ex))
+    return result
+
+
+def _move_and_delete(doc, styles, target_gs, curves, result):
+    """Moves each style's lines onto target_gs (None: don't move any), then deletes the styles left empty."""
+    from ew_common import element_id
+    for o in styles:
         if o.builtin:
             result["problems"].append(u"'%s' is a Revit built-in style and can't be deleted." % o.name)
             continue
-        if o.gs_id is not None and not _move_lines(curves, o.gs_id, keep_gs, result):
-            result["problems"][-1] = u"'%s': %s" % (o.name, result["problems"][-1])
-            continue
+        if o.gs_id is not None and curves.get(o.gs_id):
+            if target_gs is None:
+                result["problems"].append(u"'%s' still has lines on it, so it was kept." % o.name)
+                continue
+            if not _move_lines(curves, o.gs_id, target_gs, result, o.name):
+                continue
         try:
             doc.Delete(element_id(o.cat_id))
             result["deleted"].append(o.name)
         except Exception as ex:
             result["problems"].append(u"'%s' couldn't be deleted: %s" % (o.name, ex))
 
-    new_name = (new_name or u"").strip()
-    if keeper.builtin or not new_name or new_name == keep_cat.Name:
+
+def delete_styles(doc, styles, replacement):
+    """Deletes the styles. Their lines move to replacement (a LineStyle) first; with replacement None only styles
+    with no lines are deleted."""
+    result = _result()
+    target = None
+    if replacement is not None:
+        cat = _subcategory(doc, replacement.cat_id)
+        if cat is None:
+            result["problems"].append(u"'%s' is no longer in the project." % replacement.name)
+            return result
+        target = cat.GetGraphicsStyle(_projection())
+    _move_and_delete(doc, styles, target, curves_by_style(doc), result)
+    return result
+
+
+def merge(doc, keeper, others, new_name):
+    """Merges the line styles others (LineStyles) into keeper: their lines move onto keeper, then they are
+    deleted, and keeper is renamed new_name (None or its own name: not renamed). Built-in styles can be the keeper
+    but are never deleted or renamed."""
+    result = _result()
+    keep_cat = _subcategory(doc, keeper.cat_id)
+    if keep_cat is None:
+        result["problems"].append(u"'%s' is no longer in the project." % keeper.name)
         return result
-    if _try_rename(keep_cat, new_name):
-        result["renamed"] = True
-        return result
-    # This Revit can't rename a line style in place: a new style with the new name and the same look takes over
-    # the lines, then the old one is deleted.
-    try:
-        new_cat = doc.Settings.Categories.NewSubcategory(_lines_category(doc), new_name)
-        new_cat.LineColor = keep_cat.LineColor
-        new_cat.SetLineWeight(keep_cat.GetLineWeight(proj), proj)
-        pid = keep_cat.GetLinePatternId(proj)
-        if pid is not None and pid != ElementId.InvalidElementId:
-            new_cat.SetLinePatternId(pid, proj)
-        doc.Regenerate()
-        if _move_lines(curves, eid_int(keep_gs.Id), new_cat.GetGraphicsStyle(proj), result):
-            doc.Delete(keep_cat.Id)
-        else:
-            result["problems"][-1] = u"'%s': %s" % (keeper.name, result["problems"][-1])
-        result["renamed"] = True
-    except Exception as ex:
-        result["problems"].append(u"Couldn't rename '%s' to '%s': %s" % (keeper.name, new_name, ex))
+    curves = curves_by_style(doc)
+    _move_and_delete(doc, others, keep_cat.GetGraphicsStyle(_projection()), curves, result)
+    if not keeper.builtin and new_name:
+        rename_style(doc, keeper, new_name, curves, result)
     return result

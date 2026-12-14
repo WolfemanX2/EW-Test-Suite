@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v4
+# Line Audit script - version v5
+# v5 - edit line styles in the table: New Style, Edit Selected (name, color, weight, pattern - several at once
+#      changes only what you set; double-click a row too) and Delete Selected (their lines move to a style you
+#      pick). Buttons are now Place / Save and Close / Close: table changes (edits, merges, deletes) stay pending
+#      until Place or Save and Close keeps them; Close (or Esc / X) undoes them after confirming
 # v4 - cancel check: the Cancel button now asks to confirm cancelling the tool too (as Esc and the window's X do),
 #      and cancelling Merge Selected's look list or name prompt asks to confirm cancelling the merge
 # v3 - fix: "cannot import name Key" on start - Esc is now checked by the key's name, no import needed
@@ -11,7 +15,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v4"
+__title__ = "Line\nAudit v5"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -22,7 +26,11 @@ __doc__ = ("Places one detail line of each line style, one under the other and e
            "<Sketch> ...) are skipped and listed. One Undo removes everything.\n\n"
            "Merge Selected (in the table) combines the highlighted line styles into one: their lines move onto "
            "it and the others are deleted. It is named <Color> - <Weight> - <Pattern> unless you type another "
-           "name; if their looks differ you choose which one to keep. Each merge is its own Undo.")
+           "name; if their looks differ you choose which one to keep.\n\n"
+           "New Style, Edit Selected (or double-click a row) and Delete Selected create, rename, recolor, "
+           "reweight, repattern and delete line styles; a deleted style's lines move to a style you pick.\n\n"
+           "Changes made in the table are kept only by Place (keeps them and places the lines) or Save and Close; "
+           "Close undoes them. Everything the tool did is one Undo.")
 
 import clr
 clr.AddReference("System.Data")             # needed before System.Data can be imported
@@ -30,10 +38,11 @@ clr.AddReference("PresentationCore")
 clr.AddReference("PresentationFramework")
 from System import Boolean, String, Int32
 from System.Data import DataTable
+from System.Windows.Media import SolidColorBrush, Color as MediaColor
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
-    XYZ, Line, Plane, SketchPlane, Transaction, TransactionGroup, FilteredElementCollector, View, ViewDrafting,
+    XYZ, Line, Plane, SketchPlane, Color, Transaction, TransactionGroup, FilteredElementCollector, View, ViewDrafting,
     ViewFamily, ViewFamilyType, ViewType, ElementTypeGroup, ElementId, TextNote, TextNoteType, TextNoteOptions,
     HorizontalTextAlignment, VerticalTextAlignment
 )
@@ -153,7 +162,7 @@ def label(view, pt, text, type_id):
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Line Audit" Width="780" Height="640" WindowStartupLocation="CenterScreen"
+        Title="Line Audit" Width="800" Height="680" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
     <Grid Margin="10">
         <Grid.RowDefinitions>
@@ -165,7 +174,7 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Tick the line styles to place. One detail line of each is placed, one under the other, labeled with the style's name, in the order shown. Hidden built-in styles are never placed. To combine styles, highlight them (Ctrl / Shift + click) and click Merge Selected."/>
+                   Text="Tick the line styles to place. One detail line of each is placed, one under the other, labeled with the style's name, in the order shown. Hidden built-in styles are never placed. To change styles, highlight rows (Ctrl / Shift + click) and use the Line Styles buttons; double-click a row to edit it. Changes are kept only by Place or Save and Close - Close undoes them."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6" LastChildFill="False">
             <TextBlock Text="Filter:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <TextBox x:Name="filter_box" Width="200" TextChanged="filter_changed" DockPanel.Dock="Left"/>
@@ -173,7 +182,7 @@ WINDOW_XAML = """
                       VerticalAlignment="Center" Checked="builtin_changed" Unchecked="builtin_changed"
                       DockPanel.Dock="Left"/>
         </DockPanel>
-        <DataGrid x:Name="grid" Grid.Row="2" AutoGenerateColumns="False"
+        <DataGrid x:Name="grid" Grid.Row="2" AutoGenerateColumns="False" MouseDoubleClick="grid_double_click"
                   CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
                   SelectionMode="Extended" SelectionUnit="FullRow"
                   GridLinesVisibility="All" HeadersVisibility="Column">
@@ -204,14 +213,25 @@ WINDOW_XAML = """
                 <DataGridTextColumn Header="Built-in" Binding="{Binding BuiltinText}" IsReadOnly="True" Width="60"/>
             </DataGrid.Columns>
         </DataGrid>
-        <DockPanel Grid.Row="3" Margin="0,8,0,0" LastChildFill="False">
-            <Button Content="Tick All" Width="80" Margin="0,0,8,0" Click="all_click" DockPanel.Dock="Left"/>
-            <Button Content="Tick None" Width="80" Margin="0,0,8,0" Click="none_click" DockPanel.Dock="Left"/>
-            <Button Content="Tick Selected" Width="90" Margin="0,0,20,0" Click="selected_click" DockPanel.Dock="Left"/>
-            <Button Content="Merge Selected" Width="110" Click="merge_click" DockPanel.Dock="Left"
-                    ToolTip="Merge the line styles highlighted in the table into one style"/>
-            <TextBlock x:Name="count_text" VerticalAlignment="Center" DockPanel.Dock="Right"/>
-        </DockPanel>
+        <StackPanel Grid.Row="3" Margin="0,8,0,0">
+            <DockPanel LastChildFill="False">
+                <Button Content="Tick All" Width="80" Margin="0,0,8,0" Click="all_click" DockPanel.Dock="Left"/>
+                <Button Content="Tick None" Width="80" Margin="0,0,8,0" Click="none_click" DockPanel.Dock="Left"/>
+                <Button Content="Tick Selected" Width="90" Click="selected_click" DockPanel.Dock="Left"/>
+                <TextBlock x:Name="count_text" VerticalAlignment="Center" DockPanel.Dock="Right"/>
+            </DockPanel>
+            <DockPanel LastChildFill="False" Margin="0,6,0,0">
+                <TextBlock Text="Line Styles:" VerticalAlignment="Center" Margin="0,0,8,0" DockPanel.Dock="Left"/>
+                <Button Content="New Style" Width="90" Margin="0,0,8,0" Click="new_click" DockPanel.Dock="Left"/>
+                <Button Content="Edit Selected" Width="100" Margin="0,0,8,0" Click="edit_click" DockPanel.Dock="Left"
+                        ToolTip="Rename or change the color, weight or pattern of the highlighted styles"/>
+                <Button Content="Delete Selected" Width="110" Margin="0,0,8,0" Click="delete_click"
+                        DockPanel.Dock="Left" ToolTip="Delete the highlighted styles (their lines move to a style you pick)"/>
+                <Button Content="Merge Selected" Width="110" Click="merge_click" DockPanel.Dock="Left"
+                        ToolTip="Merge the line styles highlighted in the table into one style"/>
+                <TextBlock x:Name="changes_text" VerticalAlignment="Center" DockPanel.Dock="Right"/>
+            </DockPanel>
+        </StackPanel>
         <Grid Grid.Row="4" Margin="0,10,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -253,19 +273,23 @@ WINDOW_XAML = """
             </GroupBox>
         </Grid>
         <DockPanel Grid.Row="5" Margin="0,10,0,0" LastChildFill="False">
-            <Button Content="Cancel" Width="80" Click="cancel_click" DockPanel.Dock="Right"/>
+            <Button Content="Close" Width="80" Click="cancel_click" DockPanel.Dock="Right"
+                    ToolTip="Close without saving: undoes the changes made in the table"/>
+            <Button Content="Save and Close" Width="110" Margin="0,0,8,0" Click="save_click" DockPanel.Dock="Right"
+                    ToolTip="Keep the changes made in the table and close without placing lines"/>
             <Button x:Name="place_btn" Content="Place" Width="80" Margin="0,0,8,0" IsDefault="True"
-                    Click="place_click" DockPanel.Dock="Right"/>
+                    Click="place_click" DockPanel.Dock="Right"
+                    ToolTip="Keep the changes made in the table and place the ticked line styles"/>
         </DockPanel>
     </Grid>
 </Window>
 """
 
 
-def confirm_cancel_merge():
-    """True if the user confirms cancelling Merge Selected (back to the table; nothing merged)."""
-    return bool(ec.alert("Cancel this merge? Nothing will be merged and you'll go back to the table.",
-                         title="Merge Selected", yes=True, no=True))
+def confirm_cancel(action):
+    """True if the user confirms cancelling an action started from the table (back to the table; nothing done)."""
+    return bool(ec.alert("Cancel this %s? Nothing will be changed and you'll go back to the table." % action,
+                         title=TITLE, yes=True, no=True))
 
 
 def _swatch(rgb):
@@ -278,8 +302,9 @@ class LineAuditWindow(forms.WPFWindow):
         self.table = None                           # events fire while the XAML loads
         forms.WPFWindow.__init__(self, WINDOW_XAML, literal_string=True)
         self.result = None
-        self.leaving = False                        # True once Place or Cancel closes the window
-        self.merged = 0
+        self.leaving = False                        # True once Place / Save and Close / a confirmed Close
+        self.outcome = None                         # 'place', 'save' or None (close without saving)
+        self.changes = 0                            # table edits made (undone by Close)
 
         table = DataTable("styles")
         for col, typ in (("Place", Boolean), ("Index", Int32), ("Name", String), ("Swatch", String),
@@ -314,6 +339,7 @@ class LineAuditWindow(forms.WPFWindow):
         else:
             self.new_radio.IsChecked = True
         self._refresh()
+        self._show_changes()
 
     def _fill(self, styles, ticked):
         """(Re)fills the table. ticked: {cat_id: bool} to keep tick boxes across a refill (new rows: ticked)."""
@@ -397,7 +423,7 @@ class LineAuditWindow(forms.WPFWindow):
                                                multiselect=False, button_name="Use This Look")
             if picked:
                 return ranked[labels.index(picked)]
-            if confirm_cancel_merge():
+            if confirm_cancel("merge"):
                 return None
 
     def _ask_name(self, keeper, chosen):
@@ -407,7 +433,7 @@ class LineAuditWindow(forms.WPFWindow):
             text = forms.ask_for_string(default=text, title="Merge Selected",
                                         prompt="Name of the merged line style (default <Color> - <Weight> - <Pattern>):")
             if text is None:
-                if confirm_cancel_merge():
+                if confirm_cancel("merge"):
                     return None
                 text = ls.default_name(keeper)
                 continue
@@ -456,15 +482,122 @@ class LineAuditWindow(forms.WPFWindow):
             ec.alert("Nothing was merged: %s" % err, title="Merge Selected")
             return
         res = holder["result"]
-        self.merged += 1
+        self._changed(res, u"Merged into '%s': %d line(s) moved, %d style(s) deleted." %
+                      (final, res["moved"], len(res["deleted"])), "Merge Selected")
+
+    # --- new / edit / delete ---
+    def _selected(self):
+        return [self.styles[int(item.Row["Index"])] for item in self.grid.SelectedItems]
+
+    def _changed(self, res, report, title, always_report=True):
+        """After a change: count it, re-read the styles into the table, report (always when there are problems)."""
+        self.changes += 1
         ticked = dict((s.cat_id, bool(r["Place"])) for s, r in zip(self.styles, self.table.Rows))
         self._fill(ls.read_styles(doc), ticked)
         self._refresh()
-        report = u"Merged into '%s': %d line(s) moved, %d style(s) deleted." % (final, res["moved"],
-                                                                                 len(res["deleted"]))
-        if res["problems"]:
-            report += u"\n\nProblems:\n" + u"\n".join(res["problems"])
-        ec.alert(report, title="Merge Selected")
+        self._show_changes()
+        if res and res["problems"]:
+            ec.alert(report + u"\n\nProblems:\n" + u"\n".join(res["problems"]), title=title)
+        elif always_report:
+            ec.alert(report, title=title)
+
+    def _show_changes(self):
+        self.changes_text.Text = ("%d unsaved change%s" % (self.changes, "" if self.changes == 1 else "s")
+                                  if self.changes else "")
+
+    def _run(self, name, work, title):
+        """work() in a transaction; the error text (shown) or None."""
+        err = ec.commit(Transaction(doc, "Line Audit - " + name), work)
+        if err:
+            ec.alert("Nothing was changed: %s" % err, title=title)
+        return err
+
+    def new_click(self, sender, args):
+        editor = StyleEditor("New Line Style", [], self.styles)
+        editor.ShowDialog()
+        r = editor.result
+        if r is None:
+            return
+        holder = {}
+
+        def work():
+            holder["res"] = ls.create_style(doc, r["name"], r["rgb"], r["weight"], r["pattern"])
+        if not self._run("New Line Style", work, "New Style"):
+            self._changed(holder["res"], u"Created '%s'." % r["name"], "New Style", always_report=False)
+
+    def grid_double_click(self, sender, args):
+        if self.grid.SelectedItems.Count == 1:
+            self.edit_click(sender, args)
+
+    def edit_click(self, sender, args):
+        chosen = self._selected()
+        if not chosen:
+            ec.alert("Highlight one or more line styles in the table (click a row; Ctrl / Shift + click for "
+                     "more), then click Edit Selected.", title="Edit Selected")
+            return
+        title = "Edit Line Style" if len(chosen) == 1 else "Edit %d Line Styles" % len(chosen)
+        editor = StyleEditor(title, chosen, self.styles)
+        editor.ShowDialog()
+        r = editor.result
+        if r is None:
+            return
+        holder = {"res": None}
+
+        def work():
+            res = None
+            for st in chosen:
+                one = ls.set_look(doc, st, r["rgb"], r["weight"], r["pattern"])
+                if res is None:
+                    res = one
+                else:
+                    res["problems"].extend(one["problems"])
+            if len(chosen) == 1 and r["name"] and r["name"] != chosen[0].name:
+                doc.Regenerate()
+                ls.rename_style(doc, chosen[0], r["name"], result=res)
+            holder["res"] = res
+        if not self._run("Edit Line Styles", work, "Edit Selected"):
+            self._changed(holder["res"], u"Updated %d line style%s." % (len(chosen), "" if len(chosen) == 1 else "s"),
+                          "Edit Selected", always_report=False)
+
+    def delete_click(self, sender, args):
+        chosen = self._selected()
+        builtins = [s for s in chosen if s.builtin]
+        chosen = [s for s in chosen if not s.builtin]
+        if not chosen:
+            ec.alert("Highlight one or more of your line styles in the table, then click Delete Selected. "
+                     "Revit's built-in styles can't be deleted.", title="Delete Selected")
+            return
+        with_lines = [s for s in chosen if s.lines]
+        replacement = None
+        if with_lines:
+            gone = set(id(s) for s in chosen)
+            options = sorted([s for s in self.styles if id(s) not in gone], key=ls.alpha_order)
+            labels = [u"%s   |   %s - %d - %s" % (s.name, ls.color_name(s.rgb), s.weight, s.pattern) for s in options]
+            n = sum(s.lines for s in with_lines)
+            while replacement is None:
+                picked = forms.SelectFromList.show(
+                    labels, title="Delete Selected - move their %d line%s to which style?" % (n, "" if n == 1 else "s"),
+                    multiselect=False, button_name="Move Lines Here")
+                if picked:
+                    replacement = options[labels.index(picked)]
+                elif confirm_cancel("delete"):
+                    return
+        msg = u"Delete %d line style%s?\n\n%s" % (len(chosen), "" if len(chosen) == 1 else "s",
+                                                   u"\n".join(s.name for s in chosen))
+        if replacement is not None:
+            msg += u"\n\nTheir %d line(s) move to '%s'." % (sum(s.lines for s in with_lines), replacement.name)
+        if builtins:
+            msg += u"\n\nSkipped (built-in): %s" % u", ".join(s.name for s in builtins)
+        if not ec.alert(msg, title="Delete Selected", yes=True, no=True):
+            return
+        holder = {}
+
+        def work():
+            holder["res"] = ls.delete_styles(doc, chosen, replacement)
+        if not self._run("Delete Line Styles", work, "Delete Selected"):
+            res = holder["res"]
+            self._changed(res, u"Deleted %d line style(s); %d line(s) moved." % (len(res["deleted"]), res["moved"]),
+                          "Delete Selected", always_report=False)
 
     # --- closing ---
     def _key_down(self, sender, args):
@@ -473,14 +606,15 @@ class LineAuditWindow(forms.WPFWindow):
             self.Close()                            # _closing asks to confirm
 
     def _closing(self, sender, args):
-        """Cancel, Esc or the window's X: confirm before cancelling the tool."""
+        """Close, Esc or the window's X: confirm before closing without saving."""
         if self.leaving:
             return
-        msg = "Cancel Line Audit? No lines will be placed."
-        if self.merged:
-            msg += "\n\nThe merges you made are kept (Undo reverses them)."
+        msg = "Close Line Audit without saving? No lines will be placed."
+        if self.changes:
+            msg += "\n\nYour %d change%s to line styles will be undone." % (self.changes,
+                                                                         "" if self.changes == 1 else "s")
         if ec.alert(msg, title=TITLE, yes=True, no=True):
-            self.leaving = True
+            self.leaving, self.outcome = True, None
         else:
             args.Cancel = True
 
@@ -508,11 +642,215 @@ class LineAuditWindow(forms.WPFWindow):
             return
         target = "active" if (self.active_radio.IsChecked and self.active_ok) else "new"
         self.result = (picked, bool(self.grouped_radio.IsChecked), spacing, length, target)
+        self.leaving, self.outcome = True, "place"
+        self.Close()
+
+    def save_click(self, sender, args):
+        self.leaving, self.outcome = True, "save"
+        self.Close()
+
+    def cancel_click(self, sender, args):
+        self.Close()                                # Close: _closing asks to confirm, then undoes the changes
+
+
+# ---------- The style editor (New Style / Edit Selected) ----------
+KEEP = "(keep each)"
+WEIGHTS = [str(w) for w in range(1, 17)]
+
+EDITOR_XAML = """
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Line Style" Width="430" SizeToContent="Height" WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="False" ResizeMode="NoResize">
+    <Grid Margin="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="note_text" Grid.Row="0" Grid.ColumnSpan="2" TextWrapping="Wrap" Margin="0,0,0,10"/>
+        <TextBlock Grid.Row="1" Text="Name:" VerticalAlignment="Center" Margin="0,0,10,6"/>
+        <TextBox x:Name="name_box" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"/>
+        <TextBlock Grid.Row="2" Text="Color:" VerticalAlignment="Center" Margin="0,0,10,6"/>
+        <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,6" LastChildFill="False">
+            <Border x:Name="swatch" Width="30" Height="16" BorderBrush="Gray" BorderThickness="1" Margin="0,0,8,0"
+                    DockPanel.Dock="Left"/>
+            <TextBlock x:Name="color_text" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+            <Button Content="Choose Color..." Width="110" Click="color_click" DockPanel.Dock="Right"/>
+        </DockPanel>
+        <TextBlock Grid.Row="3" Text="Line weight:" VerticalAlignment="Center" Margin="0,0,10,6"/>
+        <ComboBox x:Name="weight_box" Grid.Row="3" Grid.Column="1" Margin="0,0,0,6" SelectionChanged="look_changed"/>
+        <TextBlock Grid.Row="4" Text="Line pattern:" VerticalAlignment="Center" Margin="0,0,10,6"/>
+        <ComboBox x:Name="pattern_box" Grid.Row="4" Grid.Column="1" Margin="0,0,0,6" SelectionChanged="look_changed"/>
+        <DockPanel Grid.Row="5" Grid.ColumnSpan="2" Margin="0,10,0,0" LastChildFill="False">
+            <Button Content="Cancel" Width="80" Click="cancel_click" DockPanel.Dock="Right"/>
+            <Button Content="OK" Width="80" Margin="0,0,8,0" IsDefault="True" Click="ok_click" DockPanel.Dock="Right"/>
+        </DockPanel>
+    </Grid>
+</Window>
+"""
+
+
+def pick_color(rgb):
+    """Revit's color picker (Windows' on older versions) starting at rgb; the new (r, g, b) or None."""
+    try:
+        from Autodesk.Revit.UI import ColorSelectionDialog, ItemSelectionDialogResult
+        dlg = ColorSelectionDialog()
+        dlg.OriginalColor = Color(rgb[0], rgb[1], rgb[2])
+        if dlg.Show() != ItemSelectionDialogResult.Confirmed:
+            return None
+        c = dlg.SelectedColor
+        return (int(c.Red), int(c.Green), int(c.Blue))
+    except ImportError:
+        pass
+    clr.AddReference("System.Windows.Forms")
+    from System.Windows.Forms import ColorDialog, DialogResult
+    from System.Drawing import Color as DrawingColor
+    dlg = ColorDialog()
+    dlg.FullOpen = True
+    dlg.Color = DrawingColor.FromArgb(rgb[0], rgb[1], rgb[2])
+    if dlg.ShowDialog() != DialogResult.OK:
+        return None
+    return (int(dlg.Color.R), int(dlg.Color.G), int(dlg.Color.B))
+
+
+def _common(values):
+    values = list(values)
+    return values[0] if values and all(v == values[0] for v in values) else None
+
+
+class StyleEditor(forms.WPFWindow):
+    """Name, color, weight and pattern of a new style (editing=[]), one style, or several (name locked; parts
+    left at '(keep each)' stay as they are). .result = {'name', 'rgb', 'weight', 'pattern' (ElementId)} with None
+    for parts to leave alone, or None if cancelled."""
+    def __init__(self, title, editing, all_styles):
+        self.ready = False                          # events fire while the XAML loads
+        forms.WPFWindow.__init__(self, EDITOR_XAML, literal_string=True)
+        self.Title = title
+        self.editing = editing
+        self.all_styles = all_styles
+        self.result = None
+        self.leaving = False
+        self.patterns = ls.line_patterns(doc)
+        many = len(editing) > 1
+        locked = many or (len(editing) == 1 and editing[0].builtin)
+
+        if not editing:
+            self.rgb, weight, pattern = (0, 0, 0), 1, ls.SOLID
+            self.note_text.Text = "The name fills in as Color - Weight - Pattern until you type your own."
+        else:
+            self.rgb = _common(s.rgb for s in editing)
+            weight = _common(s.weight for s in editing)
+            pattern = _common(s.pattern.lower() for s in editing)
+            if many:
+                self.note_text.Text = ("Changes apply to all %d styles; parts left at %s stay as they are. "
+                                       "Names can only be changed one style at a time." % (len(editing), KEEP))
+            elif editing[0].builtin:
+                self.note_text.Text = "Revit's built-in styles can't be renamed."
+            else:
+                self.note_text.Text = "The name follows Color - Weight - Pattern while it matches it."
+
+        self.weight_box.ItemsSource = ([KEEP] if weight is None else []) + WEIGHTS
+        self.weight_box.SelectedItem = KEEP if weight is None else str(weight)
+        names = [n for n, _ in self.patterns]
+        match = [n for n in names if pattern is not None and n.lower() == pattern.lower()]
+        if not match and editing:
+            pattern = None                          # a pattern not in the list: leave it as it is
+        self.pattern_box.ItemsSource = ([KEEP] if pattern is None else []) + names
+        self.pattern_box.SelectedItem = match[0] if match else (KEEP if pattern is None else names[0])
+
+        if locked:
+            self.name_box.Text = "(each keeps its name)" if many else editing[0].name
+            self.name_box.IsEnabled = False
+        else:
+            self.name_box.Text = editing[0].name if editing else self._auto_name()
+        self.last_auto = self._auto_name()
+        self.ready = True
+        self._show_color()
+        self.Closing += self._closing
+        self.PreviewKeyDown += self._key_down
+
+    def _look(self):
+        w = self.weight_box.SelectedItem
+        p = self.pattern_box.SelectedItem
+        return (self.rgb, None if w in (None, KEEP) else int(w), None if p in (None, KEEP) else p)
+
+    def _auto_name(self):
+        rgb, w, p = self._look()
+        if rgb is None or w is None or p is None:
+            return None
+        return ls.default_name(ls.LineStyle("", rgb, w, p))
+
+    def _show_color(self):
+        if self.rgb is None:
+            self.color_text.Text = KEEP
+            self.swatch.Background = None
+        else:
+            self.color_text.Text = ls.color_name(self.rgb)
+            self.swatch.Background = SolidColorBrush(MediaColor.FromRgb(self.rgb[0], self.rgb[1], self.rgb[2]))
+
+    def _follow(self):
+        """Keeps the name in step with the look while it still reads Color - Weight - Pattern."""
+        after = self._auto_name()
+        if self.name_box.IsEnabled and after and (self.name_box.Text or "").strip() == self.last_auto:
+            self.name_box.Text = after
+        self.last_auto = after
+
+    def look_changed(self, sender, args):
+        if self.ready:
+            self._follow()
+
+    def color_click(self, sender, args):
+        picked = pick_color(self.rgb or (0, 0, 0))
+        if picked is None:
+            return
+        self.rgb = picked
+        self._show_color()
+        self._follow()
+
+    def ok_click(self, sender, args):
+        rgb, w, p = self._look()
+        name = None
+        if self.name_box.IsEnabled:
+            name = (self.name_box.Text or "").strip()
+            problem = ls.check_name(name, self.all_styles, self.editing)
+            if problem:
+                ec.alert(problem, title=self.Title)
+                return
+        pid = None
+        if p is not None:
+            pid = [i for n, i in self.patterns if n == p][0]
+        if not self.editing:                        # a new style needs every part
+            w = w or 1
+            rgb = rgb or (0, 0, 0)
+            pid = pid if pid is not None else self.patterns[0][1]
+        self.result = {"name": name, "rgb": rgb, "weight": w, "pattern": pid}
         self.leaving = True
         self.Close()
 
     def cancel_click(self, sender, args):
-        self.Close()                                # _closing asks to confirm
+        self.Close()
+
+    def _key_down(self, sender, args):
+        if str(args.Key) == "Escape":
+            args.Handled = True
+            self.Close()
+
+    def _closing(self, sender, args):
+        """Cancel, Esc or X: confirm cancelling (back to the table)."""
+        if self.leaving:
+            return
+        if confirm_cancel("new style" if not self.editing else "edit"):
+            self.leaving = True
+        else:
+            args.Cancel = True
 
 
 # ---------- Placing ----------
@@ -567,6 +905,45 @@ def summary(view, placed, skipped):
     return msg
 
 
+def ask_pick_again():
+    """Picking the start point was cancelled: True to pick again, False to stop placing (changes stay saved)."""
+    return not ec.alert("Cancel placing the lines? Your changes to line styles are still saved.",
+                        title=TITLE, yes=True, no=True)
+
+
+def run_place(window, settings, active):
+    """Places the ticked styles inside the tool's transaction group. Returns (view, placed, skipped) or None."""
+    picked, grouped, spacing, length, target = window.result
+    holder = {}
+    if target == "new":
+        def work():
+            view = new_drafting_view()
+            holder["view"] = view
+            holder["result"] = place(view, XYZ.Zero, picked, grouped, spacing, length)
+    else:
+        view = active
+        holder["view"] = view
+        ensure_work_plane(view)             # if it fails, picking says why
+        origin = None
+        while origin is None:
+            try:
+                origin = pick_start(view)
+            except Exception as ex:
+                ec.alert("Couldn't pick a point in '%s':\n%s\n\nYour changes to line styles are still saved." %
+                         (view.Name, ex), title=TITLE)
+                return None
+            if origin is None and not ask_pick_again():
+                return None
+
+        def work():
+            holder["result"] = place(view, origin, picked, grouped, spacing, length)
+    err = ec.commit(Transaction(doc, TITLE), work)
+    if err:
+        ec.alert("Nothing was placed: %s\n\nYour changes to line styles are still saved." % err, title=TITLE)
+        return None
+    return holder["view"], holder["result"][0], holder["result"][1]
+
+
 def main():
     styles = ls.read_styles(doc)
     if not styles:
@@ -574,59 +951,39 @@ def main():
         return
     settings = load_settings()
     active = doc.ActiveView
-    window = LineAuditWindow(styles, settings, active)
-    window.ShowDialog()
-    if window.result is None:
-        return
-    picked, grouped, spacing, length, target = window.result
-    settings.update({"spacing": spacing, "length": length, "grouped": grouped, "target": target,
-                     "show_builtin": bool(window.builtin_box.IsChecked)})
-    save_settings(settings)
 
+    # Everything the tool changes is in one group: Close rolls the table's changes back, Save and Close / Place
+    # keep them (one Undo).
     tg = TransactionGroup(doc, TITLE)
     tg.Start()
+    placed_in = None
     try:
-        holder = {}
-        if target == "new":
-            def work():
-                view = new_drafting_view()
-                holder["view"] = view
-                holder["result"] = place(view, XYZ.Zero, picked, grouped, spacing, length)
-        else:
-            view = active
-            ensure_work_plane(view)             # if it fails, picking says why
-            try:
-                origin = pick_start(view)
-            except Exception as ex:
-                tg.RollBack()
-                ec.alert("Couldn't pick a point in '%s':\n%s" % (view.Name, ex), title=TITLE)
-                return
-            if origin is None:
-                tg.RollBack()
-                return
-            holder["view"] = view
-
-            def work():
-                holder["result"] = place(view, origin, picked, grouped, spacing, length)
-        err = ec.commit(Transaction(doc, TITLE), work)
-        if err:
+        window = LineAuditWindow(styles, settings, active)
+        window.ShowDialog()
+        if window.outcome is None:
             tg.RollBack()
-            ec.alert("Nothing was placed: %s" % err, title=TITLE)
             return
+        settings["show_builtin"] = bool(window.builtin_box.IsChecked)
+        settings["grouped"] = bool(window.grouped_radio.IsChecked)
+        if window.outcome == "place":
+            _, grouped, spacing, length, target = window.result
+            settings.update({"spacing": spacing, "length": length, "target": target})
+            placed_in = run_place(window, settings, active)
+        save_settings(settings)
         tg.Assimilate()
     except Exception:
         if tg.HasStarted() and not tg.HasEnded():
             tg.RollBack()
         raise
 
-    view = holder["view"]
-    placed, skipped = holder["result"]
-    if target == "new":
+    if placed_in is None:
+        return
+    view, placed, skipped = placed_in
+    if view.Id != active.Id:
         try:
             uidoc.ActiveView = view
         except Exception:
             pass
     ec.alert(summary(view, placed, skipped), title=TITLE)
-
 
 main()
