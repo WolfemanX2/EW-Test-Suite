@@ -24,7 +24,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - **Merge Selected:** highlight two or more styles in the table (Ctrl / Shift + click) and they are combined into one: their lines move onto it and the others are deleted. If their color / weight / pattern differ you pick which look to keep; the name defaults to `<Color> - <Weight> - <Pattern>` (e.g. `Red - 3 - Solid`) and can be typed over. One built-in style can be in a merge (the others merge into it, its name stays). The table refreshes after it.
 - **New Style / Edit Selected / Delete Selected:** create a style (name, color, weight 1-16, pattern; the name fills in as `<Color> - <Weight> - <Pattern>` until you type your own), or change the highlighted styles - one at a time for the name, several at once for color / weight / pattern (parts left at "(keep each)" stay as they are; double-click a row to edit it). Built-in styles can be recolored and reweighted but not renamed or deleted. Deleting styles that have lines asks which style their lines move to first.
 - **Place / Save and Close / Close:** changes made in the table (new, edited, merged and deleted styles) are only kept by **Place** (keeps them and places the lines) or **Save and Close**. **Close** (also Esc or the window's X) asks to confirm, then undoes them. Everything one run did is one Undo.
-- Cancelling a prompt opened from the table (the look list, a name, the editor, the delete list) asks to confirm, then goes back to the table.
+- Cancelling a prompt opened from the table (the look list, a name, the editor, the delete list) goes straight back to the table.
 - **Spacing / Line length** are distances on paper (default 1/4" and 2"), so the list reads the same at any view scale.
 - **Place in:** a new drafting view named Line Audit (numbered if one exists, then opened), or the active view, where you pick the top-left start point. Styles Revit doesn't allow for detail lines (<Room Separation>, <Sketch> ...) are skipped and listed. One Undo removes everything. The last spacing, length and choices are remembered in `%APPDATA%\pyRevit\EWTestSuite\line_audit.json`.
 
@@ -326,7 +326,7 @@ share are in `lib/addressing_ui.py`.
 | lib/vesdanet_riser.py | v5 |
 | lib/riser_config_editor.py | v19 |
 | lib/riser_layout.py | v34 |
-| Line Audit | v6 |
+| Line Audit | v7 |
 | lib/line_styles.py | v3 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v6
+# Line Audit script - version v7
+# v7 - sub-menus (Merge Selected's look list and name prompt, the style editor, Delete Selected's list) close
+#      straight back to the table without a confirm question; only closing the table / the start-point pick ask
 # v6 - cancel questions use the shared wording (ew_common v15): Cancel the Tool / Go Back for closing the table or
 #      the start-point pick, Cancel the <Merge / Edit / ...> / Go Back for prompts opened from the table
 # v5 - edit line styles in the table: New Style, Edit Selected (name, color, weight, pattern - several at once
@@ -17,7 +19,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v6"
+__title__ = "Line\nAudit v7"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -288,15 +290,6 @@ WINDOW_XAML = """
 """
 
 
-def confirm_cancel(action):
-    """True if the user confirms cancelling an action started from the table (back to the table; nothing done).
-    Same layout as ew_common.confirm_cancel, which cancels the whole tool."""
-    cancel = "Cancel the %s" % action.title()
-    answer = ec.alert("Cancel this %s? Nothing will be changed and you'll go back to the table." % action,
-                      title=TITLE, options=[cancel, ec.GO_BACK])
-    return answer != ec.GO_BACK
-
-
 def _swatch(rgb):
     return "#%02X%02X%02X" % tuple(rgb)
 
@@ -422,14 +415,9 @@ class LineAuditWindow(forms.WPFWindow):
         for s in ranked:
             labels.append(u"%s   |   %s - %d - %s   |   %d line%s" % (s.name, ls.color_name(s.rgb), s.weight,
                                                                      s.pattern, s.lines, "" if s.lines == 1 else "s"))
-        while True:
-            picked = forms.SelectFromList.show(labels,
-                                               title="Merge Selected - which look should the merged style keep?",
-                                               multiselect=False, button_name="Use This Look")
-            if picked:
-                return ranked[labels.index(picked)]
-            if confirm_cancel("merge"):
-                return None
+        picked = forms.SelectFromList.show(labels, title="Merge Selected - which look should the merged style keep?",
+                                           multiselect=False, button_name="Use This Look")
+        return ranked[labels.index(picked)] if picked else None
 
     def _ask_name(self, keeper, chosen):
         """The merged style's name, checked. None if cancelled."""
@@ -438,10 +426,7 @@ class LineAuditWindow(forms.WPFWindow):
             text = forms.ask_for_string(default=text, title="Merge Selected",
                                         prompt="Name of the merged line style (default <Color> - <Weight> - <Pattern>):")
             if text is None:
-                if confirm_cancel("merge"):
-                    return None
-                text = ls.default_name(keeper)
-                continue
+                return None
             text = text.strip()
             problem = ls.check_name(text, self.styles, chosen)
             if problem is None:
@@ -579,14 +564,12 @@ class LineAuditWindow(forms.WPFWindow):
             options = sorted([s for s in self.styles if id(s) not in gone], key=ls.alpha_order)
             labels = [u"%s   |   %s - %d - %s" % (s.name, ls.color_name(s.rgb), s.weight, s.pattern) for s in options]
             n = sum(s.lines for s in with_lines)
-            while replacement is None:
-                picked = forms.SelectFromList.show(
-                    labels, title="Delete Selected - move their %d line%s to which style?" % (n, "" if n == 1 else "s"),
-                    multiselect=False, button_name="Move Lines Here")
-                if picked:
-                    replacement = options[labels.index(picked)]
-                elif confirm_cancel("delete"):
-                    return
+            picked = forms.SelectFromList.show(
+                labels, title="Delete Selected - move their %d line%s to which style?" % (n, "" if n == 1 else "s"),
+                multiselect=False, button_name="Move Lines Here")
+            if not picked:
+                return
+            replacement = options[labels.index(picked)]
         msg = u"Delete %d line style%s?\n\n%s" % (len(chosen), "" if len(chosen) == 1 else "s",
                                                    u"\n".join(s.name for s in chosen))
         if replacement is not None:
@@ -742,7 +725,6 @@ class StyleEditor(forms.WPFWindow):
         self.editing = editing
         self.all_styles = all_styles
         self.result = None
-        self.leaving = False
         self.patterns = ls.line_patterns(doc)
         many = len(editing) > 1
         locked = many or (len(editing) == 1 and editing[0].builtin)
@@ -779,7 +761,6 @@ class StyleEditor(forms.WPFWindow):
         self.last_auto = self._auto_name()
         self.ready = True
         self._show_color()
-        self.Closing += self._closing
         self.PreviewKeyDown += self._key_down
 
     def _look(self):
@@ -837,7 +818,6 @@ class StyleEditor(forms.WPFWindow):
             rgb = rgb or (0, 0, 0)
             pid = pid if pid is not None else self.patterns[0][1]
         self.result = {"name": name, "rgb": rgb, "weight": w, "pattern": pid}
-        self.leaving = True
         self.Close()
 
     def cancel_click(self, sender, args):
@@ -847,15 +827,6 @@ class StyleEditor(forms.WPFWindow):
         if str(args.Key) == "Escape":
             args.Handled = True
             self.Close()
-
-    def _closing(self, sender, args):
-        """Cancel, Esc or X: confirm cancelling (back to the table)."""
-        if self.leaving:
-            return
-        if confirm_cancel("new style" if not self.editing else "edit"):
-            self.leaving = True
-        else:
-            args.Cancel = True
 
 
 # ---------- Placing ----------
