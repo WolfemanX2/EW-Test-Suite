@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v1
+# Line Audit script - version v2
+# v2 - Merge Selected: the line styles highlighted in the table are merged into one (lines moved onto it, the
+#      rest deleted), named '<Color> - <Weight> - <Pattern>' unless another name is typed; when their looks differ,
+#      you pick which style's color / weight / pattern is kept. New Lines column (lines using each style). Esc or
+#      closing the table asks to confirm cancelling the tool.
 # v1 - new: places one detail line of each chosen line style, spaced equally, labeled with the style's name, in a
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v1"
+__title__ = "Line\nAudit v2"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -12,7 +16,10 @@ __doc__ = ("Places one detail line of each line style, one under the other and e
            "pattern, with a header and a gap between colors), and set the spacing and line length as distances "
            "on paper. Then place them in a new drafting view (named Line Audit) or in the active view, where you "
            "pick the top-left start point. Styles Revit doesn't allow for detail lines (<Room Separation>, "
-           "<Sketch> ...) are skipped and listed. One Undo removes everything.")
+           "<Sketch> ...) are skipped and listed. One Undo removes everything.\n\n"
+           "Merge Selected (in the table) combines the highlighted line styles into one: their lines move onto "
+           "it and the others are deleted. It is named <Color> - <Weight> - <Pattern> unless you type another "
+           "name; if their looks differ you choose which one to keep. Each merge is its own Undo.")
 
 import clr
 clr.AddReference("System.Data")             # needed before System.Data can be imported
@@ -20,6 +27,7 @@ clr.AddReference("PresentationCore")
 clr.AddReference("PresentationFramework")
 from System import Boolean, String, Int32
 from System.Data import DataTable
+from System.Windows.Input import Key
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
@@ -155,7 +163,7 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Tick the line styles to place. One detail line of each is placed, one under the other, labeled with the style's name, in the order shown. Hidden built-in styles are never placed."/>
+                   Text="Tick the line styles to place. One detail line of each is placed, one under the other, labeled with the style's name, in the order shown. Hidden built-in styles are never placed. To combine styles, highlight them (Ctrl / Shift + click) and click Merge Selected."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6" LastChildFill="False">
             <TextBlock Text="Filter:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <TextBox x:Name="filter_box" Width="200" TextChanged="filter_changed" DockPanel.Dock="Left"/>
@@ -190,13 +198,16 @@ WINDOW_XAML = """
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Weight" Binding="{Binding Weight}" IsReadOnly="True" Width="60"/>
                 <DataGridTextColumn Header="Pattern" Binding="{Binding Pattern}" IsReadOnly="True" Width="*"/>
+                <DataGridTextColumn Header="Lines" Binding="{Binding Lines}" IsReadOnly="True" Width="55"/>
                 <DataGridTextColumn Header="Built-in" Binding="{Binding BuiltinText}" IsReadOnly="True" Width="60"/>
             </DataGrid.Columns>
         </DataGrid>
         <DockPanel Grid.Row="3" Margin="0,8,0,0" LastChildFill="False">
             <Button Content="Tick All" Width="80" Margin="0,0,8,0" Click="all_click" DockPanel.Dock="Left"/>
             <Button Content="Tick None" Width="80" Margin="0,0,8,0" Click="none_click" DockPanel.Dock="Left"/>
-            <Button Content="Tick Selected" Width="90" Click="selected_click" DockPanel.Dock="Left"/>
+            <Button Content="Tick Selected" Width="90" Margin="0,0,20,0" Click="selected_click" DockPanel.Dock="Left"/>
+            <Button Content="Merge Selected" Width="110" Click="merge_click" DockPanel.Dock="Left"
+                    ToolTip="Merge the line styles highlighted in the table into one style"/>
             <TextBlock x:Name="count_text" VerticalAlignment="Center" DockPanel.Dock="Right"/>
         </DockPanel>
         <Grid Grid.Row="4" Margin="0,10,0,0">
@@ -240,7 +251,7 @@ WINDOW_XAML = """
             </GroupBox>
         </Grid>
         <DockPanel Grid.Row="5" Margin="0,10,0,0" LastChildFill="False">
-            <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
+            <Button Content="Cancel" Width="80" Click="cancel_click" DockPanel.Dock="Right"/>
             <Button x:Name="place_btn" Content="Place" Width="80" Margin="0,0,8,0" IsDefault="True"
                     Click="place_click" DockPanel.Dock="Right"/>
         </DockPanel>
@@ -259,25 +270,22 @@ class LineAuditWindow(forms.WPFWindow):
         self.table = None                           # events fire while the XAML loads
         forms.WPFWindow.__init__(self, WINDOW_XAML, literal_string=True)
         self.result = None
-        self.styles = styles
-
-        alpha = sorted(range(len(styles)), key=lambda i: ls.alpha_order(styles[i]))
-        similar = sorted(range(len(styles)), key=lambda i: ls.similarity_order(styles[i]))
-        alpha_pos = dict((i, n) for n, i in enumerate(alpha))
-        similar_pos = dict((i, n) for n, i in enumerate(similar))
+        self.leaving = False                        # True once Place or Cancel closes the window
+        self.merged = 0
 
         table = DataTable("styles")
         for col, typ in (("Place", Boolean), ("Index", Int32), ("Name", String), ("Swatch", String),
-                         ("Color", String), ("Weight", Int32), ("Pattern", String), ("Builtin", Boolean),
-                         ("BuiltinText", String), ("AlphaOrder", Int32), ("GroupOrder", Int32)):
+                         ("Color", String), ("Weight", Int32), ("Pattern", String), ("Lines", Int32),
+                         ("Builtin", Boolean), ("BuiltinText", String), ("AlphaOrder", Int32),
+                         ("GroupOrder", Int32)):
             table.Columns.Add(col, clr.GetClrType(typ))
-        for i, s in enumerate(styles):
-            table.Rows.Add(True, i, s.name, _swatch(s.rgb), ls.color_name(s.rgb), s.weight, s.pattern,
-                           s.builtin, "Yes" if s.builtin else "No", alpha_pos[i], similar_pos[i])
         self.table = table
+        self._fill(styles, {})
         self.view = table.DefaultView
         self.grid.ItemsSource = self.view
         table.ColumnChanged += self._ticked_changed
+        self.Closing += self._closing
+        self.PreviewKeyDown += self._key_down
 
         self.spacing_box.Text = ec.format_length(doc, settings["spacing"])
         self.length_box.Text = ec.format_length(doc, settings["length"])
@@ -298,6 +306,19 @@ class LineAuditWindow(forms.WPFWindow):
         else:
             self.new_radio.IsChecked = True
         self._refresh()
+
+    def _fill(self, styles, ticked):
+        """(Re)fills the table. ticked: {cat_id: bool} to keep tick boxes across a refill (new rows: ticked)."""
+        self.styles = styles
+        alpha = sorted(range(len(styles)), key=lambda i: ls.alpha_order(styles[i]))
+        similar = sorted(range(len(styles)), key=lambda i: ls.similarity_order(styles[i]))
+        alpha_pos = dict((i, n) for n, i in enumerate(alpha))
+        similar_pos = dict((i, n) for n, i in enumerate(similar))
+        self.table.Rows.Clear()
+        for i, s in enumerate(styles):
+            self.table.Rows.Add(ticked.get(s.cat_id, True), i, s.name, _swatch(s.rgb), ls.color_name(s.rgb),
+                                s.weight, s.pattern, s.lines, s.builtin, "Yes" if s.builtin else "No",
+                                alpha_pos[i], similar_pos[i])
 
     # --- filtering, order, counts ---
     def _refresh(self):
@@ -352,6 +373,103 @@ class LineAuditWindow(forms.WPFWindow):
         for item in list(self.view):
             item.Row["Place"] = int(item.Row["Index"]) in chosen
 
+    # --- merging ---
+    def _pick_keeper(self, chosen):
+        """The style whose color / weight / pattern the merged style keeps. None if cancelled."""
+        ranked = sorted(chosen, key=lambda s: (-s.lines, ls.alpha_order(s)))
+        if len(set(s.look() for s in chosen)) == 1:
+            return ranked[0]                        # all look the same: keep the most used
+        labels = []
+        for s in ranked:
+            labels.append(u"%s   |   %s - %d - %s   |   %d line%s" % (s.name, ls.color_name(s.rgb), s.weight,
+                                                                     s.pattern, s.lines, "" if s.lines == 1 else "s"))
+        picked = forms.SelectFromList.show(labels, title="Merge Selected - which look should the merged style keep?",
+                                           multiselect=False, button_name="Use This Look")
+        if not picked:
+            return None
+        return ranked[labels.index(picked)]
+
+    def _ask_name(self, keeper, chosen):
+        """The merged style's name, checked. None if cancelled."""
+        text = ls.default_name(keeper)
+        while True:
+            text = forms.ask_for_string(default=text, title="Merge Selected",
+                                        prompt="Name of the merged line style (default <Color> - <Weight> - <Pattern>):")
+            if text is None:
+                return None
+            text = text.strip()
+            problem = ls.check_name(text, self.styles, chosen)
+            if problem is None:
+                return text
+            ec.alert(problem, title="Merge Selected")
+
+    def merge_click(self, sender, args):
+        chosen = [self.styles[int(item.Row["Index"])] for item in self.grid.SelectedItems]
+        if len(chosen) < 2:
+            ec.alert("Highlight two or more line styles in the table (Ctrl / Shift + click the rows), then click "
+                     "Merge Selected.", title="Merge Selected")
+            return
+        builtins = [s for s in chosen if s.builtin]
+        if len(builtins) > 1:
+            ec.alert("Only one Revit built-in style can be in a merge (built-in styles can't be deleted):\n%s" %
+                     "\n".join(s.name for s in builtins), title="Merge Selected")
+            return
+        if builtins:
+            keeper, name = builtins[0], None        # merge into the built-in style; its name can't change
+        else:
+            keeper = self._pick_keeper(chosen)
+            if keeper is None:
+                return
+            name = self._ask_name(keeper, chosen)
+            if name is None:
+                return
+        others = [s for s in chosen if s is not keeper]
+        final = name or keeper.name
+        total = sum(s.lines for s in chosen)
+        msg = (u"Merge %d line styles into '%s' (%s - %d - %s)?\n\nKept: %s%s\nDeleted: %s\nLines moved onto it: %d" %
+               (len(chosen), final, ls.color_name(keeper.rgb), keeper.weight, keeper.pattern, keeper.name,
+                u" (renamed)" if name and name != keeper.name else u"", u", ".join(s.name for s in others),
+                total - keeper.lines))
+        if not ec.alert(msg, title="Merge Selected", yes=True, no=True):
+            return
+
+        holder = {}
+
+        def work():
+            holder["result"] = ls.merge(doc, keeper, others, name)
+        err = ec.commit(Transaction(doc, "Line Audit - Merge Line Styles"), work)
+        if err:
+            ec.alert("Nothing was merged: %s" % err, title="Merge Selected")
+            return
+        res = holder["result"]
+        self.merged += 1
+        ticked = dict((s.cat_id, bool(r["Place"])) for s, r in zip(self.styles, self.table.Rows))
+        self._fill(ls.read_styles(doc), ticked)
+        self._refresh()
+        report = u"Merged into '%s': %d line(s) moved, %d style(s) deleted." % (final, res["moved"],
+                                                                                 len(res["deleted"]))
+        if res["problems"]:
+            report += u"\n\nProblems:\n" + u"\n".join(res["problems"])
+        ec.alert(report, title="Merge Selected")
+
+    # --- closing ---
+    def _key_down(self, sender, args):
+        if args.Key == Key.Escape:
+            args.Handled = True
+            self.Close()                            # _closing asks to confirm
+
+    def _closing(self, sender, args):
+        """Esc or the window's X: confirm before cancelling the tool."""
+        if self.leaving:
+            return
+        msg = "Cancel Line Audit? No lines will be placed."
+        if self.merged:
+            msg += "\n\nThe merges you made are kept (Undo reverses them)."
+        if ec.alert(msg, title=TITLE, yes=True, no=True):
+            self.leaving = True
+        else:
+            args.Cancel = True
+
     # --- finishing ---
     def _distance(self, box, label):
         value = ec.parse_length(doc, box.Text)
@@ -376,9 +494,11 @@ class LineAuditWindow(forms.WPFWindow):
             return
         target = "active" if (self.active_radio.IsChecked and self.active_ok) else "new"
         self.result = (picked, bool(self.grouped_radio.IsChecked), spacing, length, target)
+        self.leaving = True
         self.Close()
 
     def cancel_click(self, sender, args):
+        self.leaving = True
         self.Close()
 
 

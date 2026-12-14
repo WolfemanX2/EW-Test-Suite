@@ -19,8 +19,10 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Lists the loaded families of one category (picked like Family Placer) with their number of types, the shared parameters inside each family and the shared parameter file each one is in (matched by GUID against the current file and any other files you add, which are remembered). Also lists the shared families nested in each family and shared parameters with the same name but different GUIDs, and can save the results as a CSV file (offered after the remap step, so it shows the remapped parameters). Shared parameters not found in any file but with a parameter of the same name in one can then be remapped to that file's parameter, as can plain family parameters with a matching name (each is an option). Similar names (fuzzy match) are offered too, but each one must be confirmed; the changed families are saved to a folder you pick and can be reloaded into the project.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Line Audit
-- Places one detail line of each chosen line style, one under the other and equally spaced, each labeled with the style's name (project's default text type). Styles are ticked in a table showing each one's color, weight and pattern; Revit's built-in styles (<Thin Lines> ...) are hidden unless **Show Revit built-in line styles** is ticked, and hidden ones are never placed.
+- Places one detail line of each chosen line style, one under the other and equally spaced, each labeled with the style's name (project's default text type). Styles are ticked in a table showing each one's color, weight, pattern and how many lines use it; Revit's built-in styles (<Thin Lines> ...) are hidden unless **Show Revit built-in line styles** is ticked, and hidden ones are never placed.
 - **Order:** Alphabetical (your styles A-Z, then built-in ones), or Grouped by Similarity: sorted by color (black, grays, white, then by hue), then weight, then pattern (Solid first), with a color header and a blank row between colors. The table shows the order the lines will be placed in.
+- **Merge Selected:** highlight two or more styles in the table (Ctrl / Shift + click) and they are combined into one: their lines move onto it and the others are deleted. If their color / weight / pattern differ you pick which look to keep; the name defaults to `<Color> - <Weight> - <Pattern>` (e.g. `Red - 3 - Solid`) and can be typed over. One built-in style can be in a merge (the others merge into it, its name stays). Each merge is its own Undo, and the table refreshes after it.
+- Esc or closing the table asks to confirm cancelling the tool.
 - **Spacing / Line length** are distances on paper (default 1/4" and 2"), so the list reads the same at any view scale.
 - **Place in:** a new drafting view named Line Audit (numbered if one exists, then opened), or the active view, where you pick the top-left start point. Styles Revit doesn't allow for detail lines (<Room Separation>, <Sketch> ...) are skipped and listed. One Undo removes everything. The last spacing, length and choices are remembered in `%APPDATA%\pyRevit\EWTestSuite\line_audit.json`.
 
@@ -322,8 +324,8 @@ share are in `lib/addressing_ui.py`.
 | lib/vesdanet_riser.py | v5 |
 | lib/riser_config_editor.py | v17 |
 | lib/riser_layout.py | v34 |
-| Line Audit | v1 |
-| lib/line_styles.py | v1 |
+| Line Audit | v2 |
+| lib/line_styles.py | v2 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |
 | Device Shared Params | v1 |

@@ -45,6 +45,25 @@ class Orders(unittest.TestCase):
                          ["b1", "b1center", "b1dash", "b3", "r1", "r6"])
 
 
+class MergeNames(unittest.TestCase):
+    def test_default_name(self):
+        self.assertEqual(ls.default_name(S("x", RED, 3)), "Red - 3 - Solid")
+        self.assertEqual(ls.default_name(S("x", (12, 34, 56), 1, "Dash 1/8\"")), "RGB 12-34-56 - 1 - Dash 1/8\"")
+
+    def test_name_rules(self):
+        a, b, c = S("A"), S("B"), S("Red - 3 - Solid")
+        everything = [a, b, c]
+        self.assertIsNone(ls.check_name("New", everything, [a, b]))
+        self.assertIsNone(ls.check_name("a", everything, [a, b]))           # a merged style's name is free
+        self.assertIn("already", ls.check_name("red - 3 - solid", everything, [a, b]))
+        self.assertIn("blank", ls.check_name("  ", everything, [a, b]))
+        self.assertIn("contain", ls.check_name("A:B", everything, [a, b]))
+
+    def test_look(self):
+        self.assertEqual(S("a", RED, 1, "Solid").look(), S("b", RED, 1, "solid").look())
+        self.assertNotEqual(S("a", RED, 1).look(), S("b", RED, 2).look())
+
+
 class Layout(unittest.TestCase):
     def test_alphabetical_equal_spacing(self):
         rows = ls.layout([S("B"), S("A"), S("C")], False, 2.0)
