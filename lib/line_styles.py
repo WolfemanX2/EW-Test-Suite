@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# line_styles module - version v4
+# line_styles module - version v5
 # Change log (last change first):
+#   v5 - Line Audit v9: duplicating - copy_name ('<name> Copy', numbered if taken) and duplicate_style.
 #   v4 - Line Audit v8: layout keeps the order it is given (the table's sort); grouped adds a header and a gap where
 #        the color changes.
 #   v3 - Line Audit v5: editing - line_patterns, create_style, set_look, rename_style and delete_styles (lines
@@ -26,6 +27,7 @@ layout(styles, grouped, spacing)
 
 Merging:
 default_name(style)  '<Color> - <Weight> - <Pattern>', e.g. 'Red - 3 - Solid'
+copy_name(name, taken) '<name> Copy', or '<name> Copy 2' ... - not in taken (built-in names lose their < >)
 check_name(name, styles, merging)
                      why a merged style can't take this name, or None if it can
 curves_by_style(doc) {graphics style id number: [CurveElement]} - every line in the project by its style
@@ -35,6 +37,7 @@ merge(doc, keeper, others, new_name)
 Editing (each inside a transaction; each returns {'moved', 'deleted', 'renamed', 'problems'} like merge):
 line_patterns(doc)   [(pattern name, ElementId)] - Solid first, then the project's line patterns A-Z
 create_style(doc, name, rgb, weight, pattern_id)
+duplicate_style(doc, style, name)   a new style with style's color, weight and pattern
 set_look(doc, style, rgb=None, weight=None, pattern_id=None)    None = leave that part as it is
 rename_style(doc, style, new_name)
 delete_styles(doc, styles, replacement)   lines on them move to replacement first (None: only empty ones go)
@@ -143,6 +146,17 @@ def default_name(style):
 
 def clean_name(text):
     return u"".join(c for c in (text or u"") if c not in BAD_CHARS).strip()
+
+
+def copy_name(name, taken):
+    """'<name> Copy', then '<name> Copy 2', '<name> Copy 3' ... whichever isn't in taken (case ignored)."""
+    base = clean_name(name) or u"Line Style"
+    used = set(t.lower() for t in taken)
+    cand, i = u"%s Copy" % base, 2
+    while cand.lower() in used:
+        cand = u"%s Copy %d" % (base, i)
+        i += 1
+    return cand
 
 
 def check_name(name, styles, merging):
@@ -315,6 +329,27 @@ def create_style(doc, name, rgb, weight, pattern_id):
     result = _result()
     cat = doc.Settings.Categories.NewSubcategory(_lines_category(doc), name)
     _apply(doc, cat, rgb, weight, pattern_id)
+    return result
+
+
+def duplicate_style(doc, style, name):
+    """A new style called name with style's color, weight and pattern (read from the project, not the table)."""
+    from Autodesk.Revit.DB import ElementId
+    result = _result()
+    src = _subcategory(doc, style.cat_id)
+    if src is None:
+        result["problems"].append(u"'%s' is no longer in the project." % style.name)
+        return result
+    proj = _projection()
+    try:
+        cat = doc.Settings.Categories.NewSubcategory(_lines_category(doc), name)
+        cat.LineColor = src.LineColor
+        cat.SetLineWeight(src.GetLineWeight(proj), proj)
+        pid = src.GetLinePatternId(proj)
+        if pid is not None and pid != ElementId.InvalidElementId:
+            cat.SetLinePatternId(pid, proj)
+    except Exception as ex:
+        result["problems"].append(u"Couldn't copy '%s' as '%s': %s" % (style.name, name, ex))
     return result
 
 

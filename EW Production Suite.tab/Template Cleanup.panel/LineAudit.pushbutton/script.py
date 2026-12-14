@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v8
+# Line Audit script - version v9
+# v9 - Duplicate Selected: one highlighted style opens the style editor filled in from it (name '<name> Copy',
+#      everything editable); several are copied as they are, each named '<name> Copy' (numbered if taken)
 # v8 - sort by clicking a column header (click again to reverse) instead of the Order buttons; lines are placed in
 #      the order shown. Sorting by Color sorts by color, then weight, then pattern and places a header and a gap
 #      between colors (the old Grouped by Similarity). The last sort is remembered
@@ -22,7 +24,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v8"
+__title__ = "Line\nAudit v9"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -34,7 +36,8 @@ __doc__ = ("Places one detail line of each line style, one under the other and e
            "Merge Selected (in the table) combines the highlighted line styles into one: their lines move onto "
            "it and the others are deleted. It is named <Color> - <Weight> - <Pattern> unless you type another "
            "name; if their looks differ you choose which one to keep.\n\n"
-           "New Style, Edit Selected (or double-click a row) and Delete Selected create, rename, recolor, "
+           "New Style, Duplicate Selected, Edit Selected (or double-click a row) and Delete Selected create, "
+           "copy, rename, recolor, "
            "reweight, repattern and delete line styles; a deleted style's lines move to a style you pick.\n\n"
            "Changes made in the table are kept only by Place (keeps them and places the lines) or Save and Close; "
            "Close undoes them. Everything the tool did is one Undo.")
@@ -170,7 +173,7 @@ def label(view, pt, text, type_id):
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Line Audit" Width="800" Height="680" WindowStartupLocation="CenterScreen"
+        Title="Line Audit" Width="860" Height="680" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
     <Grid Margin="10">
         <Grid.RowDefinitions>
@@ -231,6 +234,8 @@ WINDOW_XAML = """
             <DockPanel LastChildFill="False" Margin="0,6,0,0">
                 <TextBlock Text="Line Styles:" VerticalAlignment="Center" Margin="0,0,8,0" DockPanel.Dock="Left"/>
                 <Button Content="New Style" Width="90" Margin="0,0,8,0" Click="new_click" DockPanel.Dock="Left"/>
+                <Button Content="Duplicate Selected" Width="125" Margin="0,0,8,0" Click="duplicate_click"
+                        DockPanel.Dock="Left" ToolTip="Copy the highlighted styles (one: edit the copy before it is made)"/>
                 <Button Content="Edit Selected" Width="100" Margin="0,0,8,0" Click="edit_click" DockPanel.Dock="Left"
                         ToolTip="Rename or change the color, weight or pattern of the highlighted styles"/>
                 <Button Content="Delete Selected" Width="110" Margin="0,0,8,0" Click="delete_click"
@@ -544,6 +549,46 @@ class LineAuditWindow(forms.WPFWindow):
         if not self._run("New Line Style", work, "New Style"):
             self._changed(holder["res"], u"Created '%s'." % r["name"], "New Style", always_report=False)
 
+    def duplicate_click(self, sender, args):
+        chosen = self._selected()
+        if not chosen:
+            ec.alert("Highlight one or more line styles in the table, then click Duplicate Selected.",
+                     title="Duplicate Selected")
+            return
+        if len(chosen) == 1:
+            editor = StyleEditor("Duplicate Line Style", [], self.styles, source=chosen[0])
+            editor.ShowDialog()
+            r = editor.result
+            if r is None:
+                return
+            holder = {}
+
+            def work():
+                holder["res"] = ls.create_style(doc, r["name"], r["rgb"], r["weight"], r["pattern"])
+            if not self._run("Duplicate Line Style", work, "Duplicate Selected"):
+                self._changed(holder["res"], u"Created '%s'." % r["name"], "Duplicate Selected", always_report=False)
+            return
+        taken = [s.name for s in self.styles]
+        plan = []
+        for st in chosen:
+            name = ls.copy_name(st.name, taken)
+            taken.append(name)
+            plan.append((st, name))
+        holder = {}
+
+        def work():
+            res = None
+            for st, name in plan:
+                one = ls.duplicate_style(doc, st, name)
+                if res is None:
+                    res = one
+                else:
+                    res["problems"].extend(one["problems"])
+            holder["res"] = res
+        if not self._run("Duplicate Line Styles", work, "Duplicate Selected"):
+            self._changed(holder["res"], u"Created %d copies:\n%s" % (len(plan), u"\n".join(n for _, n in plan)),
+                          "Duplicate Selected")
+
     def grid_double_click(self, sender, args):
         if self.grid.SelectedItems.Count == 1:
             self.edit_click(sender, args)
@@ -745,9 +790,9 @@ def _common(values):
 
 class StyleEditor(forms.WPFWindow):
     """Name, color, weight and pattern of a new style (editing=[]), one style, or several (name locked; parts
-    left at '(keep each)' stay as they are). .result = {'name', 'rgb', 'weight', 'pattern' (ElementId)} with None
+    left at '(keep each)' stay as they are). source: a style to start a new one from (Duplicate Selected). .result = {'name', 'rgb', 'weight', 'pattern' (ElementId)} with None
     for parts to leave alone, or None if cancelled."""
-    def __init__(self, title, editing, all_styles):
+    def __init__(self, title, editing, all_styles, source=None):
         self.ready = False                          # events fire while the XAML loads
         forms.WPFWindow.__init__(self, EDITOR_XAML, literal_string=True)
         self.Title = title
@@ -758,7 +803,10 @@ class StyleEditor(forms.WPFWindow):
         many = len(editing) > 1
         locked = many or (len(editing) == 1 and editing[0].builtin)
 
-        if not editing:
+        if source is not None:
+            self.rgb, weight, pattern = source.rgb, source.weight, source.pattern
+            self.note_text.Text = "A copy of '%s'. Change anything before it is made." % source.name
+        elif not editing:
             self.rgb, weight, pattern = (0, 0, 0), 1, ls.SOLID
             self.note_text.Text = "The name fills in as Color - Weight - Pattern until you type your own."
         else:
@@ -786,7 +834,10 @@ class StyleEditor(forms.WPFWindow):
             self.name_box.Text = "(each keeps its name)" if many else editing[0].name
             self.name_box.IsEnabled = False
         else:
-            self.name_box.Text = editing[0].name if editing else self._auto_name()
+            if source is not None:
+                self.name_box.Text = ls.copy_name(source.name, [s.name for s in all_styles])
+            else:
+                self.name_box.Text = editing[0].name if editing else self._auto_name()
         self.last_auto = self._auto_name()
         self.ready = True
         self._show_color()

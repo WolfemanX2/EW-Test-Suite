@@ -59,6 +59,11 @@ class MergeNames(unittest.TestCase):
         self.assertIn("blank", ls.check_name("  ", everything, [a, b]))
         self.assertIn("contain", ls.check_name("A:B", everything, [a, b]))
 
+    def test_copy_name(self):
+        self.assertEqual(ls.copy_name("Red", ["Red"]), "Red Copy")
+        self.assertEqual(ls.copy_name("Red", ["Red", "red copy", "Red Copy 2"]), "Red Copy 3")
+        self.assertEqual(ls.copy_name("<Thin Lines>", []), "Thin Lines Copy")
+
     def test_look(self):
         self.assertEqual(S("a", RED, 1, "Solid").look(), S("b", RED, 1, "solid").look())
         self.assertNotEqual(S("a", RED, 1).look(), S("b", RED, 2).look())
