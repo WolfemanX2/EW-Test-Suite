@@ -324,7 +324,7 @@ share are in `lib/addressing_ui.py`.
 | lib/vesdanet_riser.py | v5 |
 | lib/riser_config_editor.py | v17 |
 | lib/riser_layout.py | v34 |
-| Line Audit | v2 |
+| Line Audit | v3 |
 | lib/line_styles.py | v2 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |

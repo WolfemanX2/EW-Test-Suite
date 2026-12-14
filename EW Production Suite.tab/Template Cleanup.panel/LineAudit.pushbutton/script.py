@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v2
+# Line Audit script - version v3
+# v3 - fix: "cannot import name Key" on start - Esc is now checked by the key's name, no import needed
 # v2 - Merge Selected: the line styles highlighted in the table are merged into one (lines moved onto it, the
 #      rest deleted), named '<Color> - <Weight> - <Pattern>' unless another name is typed; when their looks differ,
 #      you pick which style's color / weight / pattern is kept. New Lines column (lines using each style). Esc or
@@ -8,7 +9,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v2"
+__title__ = "Line\nAudit v3"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -27,7 +28,6 @@ clr.AddReference("PresentationCore")
 clr.AddReference("PresentationFramework")
 from System import Boolean, String, Int32
 from System.Data import DataTable
-from System.Windows.Input import Key
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
@@ -454,7 +454,7 @@ class LineAuditWindow(forms.WPFWindow):
 
     # --- closing ---
     def _key_down(self, sender, args):
-        if args.Key == Key.Escape:
+        if str(args.Key) == "Escape":           # by name: Key needs WindowsBase loaded
             args.Handled = True
             self.Close()                            # _closing asks to confirm
 
