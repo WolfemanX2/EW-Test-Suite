@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v26
+# vesda_pipe_lengths module - version v29
 # Change log (last change first):
+#   v29 - Auto-Aspire v22: the exhaust - a pipe connector on the bottom of the detector (pointing down the
+#         family's up axis) - is not a run (run_starts leaves it out, so trace_runs too: no PORT # or sampling
+#         addresses); exhaust_connectors, exhaust_length (feet of pipe off it).
 #   v26 - VESDA Sampling Address v20: the :size of a point on the run with a Capillary off it by flex (e.g. a
 #         Barb) comes from the Capillary's type name (the point's own only when the Capillary's has none), as
 #         Auto-Aspire sizes them; the Capillary copies that address.
@@ -10,9 +13,6 @@
 #   v23 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15): pick_detectors asks Select Single Instance /
 #         Select Multiple Instances itself (several=None) unless detectors are selected already; address_types_lower
 #         removed (vps.address_types_resolver); ask_undefined checks each type once; unused via_flex removed.
-#   v22 - VESDA Sampling Address v16 / Auto-Aspire v14: ask_undefined - each fitting type on the runs with no Aspire
-#         Fitting Type is shown (zoomed to one) and asked for, Remember Choice saving it on the type; address_plan
-#         takes those answers (types=).
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -397,14 +397,58 @@ def bend_direction(run, i, el, axes):
     return name(main), [name(b) for b in branches]
 
 
-def run_starts(device):
-    """The elements joined to each pipe connector of the device: [(connector index, element)]."""
+def exhaust_connectors(device):
+    """{index} of the device's pipe connectors on its bottom (pointing down the family's up axis): the exhaust."""
     import conduit_trace as ct
+    up = detector_axes(device)[2]
+    out = set()
+    for i, c in enumerate(ct.conduit_connectors(device, ct.PIPING)):
+        try:
+            z = _xyz(c.CoordinateSystem.BasisZ)
+            if sum(a * b for a, b in zip(z, up)) < -0.7:
+                out.add(i)
+        except Exception:
+            pass
+    return out
+
+
+def run_starts(device, exhaust=False):
+    """The elements joined to each pipe connector of the device: [(connector index, element)]. The exhaust
+    connector (bottom of the detector) is left out - it isn't a sampling run; exhaust=True gives only it."""
+    import conduit_trace as ct
+    bottom = exhaust_connectors(device)
     out = []
     for i, group in enumerate(ct.connected_elements(device, ct.PIPING, ct.PIPE_GAP)):
+        if (i in bottom) != bool(exhaust):
+            continue
         for el in group:
             out.append((i, el))
     return out
+
+
+def exhaust_length(device):
+    """Feet of pipe and flex pipe off the detector's exhaust connector (any pipe type), or None with no exhaust
+    pipe."""
+    import conduit_trace as ct
+    from Autodesk.Revit.DB import BuiltInCategory
+    from Autodesk.Revit.DB.Plumbing import Pipe, FlexPipe
+
+    def enter(n):
+        return isinstance(n, (Pipe, FlexPipe)) or _cat_is(n, BuiltInCategory.OST_PipeFitting) \
+            or _cat_is(n, BuiltInCategory.OST_PipeAccessory)
+
+    total, found, seen = 0.0, False, set()
+    for _, start in run_starts(device, exhaust=True):
+        if not enter(start):
+            continue
+        _, elements, _ = ct.walk(start, enter, domain=ct.PIPING, gap=ct.PIPE_GAP)
+        for i, el in elements.items():
+            if i in seen or not isinstance(el, (Pipe, FlexPipe)):
+                continue
+            seen.add(i)
+            found = True
+            total += pipe_length(el)
+    return total if found else None
 
 
 def connected_pipe_types(doc, device):

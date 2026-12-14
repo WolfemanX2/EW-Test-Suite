@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v19
+# Auto-Aspire script - version v22
+# v22 - the exhaust pipe (off the connector on the bottom of the detector) is no longer a run: its total length,
+#       rounded up to the inch, is the detector's Exhaust Length
 # v19 - a Barb and its Capillary take the hole size from the Capillary's type name (the Barb's only when the
 #       Capillary's has none)
 # v18 - Branch and Tee options gone: every tee set to Branch / Tee is read from the model (Branch where the
@@ -59,10 +61,13 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "Pipe ends within 1\" of each other count as joined (a pipe that looks joined but isn't). A branch "
            "fitting with nothing joined on one side is listed and selected before the export, which goes on only if "
            "you choose. ASPIRE numbers a detector's pipes from 1 (model pipes 2, 3, 4 show as 1, 2, 3); the summary "
-           "notes it.")
+           "notes it." "\n\n"
+           "Exhaust: pipe off the connector on the bottom of the detector isn't a sampling run; its total length "
+           "(rounded up to the inch) is the detector's Exhaust Length.")
 
 from pyrevit import revit, forms
 import System
+import math
 
 import ew_common as ec                  # shared helpers (lib/ew_common.py)
 import vesda_pipe_lengths as vpl        # picking and the pipe trace (lib/vesda_pipe_lengths.py)
@@ -175,7 +180,9 @@ def main():
             if moved:
                 notes.append(u"%s: ASPIRE numbers its pipes from 1, so %s (each keeps its PORT # name)."
                              % (panel, u", ".join(u"model pipe %s is ASPIRE pipe %d" % m for m in moved)))
-            detectors.append(ax.Detector(panel, dtype, chosen[label], pipes))
+            exhaust = vpl.exhaust_length(device)          # feet off the bottom connector, or None
+            exhaust_in = int(math.ceil(exhaust * 12.0 - 1e-6)) if exhaust else 0   # rounded up to the inch
+            detectors.append(ax.Detector(panel, dtype, chosen[label], pipes, exhaust_in))
         else:
             notes.append("%s: no elbows, sample points or test ports on its runs of the ticked pipe types, so it "
                          "was left out." % panel)
@@ -214,7 +221,8 @@ def main():
         holes = sum(p[3] for p in d.runs)
         lines.append("%s (%s, %s): %d pipe%s, %d sample point%s, %s of pipe"
                      % (d.name, d.type, d.criteria.label, len(d.runs), "" if len(d.runs) == 1 else "s", holes,
-                        "" if holes == 1 else "s", ax.aspire_length(sum(p[2] for p in d.runs))))
+                        "" if holes == 1 else "s", ax.aspire_length(sum(p[2] for p in d.runs)))
+                     + (", exhaust %s" % ax.aspire_length(d.exhaust) if d.exhaust else ""))
     if remembered:
         lines += ["", "Remembered in VESDA Tools - Config: " + "; ".join(remembered)]
     if notes:
