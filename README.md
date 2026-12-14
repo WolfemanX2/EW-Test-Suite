@@ -20,7 +20,9 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Line Audit
 - Places one detail line of each chosen line style, one under the other and equally spaced, each labeled with the style's name (project's default text type). Styles are ticked in a table showing each one's color, weight, pattern and how many lines use it; Revit's built-in styles (<Thin Lines> ...) are hidden unless **Show Revit built-in line styles** is ticked, and hidden ones are never placed.
-- **Line Patterns tab:** every line pattern in the project with a preview, its dashes / spaces / dots (lengths on paper) and how many line styles use it; sortable by header.
+- **Line Patterns tab:** every line pattern in the project with a preview, its dashes / spaces / dots (lengths on paper) and how many line styles use it; sortable by header, with a filter box and **Show Revit built-in line patterns** (Solid). The same buttons as the styles tab:
+  - **New Pattern / Duplicate Selected / Edit Selected** (or double-click) open the pattern editor: a name, and rows of a dash (or dot) with the space after it, typed in inches on paper (`1/8"`, `1 1/4`, `3mm`), with a live preview. Patterns are edited one at a time; Solid can be duplicated but not changed.
+  - **Delete Selected** asks which pattern takes their place; **Merge Selected** asks which pattern to keep and its name. Either way every line style and object style (projection and cut) using the removed patterns switches to that pattern. View and filter overrides that used them fall back to Solid (Revit's own behaviour).
 - Revit's built-in styles and patterns (e.g. `<Thin Lines>`, Solid) have light gray rows.
 - **Order:** click a column header to sort the table (again to reverse); the lines are placed in the order shown. Line Style sorts your styles A-Z, then built-in ones. **Color** sorts by color (black, grays, white, then by hue), then weight, then pattern (Solid first), and places a color header and a blank row between colors. The last sort is remembered.
 - **Merge Selected:** highlight two or more styles in the table (Ctrl / Shift + click) and they are combined into one: their lines move onto it and the others are deleted. If their color / weight / pattern differ you pick which look to keep; the name defaults to `<Color> - <Weight> - <Pattern>` (e.g. `Red - 3 - Solid`) and can be typed over. One built-in style can be in a merge (the others merge into it, its name stays). The table refreshes after it.
@@ -329,8 +331,9 @@ share are in `lib/addressing_ui.py`.
 | lib/vesdanet_riser.py | v5 |
 | lib/riser_config_editor.py | v19 |
 | lib/riser_layout.py | v34 |
-| Line Audit | v10 |
+| Line Audit | v11 |
 | lib/line_styles.py | v6 |
+| lib/line_patterns.py | v1 |
 | Line Nuke | v4 |
 | Consolidate Text Styles | v5 |
 | Device Shared Params | v1 |

@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v10
+# Line Audit script - version v11
+# v11 - Line Patterns tab: filter box, Show Revit built-in line patterns toggle, and New Pattern / Duplicate / Edit /
+#       Delete / Merge Selected like the styles tab. The pattern editor sets the name and the dashes, dots and
+#       spaces (lengths on paper) with a preview. Deleting or merging switches everything using those patterns
+#       (line styles and object styles) to the pattern kept
 # v10 - the table has two tabs: Line Styles (as before) and Line Patterns (every pattern with a preview, its dashes
 #       and spaces, and how many line styles use it; sortable by header). Built-in styles and patterns have light
 #       gray rows
@@ -27,7 +31,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v10"
+__title__ = "Line\nAudit v11"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -42,8 +46,9 @@ __doc__ = ("Places one detail line of each line style, one under the other and e
            "New Style, Duplicate Selected, Edit Selected (or double-click a row) and Delete Selected create, "
            "copy, rename, recolor, "
            "reweight, repattern and delete line styles; a deleted style's lines move to a style you pick.\n\n"
-           "The Line Patterns tab lists every line pattern with a preview and how many styles use it. Built-in "
-           "styles and patterns have gray rows.\n\n"
+           "The Line Patterns tab lists every line pattern with a preview and how many styles use it, with the "
+           "same New / Duplicate / Edit / Delete / Merge buttons; deleting or merging patterns switches the line "
+           "styles and object styles using them to the pattern kept. Built-in styles and patterns have gray rows.\n\n"
            "Changes made in the table are kept only by Place (keeps them and places the lines) or Save and Close; "
            "Close undoes them. Everything the tool did is one Undo.")
 
@@ -66,6 +71,7 @@ from Autodesk.Revit.Exceptions import OperationCanceledException
 
 import ew_common as ec                      # lib/ew_common.py
 import line_styles as ls                    # lib/line_styles.py
+import line_patterns as lpat                # lib/line_patterns.py
 import config_store as cs                   # lib/config_store.py
 
 TITLE = "Line Audit"
@@ -94,6 +100,7 @@ def load_settings():
         "spacing": float(data.get("spacing", DEFAULT_SPACING)),
         "length": float(data.get("length", DEFAULT_LENGTH)),
         "show_builtin": bool(data.get("show_builtin", False)),
+        "show_builtin_patterns": bool(data.get("show_builtin_patterns", False)),
         "sort_column": data.get("sort_column", "Line Style"),
         "sort_desc": bool(data.get("sort_desc", False)),
         "target": data.get("target", "new"),
@@ -273,11 +280,20 @@ WINDOW_XAML = """
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,6"
-                       Text="Every line pattern in the project. Segment lengths are on paper. Line Styles is how many line styles use the pattern. Click a column header to sort."/>
+            <DockPanel Grid.Row="0" Margin="0,0,0,6" LastChildFill="False">
+                <TextBlock Text="Filter:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
+                <TextBox x:Name="pattern_filter_box" Width="200" TextChanged="pattern_filter_changed"
+                         DockPanel.Dock="Left"/>
+                <CheckBox x:Name="pattern_builtin_box" Content="Show Revit built-in line patterns" Margin="14,0,0,0"
+                          VerticalAlignment="Center" Checked="pattern_filter_changed"
+                          Unchecked="pattern_filter_changed" DockPanel.Dock="Left"/>
+                <TextBlock Text="Segment lengths are on paper. Click a column header to sort." VerticalAlignment="Center"
+                           Foreground="Gray" DockPanel.Dock="Right"/>
+            </DockPanel>
             <DataGrid x:Name="pattern_grid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
-                      RowStyle="{StaticResource BuiltinRow}"
+                      RowStyle="{StaticResource BuiltinRow}" MouseDoubleClick="pattern_double_click"
                       CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
                       SelectionMode="Extended" SelectionUnit="FullRow"
                       GridLinesVisibility="All" HeadersVisibility="Column">
@@ -296,6 +312,19 @@ WINDOW_XAML = """
                     <DataGridTextColumn Header="Built-in" Binding="{Binding BuiltinText}" Width="60"/>
                 </DataGrid.Columns>
             </DataGrid>
+            <DockPanel Grid.Row="2" LastChildFill="False" Margin="0,8,0,0">
+                <TextBlock Text="Line Patterns:" VerticalAlignment="Center" Margin="0,0,8,0" DockPanel.Dock="Left"/>
+                <Button Content="New Pattern" Width="90" Margin="0,0,8,0" Click="pattern_new_click" DockPanel.Dock="Left"/>
+                <Button Content="Duplicate Selected" Width="125" Margin="0,0,8,0" Click="pattern_duplicate_click"
+                        DockPanel.Dock="Left" ToolTip="Copy the highlighted patterns (one: edit the copy before it is made)"/>
+                <Button Content="Edit Selected" Width="100" Margin="0,0,8,0" Click="pattern_edit_click"
+                        DockPanel.Dock="Left" ToolTip="Rename the highlighted pattern or change its dashes and spaces"/>
+                <Button Content="Delete Selected" Width="110" Margin="0,0,8,0" Click="pattern_delete_click"
+                        DockPanel.Dock="Left" ToolTip="Delete the highlighted patterns (what uses them switches to a pattern you pick)"/>
+                <Button Content="Merge Selected" Width="110" Click="pattern_merge_click" DockPanel.Dock="Left"
+                        ToolTip="Merge the highlighted patterns into one"/>
+                <TextBlock x:Name="pattern_changes_text" VerticalAlignment="Center" DockPanel.Dock="Right"/>
+            </DockPanel>
         </Grid>
         </TabItem>
         </TabControl>
@@ -381,18 +410,21 @@ class LineAuditWindow(forms.WPFWindow):
         self.grid.ItemsSource = self.view
         table.ColumnChanged += self._ticked_changed
         self.patterns = DataTable("patterns")
-        for col, typ in (("Name", String), ("Dashes", String), ("Segments", String), ("Used", Int32),
-                         ("Builtin", Boolean), ("BuiltinText", String)):
+        for col, typ in (("Index", Int32), ("Name", String), ("Dashes", String), ("Segments", String),
+                         ("Used", Int32), ("Builtin", Boolean), ("BuiltinText", String)):
             self.patterns.Columns.Add(col, clr.GetClrType(typ))
         self._fill_patterns()
-        self.patterns.DefaultView.Sort = "Builtin DESC, Name ASC"
-        self.pattern_grid.ItemsSource = self.patterns.DefaultView
+        self.pattern_view = self.patterns.DefaultView
+        self.pattern_view.Sort = "Name ASC"
+        self.pattern_grid.ItemsSource = self.pattern_view
         self.Closing += self._closing
         self.PreviewKeyDown += self._key_down
 
         self.spacing_box.Text = ec.format_length(doc, settings["spacing"])
         self.length_box.Text = ec.format_length(doc, settings["length"])
         self.builtin_box.IsChecked = settings["show_builtin"]
+        self.pattern_builtin_box.IsChecked = settings["show_builtin_patterns"]
+        self._filter_patterns()
         self._sort(settings["sort_column"], settings["sort_desc"])
 
         self.active_ok = takes_detail_lines(active_view)
@@ -429,10 +461,189 @@ class LineAuditWindow(forms.WPFWindow):
         used = {}
         for st in self.styles:
             used[st.pattern.lower()] = used.get(st.pattern.lower(), 0) + 1
+        self.pattern_list = ls.read_patterns(doc)
         self.patterns.Rows.Clear()
-        for lp in ls.read_patterns(doc):
-            self.patterns.Rows.Add(lp.name, ls.dash_array(lp.segments), ls.segments_text(lp.segments),
-                                   used.get(lp.name.lower(), 0), lp.builtin, "Yes" if lp.builtin else "No")
+        for i, lp in enumerate(self.pattern_list):
+            lp.used = used.get(lp.name.lower(), 0)
+            self.patterns.Rows.Add(i, lp.name, ls.dash_array(lp.segments), ls.segments_text(lp.segments),
+                                   lp.used, lp.builtin, "Yes" if lp.builtin else "No")
+
+    def _filter_patterns(self):
+        if getattr(self, "pattern_view", None) is None:
+            return
+        parts = []
+        if not self.pattern_builtin_box.IsChecked:
+            parts.append("Builtin = false")
+        text = (self.pattern_filter_box.Text or "").strip()
+        if text:
+            parts.append("Name LIKE '%%%s%%'" % ec.like_text(text))
+        self.pattern_view.RowFilter = " AND ".join(parts)
+
+    def pattern_filter_changed(self, sender, args):
+        self._filter_patterns()
+
+    # --- pattern buttons ---
+    def _pattern_selected(self):
+        return [self.pattern_list[int(item.Row["Index"])] for item in self.pattern_grid.SelectedItems]
+
+    def _pattern_label(self, p):
+        return u"%s   |   %s   |   %d line style%s" % (p.name, ls.segments_text(p.segments), p.used,
+                                                        "" if p.used == 1 else "s")
+
+    def pattern_new_click(self, sender, args):
+        editor = PatternEditor("New Line Pattern", self.pattern_list)
+        editor.ShowDialog()
+        r = editor.result
+        if r is None:
+            return
+        holder = {}
+
+        def work():
+            holder["res"] = lpat.create_pattern(doc, r["name"], r["segs"])
+        if not self._run("New Line Pattern", work, "New Pattern"):
+            self._changed(holder["res"], u"Created '%s'." % r["name"], "New Pattern", always_report=False)
+
+    def pattern_double_click(self, sender, args):
+        if self.pattern_grid.SelectedItems.Count == 1:
+            self.pattern_edit_click(sender, args)
+
+    def pattern_edit_click(self, sender, args):
+        chosen = self._pattern_selected()
+        if len(chosen) != 1:
+            ec.alert("Highlight one line pattern in the table, then click Edit Selected (patterns are edited one at "
+                     "a time).", title="Edit Selected")
+            return
+        p = chosen[0]
+        if p.builtin:
+            ec.alert("'%s' is Revit's own pattern and can't be changed. Duplicate it to make one you can edit." %
+                     p.name, title="Edit Selected")
+            return
+        editor = PatternEditor("Edit Line Pattern", self.pattern_list, editing=p)
+        editor.ShowDialog()
+        r = editor.result
+        if r is None:
+            return
+        holder = {}
+
+        def work():
+            holder["res"] = lpat.edit_pattern(doc, p, r["name"], r["segs"])
+        if not self._run("Edit Line Pattern", work, "Edit Selected"):
+            self._changed(holder["res"], u"Updated '%s'." % r["name"], "Edit Selected", always_report=False)
+
+    def pattern_duplicate_click(self, sender, args):
+        chosen = self._pattern_selected()
+        if not chosen:
+            ec.alert("Highlight one or more line patterns in the table, then click Duplicate Selected.",
+                     title="Duplicate Selected")
+            return
+        if len(chosen) == 1:
+            editor = PatternEditor("Duplicate Line Pattern", self.pattern_list, source=chosen[0])
+            editor.ShowDialog()
+            r = editor.result
+            if r is None:
+                return
+            plan = [(r["name"], r["segs"])]
+        else:
+            taken = [p.name for p in self.pattern_list]
+            plan = []
+            for p in chosen:
+                name = ls.copy_name(p.name, taken)
+                taken.append(name)
+                plan.append((name, p.segments or lpat.DEFAULT_SEGMENTS))
+        holder = {}
+
+        def work():
+            res = None
+            for name, segs in plan:
+                one = lpat.create_pattern(doc, name, segs)
+                if res is None:
+                    res = one
+                else:
+                    res["problems"].extend(one["problems"])
+            holder["res"] = res
+        if not self._run("Duplicate Line Patterns", work, "Duplicate Selected"):
+            self._changed(holder["res"], u"Created:\n%s" % u"\n".join(n for n, _ in plan), "Duplicate Selected",
+                          always_report=len(plan) > 1)
+
+    def pattern_delete_click(self, sender, args):
+        chosen = self._pattern_selected()
+        builtins = [p for p in chosen if p.builtin]
+        chosen = [p for p in chosen if not p.builtin]
+        if not chosen:
+            ec.alert("Highlight one or more of the project's line patterns, then click Delete Selected. Revit's own "
+                     "patterns (Solid) can't be deleted.", title="Delete Selected")
+            return
+        gone = set(id(p) for p in chosen)
+        options = [p for p in self.pattern_list if id(p) not in gone]
+        options.sort(key=lambda p: (not p.builtin, p.name.lower()))          # Solid first
+        labels = [self._pattern_label(p) for p in options]
+        picked = forms.SelectFromList.show(
+            labels, title="Delete Selected - what should use instead of the deleted patterns?",
+            multiselect=False, button_name="Use This Pattern")
+        if not picked:
+            return
+        replacement = options[labels.index(picked)]
+        msg = (u"Delete %d line pattern%s?\n\n%s\n\nLine styles and object styles using them switch to '%s'. "
+               u"View and filter overrides that used them fall back to Solid." %
+               (len(chosen), "" if len(chosen) == 1 else "s", u"\n".join(p.name for p in chosen), replacement.name))
+        if builtins:
+            msg += u"\n\nSkipped (built-in): %s" % u", ".join(p.name for p in builtins)
+        if not ec.alert(msg, title="Delete Selected", yes=True, no=True):
+            return
+        holder = {}
+
+        def work():
+            holder["res"] = lpat.delete_patterns(doc, chosen, replacement)
+        if not self._run("Delete Line Patterns", work, "Delete Selected"):
+            res = holder["res"]
+            self._changed(res, u"Deleted %d pattern(s); %d style setting(s) switched to '%s'." %
+                          (len(res["deleted"]), res["changed"], replacement.name), "Delete Selected",
+                          always_report=False)
+
+    def pattern_merge_click(self, sender, args):
+        chosen = self._pattern_selected()
+        if len(chosen) < 2:
+            ec.alert("Highlight two or more line patterns in the table (Ctrl / Shift + click the rows), then click "
+                     "Merge Selected.", title="Merge Selected")
+            return
+        builtins = [p for p in chosen if p.builtin]
+        if builtins:
+            keeper, name = builtins[0], None        # merge into Solid; its name can't change
+        else:
+            ranked = sorted(chosen, key=lambda p: (-p.used, p.name.lower()))
+            labels = [self._pattern_label(p) for p in ranked]
+            picked = forms.SelectFromList.show(labels, title="Merge Selected - which pattern should be kept?",
+                                               multiselect=False, button_name="Keep This Pattern")
+            if not picked:
+                return
+            keeper = ranked[labels.index(picked)]
+            name = keeper.name
+            while True:
+                name = forms.ask_for_string(default=name, title="Merge Selected",
+                                            prompt="Name of the merged line pattern:")
+                if name is None:
+                    return
+                name = name.strip()
+                problem = lpat.check_pattern_name(name, self.pattern_list, chosen)
+                if problem is None:
+                    break
+                ec.alert(problem, title="Merge Selected")
+        others = [p for p in chosen if p is not keeper]
+        final = name or keeper.name
+        msg = (u"Merge %d line patterns into '%s' (%s)?\n\nKept: %s%s\nDeleted: %s\n\nLine styles and object "
+               u"styles using the deleted patterns switch to it." %
+               (len(chosen), final, ls.segments_text(keeper.segments), keeper.name,
+                u" (renamed)" if name and name != keeper.name else u"", u", ".join(p.name for p in others)))
+        if not ec.alert(msg, title="Merge Selected", yes=True, no=True):
+            return
+        holder = {}
+
+        def work():
+            holder["res"] = lpat.merge_patterns(doc, keeper, others, name)
+        if not self._run("Merge Line Patterns", work, "Merge Selected"):
+            res = holder["res"]
+            self._changed(res, u"Merged into '%s': %d pattern(s) deleted, %d style setting(s) switched." %
+                          (final, len(res["deleted"]), res["changed"]), "Merge Selected")
 
     # --- filtering, order, counts ---
     def _refresh(self):
@@ -591,6 +802,7 @@ class LineAuditWindow(forms.WPFWindow):
         self._fill(ls.read_styles(doc), ticked)
         self._fill_patterns()
         self._refresh()
+        self._filter_patterns()
         self._show_changes()
         if res and res["problems"]:
             ec.alert(report + u"\n\nProblems:\n" + u"\n".join(res["problems"]), title=title)
@@ -600,6 +812,7 @@ class LineAuditWindow(forms.WPFWindow):
     def _show_changes(self):
         self.changes_text.Text = ("%d unsaved change%s" % (self.changes, "" if self.changes == 1 else "s")
                                   if self.changes else "")
+        self.pattern_changes_text.Text = self.changes_text.Text
 
     def _run(self, name, work, title):
         """work() in a transaction; the error text (shown) or None."""
@@ -981,6 +1194,205 @@ class StyleEditor(forms.WPFWindow):
             self.Close()
 
 
+# ---------- The pattern editor (New Pattern / Duplicate / Edit Selected) ----------
+PATTERN_EDITOR_XAML = """
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Line Pattern" Width="460" Height="460" WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="note_text" Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,10"/>
+        <DockPanel Grid.Row="1" Margin="0,0,0,8">
+            <TextBlock Text="Name:" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
+            <TextBox x:Name="name_box"/>
+        </DockPanel>
+        <Border Grid.Row="2" BorderBrush="LightGray" BorderThickness="1" Padding="4" Margin="0,0,0,8">
+            <Line x:Name="preview" X1="4" Y1="8" X2="400" Y2="8" Height="16" Stroke="Black" StrokeThickness="2"/>
+        </Border>
+        <DataGrid x:Name="seg_grid" Grid.Row="3" AutoGenerateColumns="False" CanUserAddRows="False"
+                  CanUserDeleteRows="False" CanUserSortColumns="False" SelectionMode="Single"
+                  GridLinesVisibility="All" HeadersVisibility="Column">
+            <DataGrid.Columns>
+                <DataGridComboBoxColumn Header="Mark" SelectedItemBinding="{Binding Mark}" Width="80"/>
+                <DataGridTextColumn Header="Dash Length" Binding="{Binding DashLength}" Width="*"/>
+                <DataGridTextColumn Header="Space After" Binding="{Binding Space}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        <DockPanel Grid.Row="4" Margin="0,6,0,0" LastChildFill="False">
+            <Button Content="Add Row" Width="75" Margin="0,0,6,0" Click="add_click" DockPanel.Dock="Left"/>
+            <Button Content="Remove Row" Width="85" Margin="0,0,6,0" Click="remove_click" DockPanel.Dock="Left"/>
+            <Button Content="Move Up" Width="70" Margin="0,0,6,0" Click="up_click" DockPanel.Dock="Left"/>
+            <Button Content="Move Down" Width="80" Click="down_click" DockPanel.Dock="Left"/>
+        </DockPanel>
+        <DockPanel Grid.Row="5" Margin="0,12,0,0" LastChildFill="False">
+            <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
+            <Button Content="OK" Width="80" Margin="0,0,8,0" IsDefault="True" Click="ok_click" DockPanel.Dock="Right"/>
+        </DockPanel>
+    </Grid>
+</Window>
+"""
+
+
+def _pairs(segs):
+    """Segments as rows of (mark, dash length text, space text): each dash or dot with the space after it."""
+    rows = []
+    for i in range(0, len(segs), 2):
+        kind, length = segs[i]
+        space = segs[i + 1][1] if i + 1 < len(segs) else lpat.DEFAULT_SEGMENTS[1][1]
+        rows.append((kind, "" if kind == lpat.DOT else ls.inches_text(length), ls.inches_text(space)))
+    return rows
+
+
+class PatternEditor(forms.WPFWindow):
+    """A pattern's name and segments, as rows of a dash or dot and the space after it (lengths in inches on paper).
+    editing: the pattern changed; source: the pattern a new one is copied from. .result = {'name', 'segs'} or None."""
+    def __init__(self, title, all_patterns, editing=None, source=None):
+        self.ready = False
+        forms.WPFWindow.__init__(self, PATTERN_EDITOR_XAML, literal_string=True)
+        from System.Collections.Generic import List
+        self.Title = title
+        self.all_patterns = all_patterns
+        self.editing = editing
+        self.result = None
+        marks = List[String]()
+        marks.Add(lpat.DASH)
+        marks.Add(lpat.DOT)
+        self.seg_grid.Columns[0].ItemsSource = marks   # the Mark column's choices
+
+        base = editing or source
+        segs = (base.segments if base is not None else []) or lpat.DEFAULT_SEGMENTS
+        if editing is not None:
+            self.name_box.Text = editing.name
+            self.note_text.Text = ("Each row is a dash (or dot) and the space after it, in inches on paper "
+                                   "(e.g. 1/8\"). Line styles using this pattern change with it.")
+        elif source is not None:
+            self.name_box.Text = ls.copy_name(source.name, [p.name for p in all_patterns])
+            self.note_text.Text = ("A copy of '%s'. Each row is a dash (or dot) and the space after it, in inches "
+                                   "on paper (e.g. 1/8\")." % source.name)
+        else:
+            taken = set(p.name.lower() for p in all_patterns)
+            name, i = "New Pattern", 2
+            while name.lower() in taken:
+                name, i = "New Pattern %d" % i, i + 1
+            self.name_box.Text = name
+            self.note_text.Text = ("Each row is a dash (or dot) and the space after it, in inches on paper "
+                                   "(e.g. 1/8\"). Add rows for more dashes.")
+
+        self.table = DataTable("segments")
+        for col in ("Mark", "DashLength", "Space"):
+            self.table.Columns.Add(col, clr.GetClrType(String))
+        for mark, dash, space in _pairs(segs):
+            self.table.Rows.Add(mark, dash, space)
+        self.seg_grid.ItemsSource = self.table.DefaultView
+        self.table.ColumnChanged += self._update_preview
+        self.table.RowDeleted += self._update_preview
+        self.ready = True
+        self._update_preview()
+
+    def _segments(self):
+        """The rows as segments; raises ValueError with the reason for a length it can't read."""
+        segs = []
+        for n, row in enumerate(self.table.Rows):
+            mark = str(row["Mark"]) if row["Mark"] is not None else lpat.DASH
+            mark = lpat.DOT if mark == lpat.DOT else lpat.DASH
+            if mark == lpat.DOT:
+                segs.append((lpat.DOT, 0.0))
+            else:
+                length = lpat.parse_inches(str(row["DashLength"] or ""))
+                if length is None:
+                    raise ValueError("Row %d: couldn't read the dash length '%s'." % (n + 1, row["DashLength"]))
+                segs.append((lpat.DASH, length))
+            space = lpat.parse_inches(str(row["Space"] or ""))
+            if space is None:
+                raise ValueError("Row %d: couldn't read the space '%s'." % (n + 1, row["Space"]))
+            segs.append((lpat.SPACE, space))
+        return segs
+
+    def _update_preview(self, *args):
+        if not self.ready:
+            return
+        try:
+            dashes = ls.dash_array(self._segments())
+        except Exception:
+            return                                  # mid-edit; keep the last preview
+        from System.Windows.Media import DoubleCollection
+        self.preview.StrokeDashArray = DoubleCollection.Parse(dashes)
+
+    def _commit(self):
+        try:
+            from System.Windows.Controls import DataGridEditingUnit
+            self.seg_grid.CommitEdit(DataGridEditingUnit.Cell, True)
+            self.seg_grid.CommitEdit(DataGridEditingUnit.Row, True)
+        except Exception:
+            pass
+
+    def _row_index(self):
+        item = self.seg_grid.SelectedItem
+        return self.table.Rows.IndexOf(item.Row) if item is not None else -1
+
+    def add_click(self, sender, args):
+        self._commit()
+        self.table.Rows.Add(lpat.DASH, ls.inches_text(lpat.DEFAULT_SEGMENTS[0][1]),
+                            ls.inches_text(lpat.DEFAULT_SEGMENTS[1][1]))
+        self._update_preview()
+
+    def remove_click(self, sender, args):
+        self._commit()
+        i = self._row_index()
+        if i >= 0:
+            self.table.Rows.RemoveAt(i)
+            self._update_preview()
+
+    def _move(self, step):
+        self._commit()
+        i = self._row_index()
+        j = i + step
+        if i < 0 or j < 0 or j >= self.table.Rows.Count:
+            return
+        a = [self.table.Rows[i][c] for c in ("Mark", "DashLength", "Space")]
+        b = [self.table.Rows[j][c] for c in ("Mark", "DashLength", "Space")]
+        for c, v in zip(("Mark", "DashLength", "Space"), b):
+            self.table.Rows[i][c] = v
+        for c, v in zip(("Mark", "DashLength", "Space"), a):
+            self.table.Rows[j][c] = v
+        self.seg_grid.SelectedIndex = j
+        self._update_preview()
+
+    def up_click(self, sender, args):
+        self._move(-1)
+
+    def down_click(self, sender, args):
+        self._move(1)
+
+    def ok_click(self, sender, args):
+        self._commit()
+        name = (self.name_box.Text or "").strip()
+        exempt = [self.editing] if self.editing is not None else []
+        problem = lpat.check_pattern_name(name, self.all_patterns, exempt)
+        if problem is None:
+            try:
+                segs = self._segments()
+                problem = lpat.check_segments(segs)
+            except ValueError as ex:
+                problem = str(ex)
+        if problem:
+            ec.alert(problem, title=self.Title)
+            return
+        self.result = {"name": name, "segs": segs}
+        self.Close()
+
+    def cancel_click(self, sender, args):
+        self.Close()                                # also Esc (IsCancel), unless a cell is being edited
+
+
 # ---------- Placing ----------
 def place(view, origin, styles, grouped, spacing, length):
     """Draws the lines and labels in view from origin (top-left). Returns ([placed], [skipped]) LineStyles.
@@ -1092,6 +1504,7 @@ def main():
             tg.RollBack()
             return
         settings["show_builtin"] = bool(window.builtin_box.IsChecked)
+        settings["show_builtin_patterns"] = bool(window.pattern_builtin_box.IsChecked)
         settings["sort_column"], settings["sort_desc"] = window.sort_column, window.sort_desc
         if window.outcome == "place":
             _, grouped, spacing, length, target = window.result
