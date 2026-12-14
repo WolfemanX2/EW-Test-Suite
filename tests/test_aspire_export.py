@@ -265,5 +265,17 @@ class ExhaustLength(unittest.TestCase):
         self.assertEqual(length_of(ax.Detector("A", "VEU", "EWFD", [])), "0'")
 
 
+class MeasuredBend(unittest.TestCase):
+    def test_bend_between_pipes(self):
+        import math
+        self.assertAlmostEqual(ax.bend_from_directions((0, 0, 1), (1, 0, 0)), 90.0)      # square
+        self.assertAlmostEqual(ax.bend_from_directions((0, 0, 1), (0, 0, -1)), 0.0)      # straight through
+        r = math.radians(135)
+        self.assertAlmostEqual(ax.bend_from_directions((1, 0, 0), (math.cos(r), math.sin(r), 0)), 45.0)
+        r = math.radians(87)                                                               # a 93 degree bend
+        self.assertEqual(ax.bend_angle("Elbow", ax.bend_from_directions((1, 0, 0), (math.cos(r), math.sin(r), 0))), 90)
+        self.assertIsNone(ax.bend_from_directions(None, (1, 0, 0)))
+
+
 if __name__ == "__main__":
     unittest.main()
