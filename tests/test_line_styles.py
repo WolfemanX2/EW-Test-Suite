@@ -69,6 +69,24 @@ class MergeNames(unittest.TestCase):
         self.assertNotEqual(S("a", RED, 1).look(), S("b", RED, 2).look())
 
 
+class Patterns(unittest.TestCase):
+    def test_inches(self):
+        self.assertEqual(ls.inches_text(1.25 / 12), '1 1/4"')
+        self.assertEqual(ls.inches_text(0.0625 / 12), '1/16"')
+        self.assertEqual(ls.inches_text(1.0), '12"')
+
+    def test_segments_text(self):
+        segs = [("Dash", 0.125 / 12), ("Space", 0.0625 / 12), ("Dot", 0.0), ("Space", 0.0625 / 12)]
+        self.assertEqual(ls.segments_text(segs), 'Dash 1/8", Space 1/16", Dot, Space 1/16"')
+        self.assertEqual(ls.segments_text([]), "Solid")
+
+    def test_dash_array_alternates(self):
+        segs = [("Dash", 0.125 / 12), ("Space", 0.0625 / 12), ("Dot", 0.0), ("Space", 0.0625 / 12)]
+        self.assertEqual(ls.dash_array(segs), "3 1.5 0.6 1.5")
+        self.assertEqual(ls.dash_array([]), "1 0")
+        self.assertEqual(len(ls.dash_array([("Dash", 0.01)]).split()) % 2, 0)
+
+
 class Layout(unittest.TestCase):
     def test_keeps_given_order_equal_spacing(self):
         rows = ls.layout([S("B"), S("A"), S("C")], False, 2.0)

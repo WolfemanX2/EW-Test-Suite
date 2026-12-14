@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v9
+# Line Audit script - version v10
+# v10 - the table has two tabs: Line Styles (as before) and Line Patterns (every pattern with a preview, its dashes
+#       and spaces, and how many line styles use it; sortable by header). Built-in styles and patterns have light
+#       gray rows
 # v9 - Duplicate Selected: one highlighted style opens the style editor filled in from it (name '<name> Copy',
 #      everything editable); several are copied as they are, each named '<name> Copy' (numbered if taken)
 # v8 - sort by clicking a column header (click again to reverse) instead of the Order buttons; lines are placed in
@@ -24,7 +27,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v9"
+__title__ = "Line\nAudit v10"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -39,6 +42,8 @@ __doc__ = ("Places one detail line of each line style, one under the other and e
            "New Style, Duplicate Selected, Edit Selected (or double-click a row) and Delete Selected create, "
            "copy, rename, recolor, "
            "reweight, repattern and delete line styles; a deleted style's lines move to a style you pick.\n\n"
+           "The Line Patterns tab lists every line pattern with a preview and how many styles use it. Built-in "
+           "styles and patterns have gray rows.\n\n"
            "Changes made in the table are kept only by Place (keeps them and places the lines) or Save and Close; "
            "Close undoes them. Everything the tool did is one Undo.")
 
@@ -173,27 +178,43 @@ def label(view, pt, text, type_id):
 WINDOW_XAML = """
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Line Audit" Width="860" Height="680" WindowStartupLocation="CenterScreen"
+        Title="Line Audit" Width="860" Height="720" WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+    <Window.Resources>
+        <Style x:Key="BuiltinRow" TargetType="DataGridRow">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Builtin}" Value="True">
+                    <Setter Property="Background" Value="#E6E6E6"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
     <Grid Margin="10">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Tick the line styles to place. One detail line of each is placed, one under the other, labeled with the style's name, in the order shown - click a column header to sort (Color groups by color, then weight, then pattern). Hidden built-in styles are never placed. To change styles, highlight rows (Ctrl / Shift + click) and use the Line Styles buttons; double-click a row to edit it. Changes are kept only by Place or Save and Close - Close undoes them."/>
-        <DockPanel Grid.Row="1" Margin="0,0,0,6" LastChildFill="False">
+                   Text="Tick the line styles to place. One detail line of each is placed, one under the other, labeled with the style's name, in the order shown - click a column header to sort (Color groups by color, then weight, then pattern). Hidden built-in styles are never placed. To change styles, highlight rows (Ctrl / Shift + click) and use the Line Styles buttons; double-click a row to edit it. Changes are kept only by Place or Save and Close - Close undoes them. Gray rows are Revit's built-in styles and patterns."/>
+        <TabControl Grid.Row="1">
+        <TabItem Header="Line Styles">
+        <Grid Margin="6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,6" LastChildFill="False">
             <TextBlock Text="Filter:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <TextBox x:Name="filter_box" Width="200" TextChanged="filter_changed" DockPanel.Dock="Left"/>
             <CheckBox x:Name="builtin_box" Content="Show Revit built-in line styles" Margin="14,0,0,0"
                       VerticalAlignment="Center" Checked="builtin_changed" Unchecked="builtin_changed"
                       DockPanel.Dock="Left"/>
         </DockPanel>
-        <DataGrid x:Name="grid" Grid.Row="2" AutoGenerateColumns="False" MouseDoubleClick="grid_double_click"
+        <DataGrid x:Name="grid" Grid.Row="1" AutoGenerateColumns="False" MouseDoubleClick="grid_double_click"
+                  RowStyle="{StaticResource BuiltinRow}"
                   CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True" Sorting="grid_sorting"
                   SelectionMode="Extended" SelectionUnit="FullRow"
                   GridLinesVisibility="All" HeadersVisibility="Column">
@@ -224,7 +245,7 @@ WINDOW_XAML = """
                 <DataGridTextColumn Header="Built-in" Binding="{Binding BuiltinText}" IsReadOnly="True" Width="60"/>
             </DataGrid.Columns>
         </DataGrid>
-        <StackPanel Grid.Row="3" Margin="0,8,0,0">
+        <StackPanel Grid.Row="2" Margin="0,8,0,0">
             <DockPanel LastChildFill="False">
                 <Button Content="Tick All" Width="80" Margin="0,0,8,0" Click="all_click" DockPanel.Dock="Left"/>
                 <Button Content="Tick None" Width="80" Margin="0,0,8,0" Click="none_click" DockPanel.Dock="Left"/>
@@ -245,7 +266,40 @@ WINDOW_XAML = """
                 <TextBlock x:Name="changes_text" VerticalAlignment="Center" DockPanel.Dock="Right"/>
             </DockPanel>
         </StackPanel>
-        <Grid Grid.Row="4" Margin="0,10,0,0">
+        </Grid>
+        </TabItem>
+        <TabItem Header="Line Patterns">
+        <Grid Margin="6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,6"
+                       Text="Every line pattern in the project. Segment lengths are on paper. Line Styles is how many line styles use the pattern. Click a column header to sort."/>
+            <DataGrid x:Name="pattern_grid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                      RowStyle="{StaticResource BuiltinRow}"
+                      CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
+                      SelectionMode="Extended" SelectionUnit="FullRow"
+                      GridLinesVisibility="All" HeadersVisibility="Column">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Line Pattern" Binding="{Binding Name}" Width="1.5*"/>
+                    <DataGridTemplateColumn Header="Preview" Width="150" CanUserSort="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Line X1="4" Y1="8" X2="140" Y2="8" Height="16" Stroke="Black" StrokeThickness="2"
+                                      StrokeDashArray="{Binding Dashes}"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Segments" Binding="{Binding Segments}" Width="2*"/>
+                    <DataGridTextColumn Header="Line Styles" Binding="{Binding Used}" Width="80"/>
+                    <DataGridTextColumn Header="Built-in" Binding="{Binding BuiltinText}" Width="60"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+        </TabItem>
+        </TabControl>
+        <Grid Grid.Row="2" Margin="0,10,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
@@ -275,7 +329,7 @@ WINDOW_XAML = """
                 </StackPanel>
             </GroupBox>
         </Grid>
-        <DockPanel Grid.Row="5" Margin="0,10,0,0" LastChildFill="False">
+        <DockPanel Grid.Row="3" Margin="0,10,0,0" LastChildFill="False">
             <Button Content="Close" Width="80" Click="cancel_click" DockPanel.Dock="Right"
                     ToolTip="Close without saving: undoes the changes made in the table"/>
             <Button Content="Save and Close" Width="110" Margin="0,0,8,0" Click="save_click" DockPanel.Dock="Right"
@@ -326,6 +380,13 @@ class LineAuditWindow(forms.WPFWindow):
         self.view = table.DefaultView
         self.grid.ItemsSource = self.view
         table.ColumnChanged += self._ticked_changed
+        self.patterns = DataTable("patterns")
+        for col, typ in (("Name", String), ("Dashes", String), ("Segments", String), ("Used", Int32),
+                         ("Builtin", Boolean), ("BuiltinText", String)):
+            self.patterns.Columns.Add(col, clr.GetClrType(typ))
+        self._fill_patterns()
+        self.patterns.DefaultView.Sort = "Builtin DESC, Name ASC"
+        self.pattern_grid.ItemsSource = self.patterns.DefaultView
         self.Closing += self._closing
         self.PreviewKeyDown += self._key_down
 
@@ -362,6 +423,16 @@ class LineAuditWindow(forms.WPFWindow):
             self.table.Rows.Add(ticked.get(s.cat_id, True), i, s.name, _swatch(s.rgb), ls.color_name(s.rgb),
                                 s.weight, s.pattern, s.lines, s.builtin, "Yes" if s.builtin else "No",
                                 alpha_pos[i], similar_pos[i], pattern_pos[i])
+
+    def _fill_patterns(self):
+        """The Line Patterns tab: every pattern and how many line styles use it."""
+        used = {}
+        for st in self.styles:
+            used[st.pattern.lower()] = used.get(st.pattern.lower(), 0) + 1
+        self.patterns.Rows.Clear()
+        for lp in ls.read_patterns(doc):
+            self.patterns.Rows.Add(lp.name, ls.dash_array(lp.segments), ls.segments_text(lp.segments),
+                                   used.get(lp.name.lower(), 0), lp.builtin, "Yes" if lp.builtin else "No")
 
     # --- filtering, order, counts ---
     def _refresh(self):
@@ -518,6 +589,7 @@ class LineAuditWindow(forms.WPFWindow):
         self.changes += 1
         ticked = dict((s.cat_id, bool(r["Place"])) for s, r in zip(self.styles, self.table.Rows))
         self._fill(ls.read_styles(doc), ticked)
+        self._fill_patterns()
         self._refresh()
         self._show_changes()
         if res and res["problems"]:

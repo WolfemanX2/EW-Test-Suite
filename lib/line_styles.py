@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# line_styles module - version v5
+# line_styles module - version v6
 # Change log (last change first):
+#   v6 - Line Audit v10: line patterns - LinePattern, read_patterns, segments_text (e.g. 'Dash 1/8", Space 1/16"'),
+#        dash_array (a WPF StrokeDashArray to preview a pattern) and inches_text.
 #   v5 - Line Audit v9: duplicating - copy_name ('<name> Copy', numbered if taken) and duplicate_style.
 #   v4 - Line Audit v8: layout keeps the order it is given (the table's sort); grouped adds a header and a gap where
 #        the color changes.
@@ -9,9 +11,6 @@
 #   v2 - Line Audit v2: merging - default_name / check_name (the merged style's name), curves_by_style (the lines
 #        on each style, also counted into LineStyle.lines by read_styles) and merge (moves the lines onto one style,
 #        deletes the rest, renames it - by making a new style where Revit can't rename one in place).
-#   v1 - Line Audit v1: new - reads the project's line styles (color, weight, pattern, built-in or not), the two
-#        placement orders (alphabetical, grouped by similarity: color > weight > pattern) and the layout of an
-#        audit list (one line per style, a header and a blank row between color groups).
 """Line styles (the subcategories of Lines) for the Template Cleanup tools. Check here before a cleanup tool reads
 line styles itself.
 
@@ -33,6 +32,13 @@ check_name(name, styles, merging)
 curves_by_style(doc) {graphics style id number: [CurveElement]} - every line in the project by its style
 merge(doc, keeper, others, new_name)
                      moves the others' lines onto keeper, deletes the others and renames keeper (in a transaction)
+
+Line patterns:
+LinePattern          one line pattern: name, segments [(kind 'Dash' / 'Space' / 'Dot', length in feet)], built-in
+read_patterns(doc)   Solid plus every line pattern in the project, as LinePattern objects
+segments_text(segs)  'Dash 1/8", Space 1/16", Dot' ('Solid' for none)
+dash_array(segs)     the pattern as a WPF StrokeDashArray string, to draw a preview line
+inches_text(feet)    a length in inches as a fraction, e.g. 1 1/4"
 
 Editing (each inside a transaction; each returns {'moved', 'deleted', 'renamed', 'problems'} like merge):
 line_patterns(doc)   [(pattern name, ElementId)] - Solid first, then the project's line patterns A-Z
@@ -138,6 +144,58 @@ def layout(styles, grouped, spacing):
     return out
 
 
+# ---------- Line patterns ----------
+class LinePattern(object):
+    def __init__(self, name, segments=(), builtin=False, pattern_id=None):
+        self.name = name
+        self.segments = list(segments)
+        self.builtin = bool(builtin)
+        self.pattern_id = pattern_id
+
+
+def inches_text(feet):
+    """A length in inches as a fraction to the nearest 1/256 (e.g. 1 1/4"); 3 decimals when it isn't one."""
+    inches = abs(feet) * 12.0
+    whole = int(inches)
+    rest = inches - whole
+    for d in (1, 2, 4, 8, 16, 32, 64, 128, 256):
+        n = rest * d
+        if abs(n - round(n)) < 1e-6:
+            n = int(round(n))
+            if n == d:
+                whole, n = whole + 1, 0
+            if n == 0:
+                return u'%d"' % whole
+            return (u'%d %d/%d"' % (whole, n, d)) if whole else (u'%d/%d"' % (n, d))
+    return u'%.3f"' % inches
+
+
+def segments_text(segments):
+    if not segments:
+        return SOLID
+    out = []
+    for kind, length in segments:
+        out.append(kind if kind == "Dot" else u"%s %s" % (kind, inches_text(length)))
+    return u", ".join(out)
+
+
+def dash_array(segments, scale=24.0):
+    """A WPF StrokeDashArray (in stroke widths, scale per inch) for the pattern: dashes and dots draw, spaces
+    don't. Solid is '1 0'."""
+    if not segments:
+        return "1 0"
+    values = []
+    for kind, length in segments:
+        size = 0.6 if kind == "Dot" else max(0.6, length * 12.0 * scale)
+        draws = kind != "Space"
+        if (len(values) % 2 == 0) != draws:         # keep dash / gap alternating
+            values.append(0.0)
+        values.append(size)
+    if len(values) % 2:
+        values.append(0.0)
+    return " ".join("%g" % round(v, 3) for v in values)
+
+
 # ---------- Merge names ----------
 def default_name(style):
     """'<Color> - <Weight> - <Pattern>', e.g. 'Red - 3 - Solid' or 'RGB 12-34-56 - 1 - Dash'."""
@@ -233,6 +291,24 @@ def _subcategory(doc, cat_id):
         if eid_int(cat.Id) == cat_id:
             return cat
     return None
+
+
+def read_patterns(doc):
+    """Solid (Revit's built-in pattern) plus every line pattern in the project, as LinePattern objects."""
+    from ew_common import eid_int
+    out = []
+    for name, pid in line_patterns(doc):
+        segs, builtin = [], (name == SOLID)
+        if name != SOLID:
+            el = doc.GetElement(pid)
+            builtin = eid_int(pid) < 0
+            try:
+                for seg in el.GetLinePattern().GetSegments():
+                    segs.append((str(seg.Type), float(seg.Length)))
+            except Exception:
+                pass
+        out.append(LinePattern(name, segs, builtin, eid_int(pid) if pid is not None else None))
+    return out
 
 
 def curves_by_style(doc):
