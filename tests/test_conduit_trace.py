@@ -147,5 +147,20 @@ class NestedSharedFamilies(unittest.TestCase):
         self.assertEqual(ct._unnested([insert], 10), [])                    # the host's own nested part
 
 
+class NestedPorts(unittest.TestCase):
+    """A family's open port over its nested part's joined port is one port; one part's own ports are never merged."""
+    def test_merge_same_spot(self):
+        class Pt(object):
+            def __init__(self, x):
+                self.x = x
+
+            def DistanceTo(self, other):
+                return abs(self.x - other.x)
+        a, b = Pt(0.0), Pt(5.0)
+        groups = ct._merge_same_spot([(1, a, []), (1, b, ["pipe2"]), (2, Pt(0.001), ["pipe1"]), (2, Pt(5.3), [])])
+        self.assertEqual(groups, [["pipe1"], ["pipe2"], []])
+        self.assertEqual(ct._merge_same_spot([(1, a, ["p1"]), (1, Pt(0.0), ["p2"])]), [["p1"], ["p2"]])  # coupling
+
+
 if __name__ == "__main__":
     unittest.main()

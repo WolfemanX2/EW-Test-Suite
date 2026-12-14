@@ -139,7 +139,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Each run is a pipe (PORT #): elbows → Bend 90 or Bend 45 when the elbow's bend, measured between the pipes going into and out of it in the model (its Angle parameter only when that can't be measured), is within 5° of it (93° → 90; other angles are left out and listed under Check in ASPIRE), Union fittings → Socket Union, a tee the run goes straight through → Branch (side outlet in a new section, the run carrying on in another), a tee fed through its side → Tee (each side its own section). Directions relative to the detector: F / B / L / R / U / D or two of them (BL, FR ...).
 - By Aspire Fitting Type: Sampling Hole → Hole, End Cap → End Cap, Elbow → Bend (45 or 90, measured between its pipes, within 5°), Socket Union → Union, Branch / Tee → Branch where the run goes straight through, else Tee, N/A → left out, Test Point → Test Point; a fitting type with none set is shown (zoomed to one) and asked for before the export (a run or branch ending in a bare pipe ends in a Test Point too), Barb / Capillary → Capillary (at the point on the run the drop leaves from, in the drop's direction, 15' tube; a barb and the capillary off it are one, sized from the capillary's type name, else the barb's). Hole size from the end of the type name (INSERT 5/64" → 5/64"). Distances rounded up to the next 1/2"; a pipe's length is its pipe out to the last sample point of each section.
 - Exhaust: pipe off the pipe connector on the bottom of the detector isn't a sampling run (in all the VESDA tools: no PORT # or sampling addresses); Auto-Aspire writes its total length, rounded up to the inch, as the detector's Exhaust Length.
-- Shared families nested in other families are left out of the runs in all the VESDA tools (not asked about, addressed, exported or swapped on their own); a pipe joined to one counts as joined to the family it's nested in.
+- Shared families nested in other families are left out of the runs in all the VESDA tools (not asked about, addressed, exported or swapped on their own); a pipe joined to one counts as joined to the family it's nested in, and the run carries on past the family through it.
 - Pipe and fitting ends within 1" of each other count as joined (pipes that look joined but aren't), as does a fitting's open port with a pipe running into it or stopping just short, here and in VESDA Pipe Swap and Sampling Address. A branch fitting with nothing joined on one side is listed and selected before the export, which goes on only if you choose.
 - A detector's pipes go in PORT # order. ASPIRE numbers them from 1, so a detector using pipes 2, 3, 4 fills ASPIRE's pipe slots 1, 2, 3, each still named PORT 2, PORT 3, PORT 4 as in Revit (the file has no slot number); the summary notes it.
 - Project = the Revit file name, Installer = Nexus, Date = today. Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the family or type name (asked if not found); End Cap Usage = Create a Balanced Design; detection criteria asked (VEWFD, EWFD, or Other: High / Low Sens below / above 300fpm), setting the NFPA-UL268 limit, target and thresholds; with several detectors, asks whether they all use the same criteria; Aspirator Speed 80% of the type's maximum (VEU 8, VEP / VEP-1 4, VES 8); safety factor 0%. ASPIRE recalculates flows, pressures and transport times.
@@ -331,7 +331,7 @@ share are in `lib/addressing_ui.py`.
 | lib/nac_voice_eol.py | v1 |
 | lib/nac_voice_config_editor.py | v1 |
 | lib/nac_voice_types.py | v11 |
-| lib/conduit_trace.py | v13 |
+| lib/conduit_trace.py | v14 |
 | SLC Riser | v68 |
 | NAC Riser | v38 |
 | VESDANET Riser | v10 |
@@ -354,14 +354,14 @@ share are in `lib/addressing_ui.py`.
 | Tag Shared Params | v1 |
 | Transfer Family Params | v1 |
 | lib/family_shared_params.py | v1 |
-| VESDA Pipe Swap | v18 |
+| VESDA Pipe Swap | v19 |
 | VESDA Tools - Config | v19 |
 | lib/vesda_pipe_swap.py | v23 |
 | VESDA Pipe Lengths | v11 |
-| VESDA Sampling Address | v22 |
-| Auto-Aspire | v24 |
+| VESDA Sampling Address | v23 |
+| Auto-Aspire | v25 |
 | lib/aspire_export.py | v20 |
-| lib/vesda_pipe_lengths.py | v29 |
+| lib/vesda_pipe_lengths.py | v30 |
 | lib/vesda_config_editor.py | v17 |
 | lib/device_tags.py | v2 |
 | Save Position | v4 |

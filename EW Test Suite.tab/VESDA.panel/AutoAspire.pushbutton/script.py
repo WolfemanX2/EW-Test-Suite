@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v24
+# Auto-Aspire script - version v25
+# v25 - a fitting joined to the next pipe through a shared family nested in it is followed past it (the run used
+#       to stop there); its direction is read through the nested part too
 # v24 - an elbow's angle is measured between the pipes going into and out of it in the model (its Angle parameter
 #       only when that can't be measured); within 5 degrees of 90 / 45
 # v23 - an elbow counts as Bend 90 / 45 only within 5 degrees of 90 / 45 (93 -> 90); other angles are left out
@@ -39,7 +41,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v24"
+__title__ = "Auto-Aspire v25"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v18
+# VESDA Pipe Swap script - version v19
+# v19 - a fitting joined to the next pipe through a shared family nested in it is followed past it (the run used
+#       to stop there); its direction is read through the nested part too
 # v17 - shared families nested in other families are left out of the runs it swaps (they go with the family
 #       they're nested in)
 # v16 - code audit: 'Single run' / 'Multiple runs' renamed Select Single Instance / Select Multiple Instances,
@@ -23,7 +25,7 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v18"
+__title__ = "VESDA\nPipe Swap v19"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
