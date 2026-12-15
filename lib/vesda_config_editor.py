@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_config_editor module - version v15
+# vesda_config_editor module - version v17
 # Change log (last change first):
+#   v17 - VESDA Tools - Config: click a column header to sort by it (again to reverse); families keep their types
+#         under them (ew_common.header_sort / sort_grouped).
 #   v15 - VESDA Tools - Config v16: help text - Branch and Tee options removed (Branch / Tee covers both).
 #   v14 - VESDA Tools - Config v15: help text names the Branch / Tee option (Auto-Aspire picks per fitting).
 #   v13 - VESDA Tools - Config v14: columns Family / Type | Revit Fitting Type | Aspire Fitting Type | Exclude
@@ -8,9 +10,6 @@
 #         (clears every setting, kept when you Save); 'Show shared families' (hidden by default).
 #   v12 - VESDA Tools - Config v13: families and types not loaded in this project are hidden by default (their
 #         settings are still kept); 'Show families not in this project' shows them.
-#   v11 - VESDA Tools - Config v12: columns renamed Revit Fitting Type and Aspire Fitting Type; the Aspire Fitting
-#         Type choices are ASPIRE's fittings (Sampling Hole, Capillary, Barb, End Cap, Test Point, Socket Union,
-#         Elbow 90 / 45, Branch, Tee).
 """The VESDA Tools - Config window: every Pipe Fitting and Pipe Accessory family in a table, each with its types under
 it (double-click a family's name, or Expand All), as in Auto Circuit Config.
 
@@ -56,7 +55,7 @@ WINDOW_XAML = """
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Aspire Fitting Type: what Auto-Aspire exports the fitting as. Sampling Hole, Capillary, Barb (a capillary on a flex drop) and End Cap are sampling points, addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address); Test Point is addressed P#:S#:TP. Elbow: 45 or 90 from its Angle parameter. Branch / Tee: Auto-Aspire picks Branch where the run goes straight through, else Tee (a saved Branch or Tee reads as Branch / Tee). N/A: left out of the ASPIRE export. Blank = not set yet: Auto-Aspire and VESDA Sampling Address show you the fitting and ask (Remember Choice saves the answer here, on its type). Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting's type, and updates the P# of its ADDRESS. Double-click a family to see its types: setting a family sets all its types; a type can be set on its own (the family then shows &lt;varies&gt;)."/>
+                   Text="Aspire Fitting Type: what Auto-Aspire exports the fitting as. Sampling Hole, Capillary, Barb (a capillary on a flex drop) and End Cap are sampling points, addressed P#:S#:H# by VESDA Sampling Address (a Capillary joined by flex to an addressed point on the run copies its address); Test Point is addressed P#:S#:TP. Elbow: 45 or 90 from its Angle parameter. Branch / Tee: Auto-Aspire picks Branch where the run goes straight through, else Tee (a saved Branch or Tee reads as Branch / Tee). N/A: left out of the ASPIRE export. Blank = not set yet: Auto-Aspire and VESDA Sampling Address show you the fitting and ask (Remember Choice saves the answer here, on its type). Exclude from Swapping = Yes: VESDA Pipe Swap never changes the fitting's type, and updates the P# of its ADDRESS. Click a column header to sort by it (again to reverse). Double-click a family to see its types: setting a family sets all its types; a type can be set on its own (the family then shows &lt;varies&gt;)."/>
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0" DockPanel.Dock="Left"/>
             <ComboBox x:Name="show_box" Width="170" Margin="10,0,0,0" DockPanel.Dock="Right"
@@ -73,17 +72,19 @@ WINDOW_XAML = """
             <TextBox x:Name="search_box" TextChanged="filter_changed"/>
         </DockPanel>
         <DataGrid x:Name="grid" Grid.Row="2" AutoGenerateColumns="False"
-                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True" Sorting="grid_sorting"
                   SelectionMode="Extended" SelectionUnit="FullRow" MouseDoubleClick="grid_double_click"
                   GridLinesVisibility="All" HeadersVisibility="Column">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="" Binding="{Binding Arrow}" Width="24" IsReadOnly="True"/>
-                <DataGridTextColumn Header="Family / Type" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
-                <DataGridTextColumn Header="Revit Fitting Type" Binding="{Binding Kind}" Width="160" IsReadOnly="True"/>
+                <DataGridTextColumn Header="" Binding="{Binding Arrow}" Width="24" IsReadOnly="True" CanUserSort="False"/>
+                <DataGridTextColumn Header="Family / Type" Binding="{Binding Name}" Width="*" IsReadOnly="True"
+                                    SortMemberPath="Name"/>
+                <DataGridTextColumn Header="Revit Fitting Type" Binding="{Binding Kind}" Width="160" IsReadOnly="True"
+                                    SortMemberPath="Kind"/>
                 <DataGridComboBoxColumn Header="Aspire Fitting Type" SelectedItemBinding="{Binding Sampling}"
-                                        Width="140"/>
+                                        Width="140" SortMemberPath="Sampling"/>
                 <DataGridComboBoxColumn Header="Exclude from Swapping" SelectedItemBinding="{Binding Exclude}"
-                                        Width="150"/>
+                                        Width="150" SortMemberPath="Exclude"/>
             </DataGrid.Columns>
         </DataGrid>
         <GroupBox Grid.Row="3" Header="VESDA Sampling Address" Margin="0,10,0,0">
@@ -134,7 +135,7 @@ class VesdaConfigWindow(forms.WPFWindow):
         self.shared = shared or set()       # shared families (lower case), hidden unless Show shared families
         self.table = DataTable("families")
         text = clr.GetClrType(String)
-        for col in ("Arrow", "Name", "Family", "Type", "Kind", "Exclude", "Sampling", "Shared"):
+        for col in ("Arrow", "Name", "Family", "Type", "Kind", "Exclude", "Sampling", "Shared", "SortKey"):
             self.table.Columns.Add(col, text)
         for col in ("IsFamily", "Expanded"):
             self.table.Columns.Add(col, clr.GetClrType(Boolean))
@@ -147,7 +148,9 @@ class VesdaConfigWindow(forms.WPFWindow):
         self.table.AcceptChanges()
         self.table.ColumnChanged += self._value_changed
         self.view = self.table.DefaultView
-        self.view.Sort = "Family ASC, IsFamily DESC, Type ASC"
+        self.sort_by = ("Name", False)      # header click: (column, descending)
+        self._resort()
+        self.view.Sort = "SortKey ASC"
         self.grid.Columns[3].ItemsSource = [NOT_ADDRESSED] + list(vps.ADDRESS_TYPES) + [VARIES]
         self.grid.Columns[4].ItemsSource = [YES, NO, VARIES]
         self.column_box.ItemsSource = [COL_SAMPLING, COL_EXCLUDE]
@@ -409,8 +412,21 @@ class VesdaConfigWindow(forms.WPFWindow):
                             self._summarise(f)
                 finally:
                     self._busy = False
+        self._resort()
         self._status()
         self.status_text.Text += "  |  Refreshed: %d added, %d removed" % (added, removed)
+
+    # ---------- Sorting ----------
+    def _resort(self):
+        """Families in the order of the sorted column, each with its types under it."""
+        column, descending = self.sort_by
+        ec.sort_grouped(self.family_rows, self.type_rows, lambda r: r[column], descending)
+
+    def grid_sorting(self, sender, args):
+        """Click a column header to sort by it, again to reverse."""
+        self._commit_edits()
+        self.sort_by = ec.header_sort(self.grid, args)
+        self._resort()
 
     def reset_click(self, sender, args):
         """Reset User Config: every Aspire Fitting Type blank, nothing excluded, no tag, no Standard Hole Size."""

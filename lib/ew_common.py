@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v14
+# ew_common module - version v19
 # Change log (last change first):
+#   v19 - VESDA Tools - Config / Auto Circuit Config: header_sort (click a column header to sort by it, again to
+#         reverse) and sort_grouped (families sorted by a column, each with its types under it).
 #   v14 - Code audit (VESDA Sampling Address v17 / Auto-Aspire v15 / VESDA Pipe Swap v16): SELECT_SINGLE /
 #         SELECT_MULTIPLE and ask_single_or_multiple - the same 'Select Single Instance' / 'Select Multiple Instances'
 #         question in every tool that picks model elements.
@@ -10,8 +12,6 @@
 #         Revit dialog box whose text it accepts while the change runs.
 #   v11 - VESDA Pipe Swap v6 / VESDA Pipe Swap - Config v3: commit takes quiet= (a rule for Revit warnings to dismiss
 #         without showing them); like_text moved here from circuit_config_editor (filter boxes over a table).
-#   v10 - Sheet Positions - Config v2: format_length - a length in the project's units, for tables that show a length
-#         and read it back with parse_length.
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -582,6 +582,47 @@ def write_csv(path, rows):
     with codecs.open(path, "w", "utf-8-sig") as f:
         for cells in rows:
             f.write(u",".join(csv_cell(c) for c in cells) + u"\r\n")
+
+
+# ---------- Table sorting ----------
+def header_sort(grid, args):
+    """A DataGrid's Sorting handler for tables that sort themselves (family / type rows): takes over the click,
+    shows the arrow on the clicked column (ascending, then descending on the next click) and returns
+    (column's SortMemberPath, descending)."""
+    from System.ComponentModel import ListSortDirection
+    args.Handled = True
+    column = args.Column
+    descending = column.SortDirection == ListSortDirection.Ascending
+    for c in grid.Columns:
+        if c is not column:
+            c.SortDirection = None
+    column.SortDirection = ListSortDirection.Descending if descending else ListSortDirection.Ascending
+    return column.SortMemberPath, descending
+
+
+def _sort_text(value):
+    """Sort text for a cell: numbers padded so 10 sorts after 9; case ignored."""
+    text = (u"%s" % value).strip() if value is not None else u""
+    try:
+        return u"%020.6f" % float(text)
+    except (ValueError, TypeError):
+        return text.lower()
+
+
+def sort_grouped(family_rows, type_rows, value, descending=False, key_column="SortKey"):
+    """Writes key_column so sorting the view by it ASC puts families in order of value(row) (blank last; then by
+    family name) and each family's types right under it, in the same order. family_rows {family: row}, type_rows
+    {family: [rows]}, value(row) -> the cell to sort by."""
+    def order(rows_named):
+        filled = sorted([(n, r) for n, r in rows_named if _sort_text(value(r))],
+                        key=lambda nr: (_sort_text(value(nr[1])), nr[0].lower()), reverse=descending)
+        blank = sorted([(n, r) for n, r in rows_named if not _sort_text(value(r))], key=lambda nr: nr[0].lower())
+        return filled + blank
+    for rank, (family, frow) in enumerate(order(list(family_rows.items()))):
+        frow[key_column] = u"%06d|0" % rank
+        types = [(u"%s" % r["Name"], r) for r in type_rows.get(family, [])]
+        for sub, (_, trow) in enumerate(order(types)):
+            trow[key_column] = u"%06d|1|%06d" % (rank, sub)
 
 
 # ---------- Messages ----------

@@ -4,20 +4,21 @@
 #   v21 - Auto-Aspire v26: sampling points are merged by run point (key) only, not by ADDRESS - copied branches
 #         whose points carry the same ADDRESS as an earlier branch were dropped (the branch ended at its elbow);
 #         a repeated ADDRESS is now listed under Check in ASPIRE. Gap text 1/2".
+#   v20 - Auto-Aspire v24: an elbow's angle is measured in the model - the bend between the pipe coming in and the
+#         pipe going out (180 - the angle between the two ports' directions); the Angle parameter, then the family
+#         name, only when it can't be measured. bend_from_directions.
+#   v19 - Auto-Aspire v23: an elbow counts as Bend 90 / Bend 45 only when its Angle is within 5 degrees of 90 / 45
+#         (93 -> 90); any other angle is left out and listed under Check in ASPIRE. bend_angle replaces is_bend_45.
 #   v18 - Auto-Aspire v22: Detector(exhaust=inches) - written as the detector's exhaustlength (0' when none).
 #   v17 - Auto-Aspire v19: a Barb and the Capillary dropping from it (one ASPIRE Capillary) take the hole size
 #         from the Capillary's type name (the Barb's only when the Capillary's has none); before, the Barb's name
 #         came first and a Barb without a size gave the default.
-#   v16 - VESDA Tools - Config v16 / Auto-Aspire v18: Branch and Tee no longer force the split kind (those options
-#         are gone; Branch / Tee is picked per fitting from the model): forced_split and SET_BRANCH / SET_TEE removed.
-#   v15 - VESDA Tools - Config v15 / code audit: "Branch / Tee" picks Branch or Tbranch from the model per
-#         fitting (as a blank did); unused IN_PIPE / TEST_PORT / NA names removed; runs_for_device reads
-#         vps.address_types_resolver directly.
 """Writes VESDA detectors' pipe runs as an ASPIRE project (.aspire, an XML file), modelled on projects made by hand in
 ASPIRE (the reference files from Thistle Landing, ASD-2B14 / ASD-2B16).
 
 One <pipe> per run (PORT #, from the pipe type's number as VESDA Pipe Swap reads it), starting in Section0:
-    Elbow           -> Bend 90 (VP-ELB-90) or Bend 45 (VP-ELB-45), whichever its Angle parameter is closer to
+    Elbow           -> Bend 90 (VP-ELB-90) or Bend 45 (VP-ELB-45) when its bend, measured between its pipes in the
+                       model (else its Angle parameter, else its family name), is within 5 degrees of it (else left out)
     Union fitting   -> Socket Union (VP-UNION)
     Tee, run straight through          -> Branch (VP-TEE, DROPPIPE): the side outlet's pipe in a new section, then
                                           the run carrying on in another
@@ -154,12 +155,32 @@ def match_hole_size(name, default=DEFAULT_HOLE):
     return (u"%s/%s\"" % found.group(1, 2)) if found else default
 
 
-def is_bend_45(family_name, angle_degrees):
-    """True when the elbow's Angle is closer to 45 than to 90 degrees. Only an elbow with no Angle goes by its
-    family name (VP-ELB-45)."""
-    if angle_degrees is not None:
-        return abs(angle_degrees - 45.0) < abs(angle_degrees - 90.0)
-    return BEND_45_FAMILY in (family_name or u"").upper()
+ANGLE_TOLERANCE = 5.0      # degrees either side of 90 / 45 that still count as that bend
+
+
+def bend_from_directions(into, out_of):
+    """Degrees the pipe turns at a fitting: 180 - the angle between the directions out of the fitting toward the
+    pipe coming in and toward the pipe going out (opposite = straight = 0, square = 90). None if either is missing."""
+    import math
+    if into is None or out_of is None:
+        return None
+    la = sum(c * c for c in into) ** 0.5
+    lb = sum(c * c for c in out_of) ** 0.5
+    if la < 1e-9 or lb < 1e-9:
+        return None
+    cos = max(-1.0, min(1.0, sum(a * b for a, b in zip(into, out_of)) / (la * lb)))
+    return 180.0 - math.degrees(math.acos(cos))
+
+
+def bend_angle(family_name, angle_degrees):
+    """90 or 45 when the elbow's Angle is within ANGLE_TOLERANCE of it (93 -> 90, 47 -> 45), else None (not a Bend 90
+    or 45). Only an elbow with no Angle goes by its family name (VP-ELB-45, else 90)."""
+    if angle_degrees is None:
+        return 45 if BEND_45_FAMILY in (family_name or u"").upper() else 90
+    for angle in (90, 45):
+        if abs(angle_degrees - angle) <= ANGLE_TOLERANCE + 1e-9:
+            return angle
+    return None
 
 
 def direction_letters(direction):
@@ -494,6 +515,7 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
     import vesda_pipe_lengths as vpl
     traced = vpl.trace_runs(doc, device, allowed_type_ids)
     axes = vpl.detector_axes(device)
+    dev_id = ec.eid_int(device.Id)            # the first fitting's pipe "coming in" is the detector
     types_lower = types or vps.address_types_resolver()   # with the answers to vpl.ask_undefined
     out, elements = [], []
     for run in traced:
@@ -543,12 +565,24 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
         def entry(i, label, direction=None, at=None, key=None):
             el = els[i]
             angle = 90
-            if label == ELBOW:                           # 45 or 90 from its Angle parameter
+            if label == ELBOW:                           # 45 or 90: the bend measured between its pipes
                 try:
                     family = el.Symbol.Family.Name
                 except Exception:
                     family = u""
-                angle = 45 if is_bend_45(family, angle_degrees(el)) else 90
+                came_from = parent.get(i, dev_id)
+                going_to = run.links.get(i, (None, []))[0]
+                degrees = bend_from_directions(
+                    vpl.leaving_direction(el, came_from) if came_from is not None else None,
+                    vpl.leaving_direction(el, going_to) if going_to is not None else None)
+                how = u"bends %.1f degrees between its pipes"
+                if degrees is None:                      # can't measure: its Angle parameter, then its family name
+                    degrees, how = angle_degrees(el), u"has an Angle of %.1f degrees"
+                angle = bend_angle(family, degrees)
+                if angle is None:                        # not within 5 degrees of 90 or 45: left out
+                    notes.append(u"PORT %s: elbow %d %s (not within %d of 90 or 45), so it was left out."
+                                 % (port, ec.eid_int(el.Id), how % degrees, int(ANGLE_TOLERANCE)))
+                    label = u"Elbow (other angle)"
             if direction is None:
                 direction, _ = vpl.bend_direction(run, i, el, axes)
             return Entry(label, vpl.element_name(doc, el), direction, cum.get(i, 0.0) if at is None else at, 0,
@@ -612,6 +646,7 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
                 cur = sides[0] if sides else None
             return entries
 
+        notes = []
         open_branches = []
         for i, _, _ in run.order:
             if is_pipe(i) or label_of(i) in ITEM_FOR:
@@ -620,7 +655,6 @@ def _runs_for_device(doc, device, allowed_type_ids, types=None):
             if len(groups) >= 3 and any(not g for g in groups):
                 open_branches.append(els[i])
 
-        notes = []
         start = run.order[0][0] if run.order else None
         tree = sequence(start) if start is not None else []
         r = AspireRun(port if port is not None else run.number, tree)

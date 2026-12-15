@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Tools - Config script - version v16
+# VESDA Tools - Config script - version v19
+# v19 - click a column header to sort by it (again to reverse); types stay under their family
 # v16 - Branch and Tee options removed from Aspire Fitting Type (Branch / Tee covers both; saved ones read
 #       as Branch / Tee)
 # v15 - Aspire Fitting Type 'Branch / Tee': Auto-Aspire picks Branch or Tee per fitting from the model

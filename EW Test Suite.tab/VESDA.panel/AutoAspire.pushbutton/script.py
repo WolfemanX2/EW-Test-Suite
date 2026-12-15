@@ -3,6 +3,12 @@
 # v26 - sampling points are no longer dropped when a copied branch repeats an earlier branch's ADDRESS values
 #       (the branch used to end at its elbow); repeats are listed under Check in ASPIRE; pipe ends within 1/2"
 #       (was 1") count as joined
+# v25 - a fitting joined to the next pipe through a shared family nested in it is followed past it (the run used
+#       to stop there); its direction is read through the nested part too
+# v24 - an elbow's angle is measured between the pipes going into and out of it in the model (its Angle parameter
+#       only when that can't be measured); within 5 degrees of 90 / 45
+# v23 - an elbow counts as Bend 90 / 45 only within 5 degrees of 90 / 45 (93 -> 90); other angles are left out
+#       and listed under Check in ASPIRE
 # v22 - the exhaust pipe (off the connector on the bottom of the detector) is no longer a run: its total length,
 #       rounded up to the inch, is the detector's Exhaust Length
 # v19 - a Barb and its Capillary take the hole size from the Capillary's type name (the Barb's only when the

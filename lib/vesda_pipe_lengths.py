@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v29
+# vesda_pipe_lengths module - version v30
 # Change log (last change first):
+#   v30 - Auto-Aspire v25: leaving_direction reads the ports of shared families nested in the fitting too
+#         (conduit_trace.piping_connectors), so an elbow joined through a nested part keeps its direction.
 #   v29 - Auto-Aspire v22: the exhaust - a pipe connector on the bottom of the detector (pointing down the
 #         family's up axis) - is not a run (run_starts leaves it out, so trace_runs too: no PORT # or sampling
 #         addresses); exhaust_connectors, exhaust_length (feet of pipe off it).
@@ -361,25 +363,21 @@ def is_bend(el):
 def leaving_direction(fitting, other_id):
     """(x, y, z) pointing out of the fitting through the connector joined to other_id, or None."""
     import ew_common as ec
-    try:
-        connectors = fitting.MEPModel.ConnectorManager.Connectors
-    except Exception:
-        return None
+    import conduit_trace as ct
     open_ends = []
-    for c in connectors:
+    for part, c in ct.piping_connectors(fitting):      # its own ports, then its nested parts' ports
         try:
             for ref in c.AllRefs:
                 if ref.Owner is not None and ec.eid_int(ec.root_element(ref.Owner).Id) == other_id:
                     return _xyz(c.CoordinateSystem.BasisZ)      # (a nested part stands for its family)
             if not c.IsConnected:
-                open_ends.append(c)
+                open_ends.append((part, c))
         except Exception:
             pass
     # not joined: the open end that almost meets other_id (within conduit_trace.PIPE_GAP)
-    import conduit_trace as ct
-    for c in open_ends:
+    for part, c in open_ends:
         if any(ec.eid_int(ec.root_element(e).Id) == other_id
-               for e in ct.open_ends_near(fitting, c, ct.PIPE_GAP, ct.PIPING)):
+               for e in ct.open_ends_near(part, c, ct.PIPE_GAP, ct.PIPING)):
             return _xyz(c.CoordinateSystem.BasisZ)
     return None
 

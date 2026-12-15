@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit Config script - version v15 (was Family Defaults Config v13)
+# Auto Circuit Config script - version v20 (was Family Defaults Config v13)
+# v20 - click a column header to sort by it (again to reverse); types stay under their family, the Sort by box
+#       follows
 # v15 - families and types not loaded in this project are hidden by default; 'Show families not in this project'
 #       shows them
 __title__ = "Auto Circuit Config"

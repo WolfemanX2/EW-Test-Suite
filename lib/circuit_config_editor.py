@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# circuit_config_editor module - version v16
+# circuit_config_editor module - version v21
 # Change log (last change first):
+#   v21 - Auto Circuit Config: click a column header to sort by it, again to reverse (families keep their types under
+#         them; the Sort by box follows); _sort_rows uses ew_common.sort_grouped.
 #   v16 - Auto Circuit Config v16: families and types not loaded in this project are hidden by default (still saved);
 #         'Show families not in this project' shows them, as does choosing '(not in project)' in the Category filter.
 #   v15 - VESDA Pipe Swap - Config v3 (no change in use): _like now calls the shared copy, ec.like_text.
@@ -8,9 +10,6 @@
 #         AutoCircuitConfig.pushbutton); the window's title and messages say Auto Circuit Config.
 #   v13 - Family Defaults Config v13: Close wall devices box under Conduit Elevations (blank = 2'-0", 0 = never),
 #         checked as a length when saved.
-#   v12 - Code audit (Family Defaults Config v12): message boxes without the warning icon and its sound (ec.alert);
-#         Conduit Elevations are read with ew_common.parse_length, so the routing engine (conduit_routing) is no
-#         longer loaded with this window.
 """The Auto Circuit Config window (lib/circuit_config.py holds the settings). show_editor(doc).
 
 Family Defaults tab: every Fire Alarm Device and Electrical Equipment family in the project (and any in the settings
@@ -205,7 +204,8 @@ EDITOR_XAML = """
                                   ToolTip="Saved families and types that aren't loaded in this project are hidden unless this is ticked. They are kept either way."/>
                     </WrapPanel>
                     <DataGrid x:Name="grid" Grid.Row="3" AutoGenerateColumns="False"
-                              CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                              CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
+                              Sorting="grid_sorting"
                               SelectionMode="Extended" SelectionUnit="FullRow" GridLinesVisibility="All"
                               HeadersVisibility="Column" MouseDoubleClick="grid_double_click"
                               PreviewMouseLeftButtonDown="grid_mouse_down" BeginningEdit="grid_beginning_edit">
@@ -220,15 +220,15 @@ EDITOR_XAML = """
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="" Binding="{Binding Arrow}" Width="22" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="Family / Type" Binding="{Binding Name}" Width="*" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="130" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="Circuit" Binding="{Binding Circuit}" Width="80" IsReadOnly="True"/>
-                            <DataGridComboBoxColumn Header="Mounting" SelectedItemBinding="{Binding Mounting}" Width="90"/>
-                            <DataGridComboBoxColumn Header="Device Type" SelectedItemBinding="{Binding DeviceType}" Width="120"/>
-                            <DataGridComboBoxColumn Header="Conduit Type" SelectedItemBinding="{Binding ConduitType}" Width="220"/>
-                            <DataGridComboBoxColumn Header="Address Group" SelectedItemBinding="{Binding AddressGroup}" Width="140"/>
-                            <DataGridTextColumn Header="Round To" Binding="{Binding RoundTo}" Width="80"/>
+                            <DataGridTextColumn Header="" Binding="{Binding Arrow}" Width="22" IsReadOnly="True" CanUserSort="False"/>
+                            <DataGridTextColumn Header="Family / Type" Binding="{Binding Name}" Width="*" IsReadOnly="True" SortMemberPath="Name"/>
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="130" IsReadOnly="True" SortMemberPath="Category"/>
+                            <DataGridTextColumn Header="Circuit" Binding="{Binding Circuit}" Width="80" IsReadOnly="True" SortMemberPath="Circuit"/>
+                            <DataGridComboBoxColumn Header="Mounting" SelectedItemBinding="{Binding Mounting}" Width="90" SortMemberPath="Mounting"/>
+                            <DataGridComboBoxColumn Header="Device Type" SelectedItemBinding="{Binding DeviceType}" Width="120" SortMemberPath="DeviceType"/>
+                            <DataGridComboBoxColumn Header="Conduit Type" SelectedItemBinding="{Binding ConduitType}" Width="220" SortMemberPath="ConduitType"/>
+                            <DataGridComboBoxColumn Header="Address Group" SelectedItemBinding="{Binding AddressGroup}" Width="140" SortMemberPath="AddressGroup"/>
+                            <DataGridTextColumn Header="Round To" Binding="{Binding RoundTo}" Width="80" SortMemberPath="RoundTo"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
@@ -613,17 +613,25 @@ class ConfigEditor(forms.WPFWindow):
             frow["Match"] = any(hits) if trows else self._matches(frow, wanted)
 
     def _sort_rows(self):
-        """Families in the chosen order, each with its types under it."""
-        column = dict(SORTS).get(cell_text(self.sort_box.SelectedItem))
-        for family, frow in self.family_rows.items():
-            value = cell_text(frow[column]) if column else u""
-            if column == "RoundTo" and value.isdigit():
-                value = value.zfill(6)
-            order = u"%s%s|%s" % ("1" if column and not value else "0", value.lower(), family.lower())
-            frow["SortKey"] = order + u"|0"
-            for trow in self.type_rows[family]:
-                trow["SortKey"] = order + u"|1|" + cell_text(trow["Name"]).lower()
+        """Families in the chosen order (Sort by box or a column header; blank last), each with its types under it."""
+        column = dict(SORTS).get(cell_text(self.sort_box.SelectedItem)) or "Family"
+        ec.sort_grouped(self.family_rows, self.type_rows, lambda r: cell_text(r[column]),
+                        getattr(self, "_sort_desc", False))
         self.view.Sort = "SortKey ASC"
+
+    def grid_sorting(self, sender, args):
+        """Click a column header to sort by it, again to reverse; the Sort by box follows."""
+        member, descending = ec.header_sort(self.grid, args)
+        label = next((l for l, c in SORTS if (c or "Name") == member), None)
+        if label is None:
+            return
+        self._sort_desc = descending
+        if cell_text(self.sort_box.SelectedItem) != label:
+            self._from_header = True
+            self.sort_box.SelectedItem = label          # sort_changed sorts
+        else:
+            self._commit()
+            self._sort_rows()
 
     def _check_circuits(self):
         """Opens the families that aren't placed to see their parameters (once). False if cancelled."""
@@ -660,6 +668,11 @@ class ConfigEditor(forms.WPFWindow):
         self._filter()
 
     def sort_changed(self, sender, args):
+        if not getattr(self, "_from_header", False):    # picked in the Sort by box: ascending, no header arrow
+            self._sort_desc = False
+            for c in self.grid.Columns:
+                c.SortDirection = None
+        self._from_header = False
         if not self._ready:
             return
         self._commit()

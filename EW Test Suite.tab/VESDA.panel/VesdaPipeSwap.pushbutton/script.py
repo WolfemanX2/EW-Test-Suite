@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 # VESDA Pipe Swap script - version v20
 # v20 - pipe ends within 1/2" (was 1") count as joined
+# v19 - a fitting joined to the next pipe through a shared family nested in it is followed past it (the run used
+#       to stop there); its direction is read through the nested part too
 # v17 - shared families nested in other families are left out of the runs it swaps (they go with the family
 #       they're nested in)
 # v16 - code audit: 'Single run' / 'Multiple runs' renamed Select Single Instance / Select Multiple Instances,

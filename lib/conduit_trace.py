@@ -2,6 +2,10 @@
 # conduit_trace module - version v15
 # Change log (last change first):
 #   v15 - Auto-Aspire v26 / VESDA Sampling Address / VESDA Pipe Swap: PIPE_GAP 1/2" (was 1").
+#   v14 - Auto-Aspire v25 / VESDA Sampling Address / VESDA Pipe Swap: piping_connectors - a family's own pipe
+#         connectors plus those of the shared families nested in it; connected_elements (piping) reads them all and
+#         merges ports at the same spot, so a pipe joined to a nested part is found from the family too (the run
+#         no longer stops there).
 #   v13 - VESDA Pipe Swap v17 / VESDA Sampling Address v19 / Auto-Aspire v17: with the piping domain, a shared
 #         family nested in another family is never part of a run - an element joined to it (or found by the 1"
 #         check) counts as joined to the family it's nested in, and a family's own nested parts are left out.
@@ -11,9 +15,6 @@
 #   v11 - VESDA Sampling Address v11 / Auto-Aspire v11 / VESDA Pipe Swap v12: the gap check also joins a fitting's
 #         open port to a straight pipe whose centre line runs within the gap of it, in line with the port, when
 #         that pipe's nearer end is open (a pipe that runs into or stops short inside the fitting); both ways.
-#   v10 - VESDA Sampling Address v10 / Auto-Aspire v10 / VESDA Pipe Swap v11: connected_elements and walk take an
-#         optional gap: an end that isn't connected joins an open end of another element within that distance (a
-#         pipe that looks joined but isn't); PIPE_GAP = 1". Without gap nothing changes for the conduit tools.
 """Follows conduit from one device to the devices downstream of it, in order of connection.
 
 The one copy of the conduit tracing: used by Address NAC / Voice, Address SLC (through slc_addressing),
@@ -194,22 +195,71 @@ class link_cache(object):
         return False
 
 
+def piping_connectors(el):
+    """[(owner, connector)]: el's own pipe connectors, then those of the shared families nested in it (any depth) -
+    a pipe can be joined to a nested part's port instead of the family's own."""
+    out = [(el, c) for c in conduit_connectors(el, PIPING)]
+    try:
+        todo = list(el.GetSubComponentIds())
+    except Exception:
+        todo = []
+    seen = set()
+    while todo:
+        sid = todo.pop(0)
+        if eid_int(sid) in seen:
+            continue
+        seen.add(eid_int(sid))
+        try:
+            sub = el.Document.GetElement(sid)
+            out += [(sub, c) for c in conduit_connectors(sub, PIPING)]
+            todo += list(sub.GetSubComponentIds())
+        except Exception:
+            pass
+    return out
+
+
+SAME_SPOT = 0.02      # feet (about 1/4"): a family's port and a nested part's port this close are one port
+
+
+def _merge_same_spot(ports):
+    """[(part id, origin, group)] -> [group]: a nested part's port at the same spot as a port of another part (the
+    family's own, say) is one port with it, so the family's open port over a nested part's joined port isn't an
+    extra open side. Ports of the same part are never merged (a coupling's two ports can share a point)."""
+    merged = []                       # [[part ids, origin, group]]
+    for part, origin, group in ports:
+        for m in merged:
+            try:
+                same = part not in m[0] and origin is not None and m[1] is not None \
+                    and origin.DistanceTo(m[1]) <= SAME_SPOT
+            except Exception:
+                same = False
+            if same:
+                m[0].add(part)
+                m[2] += [e for e in group if e not in m[2]]
+                break
+        else:
+            merged.append([set([part]), origin, list(group)])
+    return [g for _, _, g in merged]
+
+
 def connected_elements(el, domain=CONDUIT, gap=None):
     """One list per conduit connector (or connector of the given domain) of el: the elements physically joined
     to that connector. With gap (feet), a connector that isn't connected gets the elements with an open end within
     gap of it (open_ends_near) or, failing that, a fitting / straight pipe overlap within gap (overlaps_near).
     Piping (the VESDA tools): a shared family nested in another family stands for the family it's nested in, so
-    nested parts are never run members."""
+    nested parts are never run members; the family's ports include its nested parts' ports (piping_connectors), and
+    ports at the same spot are one."""
     own = eid_int(el.Id)
     key = (own, str(domain), gap)
     if _links is not None and key in _links:
         return [list(g) for g in _links[key]]
-    groups = []
-    for c in conduit_connectors(el, domain):
+    groups, origins, parts = [], [], []
+    ports = piping_connectors(el) if domain == PIPING else [(el, c) for c in conduit_connectors(el, domain)]
+    for part, c in ports:
         group = []
         try:
             if gap and not c.IsConnected:
-                group = open_ends_near(el, c, gap, domain) or overlaps_near(el, c, gap, domain)
+                group = open_ends_near(part, c, gap, domain) or overlaps_near(part, c, gap, domain)
             elif c.IsConnected:
                 for r in c.AllRefs:
                     try:
@@ -223,8 +273,14 @@ def connected_elements(el, domain=CONDUIT, gap=None):
         except Exception:
             pass
         groups.append(group)
+        parts.append(eid_int(part.Id))
+        try:
+            origins.append(c.Origin)
+        except Exception:
+            origins.append(None)
     if domain == PIPING:
         groups = [_unnested(g, own) for g in groups]
+        groups = _merge_same_spot(list(zip(parts, origins, groups)))
     if _links is not None:
         _links[key] = [list(g) for g in groups]
     return groups
