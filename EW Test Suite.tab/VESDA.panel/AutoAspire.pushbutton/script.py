@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v22
+# Auto-Aspire script - version v26
+# v26 - sampling points are no longer dropped when a copied branch repeats an earlier branch's ADDRESS values
+#       (the branch used to end at its elbow); repeats are listed under Check in ASPIRE; pipe ends within 1/2"
+#       (was 1") count as joined
 # v22 - the exhaust pipe (off the connector on the bottom of the detector) is no longer a run: its total length,
 #       rounded up to the inch, is the detector's Exhaust Length
 # v19 - a Barb and its Capillary take the hole size from the Capillary's type name (the Barb's only when the
@@ -58,7 +61,7 @@ __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.asp
            "target and thresholds too; with several detectors you choose whether they all use the same criteria; Aspirator Speed = 80% of the type's maximum. Sampling Point Sensitivity: Alert, Action, Fire 1 and "
            "Fire 2 shown, safety factor 0%. ASPIRE recalculates flows, pressures and transport times when the file "
            "is opened." "\n\n"
-           "Pipe ends within 1\" of each other count as joined (a pipe that looks joined but isn't). A branch "
+           "Pipe ends within 1/2\" of each other count as joined (a pipe that looks joined but isn't). A branch "
            "fitting with nothing joined on one side is listed and selected before the export, which goes on only if "
            "you choose. ASPIRE numbers a detector's pipes from 1 (model pipes 2, 3, 4 show as 1, 2, 3); the summary "
            "notes it." "\n\n"
@@ -196,7 +199,7 @@ def main():
         listed = ["%s PORT %s: %s (element %d)" % (p, port, vpl.element_name(doc, b), ec.eid_int(b.Id))
                   for p, port, b in open_branches[:15]]
         more = len(open_branches) - len(listed)
-        go = ec.alert("%d branch fitting%s with nothing joined on one side (not even within 1\"), so that side "
+        go = ec.alert("%d branch fitting%s with nothing joined on one side (not even within 1/2\"), so that side "
                       "isn't in the export. They're selected in the model:\n\n%s%s"
                       % (len(open_branches), "" if len(open_branches) == 1 else "s", "\n".join(listed),
                          ("\n... and %d more" % more) if more > 0 else ""),

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v20
+# VESDA Sampling Address script - version v24
+# v24 - pipe ends within 1/2" (was 1") count as joined
 # v20 - a Barb with a Capillary off it (and the Capillary) get the :size from the Capillary's type name
 # v19 - shared families nested in other families are left out of the runs (not asked about, addressed or
 #       tagged); a pipe joined to one counts as joined to the family it's nested in

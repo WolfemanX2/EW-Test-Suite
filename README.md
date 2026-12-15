@@ -70,7 +70,8 @@ Every tool's settings window lives in the **Tool Configs** drop-down (its own pa
 - By Aspire Fitting Type: Sampling Hole → Hole, End Cap → End Cap, Elbow → Bend (45 or 90 from its Angle parameter), Socket Union → Union, Branch / Tee → Branch where the run goes straight through, else Tee, N/A → left out, Test Point → Test Point; a fitting type with none set is shown (zoomed to one) and asked for before the export (a run or branch ending in a bare pipe ends in a Test Point too), Barb / Capillary → Capillary (at the point on the run the drop leaves from, in the drop's direction, 15' tube; a barb and the capillary off it are one, sized from the capillary's type name, else the barb's). Hole size from the end of the type name (INSERT 5/64" → 5/64"). Distances rounded up to the next 1/2"; a pipe's length is its pipe out to the last sample point of each section.
 - Exhaust: pipe off the pipe connector on the bottom of the detector isn't a sampling run (in all the VESDA tools: no PORT # or sampling addresses); Auto-Aspire writes its total length, rounded up to the inch, as the detector's Exhaust Length.
 - Shared families nested in other families are left out of the runs in all the VESDA tools (not asked about, addressed, exported or swapped on their own); a pipe joined to one counts as joined to the family it's nested in.
-- Pipe and fitting ends within 1" of each other count as joined (pipes that look joined but aren't), as does a fitting's open port with a pipe running into it or stopping just short, here and in VESDA Pipe Swap and Sampling Address. A branch fitting with nothing joined on one side is listed and selected before the export, which goes on only if you choose.
+- Pipe and fitting ends within 1/2" of each other count as joined (pipes that look joined but aren't), as does a fitting's open port with a pipe running into it or stopping just short, here and in VESDA Pipe Swap and Sampling Address. A branch fitting with nothing joined on one side is listed and selected before the export, which goes on only if you choose.
+- Sampling points are exported even when a copied branch repeats another branch's ADDRESS values; repeats are listed under Check in ASPIRE (run VESDA Sampling Address to renumber).
 - A detector's pipes go in PORT # order. ASPIRE numbers them from 1, so a detector using pipes 2, 3, 4 fills ASPIRE's pipe slots 1, 2, 3, each still named PORT 2, PORT 3, PORT 4 as in Revit (the file has no slot number); the summary notes it.
 - Project = the Revit file name, Installer = Nexus, Date = today. Detector Name = Panel #; Detector Type = VEU / VEP / VEP-1 / VES from the family or type name (asked if not found); End Cap Usage = Create a Balanced Design; detection criteria asked (VEWFD, EWFD, or Other: High / Low Sens below / above 300fpm), setting the NFPA-UL268 limit, target and thresholds; with several detectors, asks whether they all use the same criteria; Aspirator Speed 80% of the type's maximum (VEU 8, VEP / VEP-1 4, VES 8); safety factor 0%. ASPIRE recalculates flows, pressures and transport times.
 
@@ -196,11 +197,11 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | Link Clash - Config | v6 |
 | Riser - Config | v23 |
 | VESDA Tools - Config | v16 |
-| VESDA Pipe Swap | v17 |
-| VESDA Sampling Address | v20 |
-| Auto-Aspire | v22 |
+| VESDA Pipe Swap | v20 |
+| VESDA Sampling Address | v24 |
+| Auto-Aspire | v26 |
 | lib/addressing_ui.py | v4 |
-| lib/aspire_export.py | v18 |
+| lib/aspire_export.py | v21 |
 | lib/auto_circuit.py | v10 |
 | lib/circuit_config.py | v7 |
 | lib/circuit_config_editor.py | v16 |
@@ -208,7 +209,7 @@ Each script has its version on line 2, and each lib file lists its last five cha
 | lib/circuit_rules.py | v2 |
 | lib/clash_rules.py | v6 |
 | lib/conduit_routing.py | v8 |
-| lib/conduit_trace.py | v13 |
+| lib/conduit_trace.py | v15 |
 | lib/config_store.py | v2 |
 | lib/device_tags.py | v1 |
 | lib/ew_common.py | v14 |
