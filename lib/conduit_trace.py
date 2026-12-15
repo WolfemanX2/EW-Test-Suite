@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_trace module - version v15
+# conduit_trace module - version v16
 # Change log (last change first):
+#   v16 - Optimization check (Auto-Aspire v28 / VESDA Sampling Address v26 / VESDA Pipe Swap v21): the 1/2" check
+#         only looks at pipe-type elements (pipes, flex, fittings, accessories, devices, equipment, generic
+#         models) instead of everything in the box; piping_connectors remembered inside a link_cache.
 #   v15 - Auto-Aspire v26 / VESDA Sampling Address / VESDA Pipe Swap: PIPE_GAP 1/2" (was 1").
 #   v14 - Auto-Aspire v25 / VESDA Sampling Address / VESDA Pipe Swap: piping_connectors - a family's own pipe
 #         connectors plus those of the shared families nested in it; connected_elements (piping) reads them all and
@@ -12,9 +15,6 @@
 #   v12 - Code audit (VESDA Sampling Address v12 / Auto-Aspire v12): link_cache() - inside it
 #         connected_elements answers a repeat question from memory (the 1" check searches the model, and the
 #         VESDA traces ask about the same elements many times); only for read-only traces.
-#   v11 - VESDA Sampling Address v11 / Auto-Aspire v11 / VESDA Pipe Swap v12: the gap check also joins a fitting's
-#         open port to a straight pipe whose centre line runs within the gap of it, in line with the port, when
-#         that pipe's nearer end is open (a pipe that runs into or stops short inside the fitting); both ways.
 """Follows conduit from one device to the devices downstream of it, in order of connection.
 
 The one copy of the conduit tracing: used by Address NAC / Voice, Address SLC (through slc_addressing),
@@ -64,15 +64,47 @@ def conduit_connectors(el, domain=CONDUIT):
     return out
 
 
+_PIPING_FILTER = []      # built once: the categories a pipe can be joined to
+
+
+def _near_filter(domain):
+    """For piping, a quick category filter (pipes, flex, fittings, accessories, devices, equipment, generic models),
+    so the gap check skips walls, ceilings, rooms ... in its box. None for other domains."""
+    if domain != PIPING:
+        return None
+    if not _PIPING_FILTER:
+        from Autodesk.Revit.DB import BuiltInCategory, ElementMulticategoryFilter
+        from System.Collections.Generic import List
+        cats = List[BuiltInCategory]()
+        for name in ("OST_PipeCurves", "OST_FlexPipeCurves", "OST_PipeFitting", "OST_PipeAccessory",
+                     "OST_FireAlarmDevices", "OST_MechanicalEquipment", "OST_SpecialityEquipment",
+                     "OST_PlumbingFixtures", "OST_GenericModel"):
+            try:
+                cats.Add(getattr(BuiltInCategory, name))
+            except Exception:
+                pass
+        _PIPING_FILTER.append(ElementMulticategoryFilter(cats))
+    return _PIPING_FILTER[0]
+
+
+def _in_box(doc, box, domain):
+    """Element instances whose bounding box meets box (only pipe-type categories for piping)."""
+    from Autodesk.Revit.DB import FilteredElementCollector, BoundingBoxIntersectsFilter
+    collector = FilteredElementCollector(doc)
+    cats = _near_filter(domain)
+    if cats is not None:
+        collector = collector.WherePasses(cats)
+    return collector.WherePasses(BoundingBoxIntersectsFilter(box)).WhereElementIsNotElementType()
+
+
 def open_ends_near(el, connector, gap, domain=CONDUIT):
     """Elements (not el) with a connector of the domain that isn't connected, within gap (feet) of connector: the
     pipe or fitting an open end almost meets."""
-    from Autodesk.Revit.DB import FilteredElementCollector, BoundingBoxIntersectsFilter, Outline, XYZ
+    from Autodesk.Revit.DB import Outline, XYZ
     try:
         o = connector.Origin
         box = Outline(o - XYZ(gap, gap, gap), o + XYZ(gap, gap, gap))
-        found = FilteredElementCollector(el.Document).WherePasses(BoundingBoxIntersectsFilter(box)) \
-            .WhereElementIsNotElementType()
+        found = _in_box(el.Document, box, domain)
     except Exception:
         return []
     own, out = eid_int(el.Id), []
@@ -135,7 +167,7 @@ def overlaps_near(el, connector, gap, domain=CONDUIT):
     """A fitting's open port and a straight pipe whose centre line passes within gap of it, in line with the port,
     whose nearer end is open (the pipe runs into, or stops short inside, the fitting): from the fitting's port the
     pipe, from the pipe's open end the fitting."""
-    from Autodesk.Revit.DB import FilteredElementCollector, BoundingBoxIntersectsFilter, Outline, XYZ
+    from Autodesk.Revit.DB import Outline, XYZ
     own, out = eid_int(el.Id), []
     try:
         o = connector.Origin
@@ -146,8 +178,7 @@ def overlaps_near(el, connector, gap, domain=CONDUIT):
         else:
             bb = el.get_BoundingBox(None)
             box = Outline(bb.Min - g, bb.Max + g)
-        found = FilteredElementCollector(el.Document).WherePasses(BoundingBoxIntersectsFilter(box)) \
-            .WhereElementIsNotElementType()
+        found = _in_box(el.Document, box, domain)
     except Exception:
         return []
     for e in found:
@@ -197,7 +228,10 @@ class link_cache(object):
 
 def piping_connectors(el):
     """[(owner, connector)]: el's own pipe connectors, then those of the shared families nested in it (any depth) -
-    a pipe can be joined to a nested part's port instead of the family's own."""
+    a pipe can be joined to a nested part's port instead of the family's own. Remembered inside a link_cache."""
+    key = ("ports", eid_int(el.Id))
+    if _links is not None and key in _links:
+        return list(_links[key])
     out = [(el, c) for c in conduit_connectors(el, PIPING)]
     try:
         todo = list(el.GetSubComponentIds())
@@ -215,6 +249,8 @@ def piping_connectors(el):
             todo += list(sub.GetSubComponentIds())
         except Exception:
             pass
+    if _links is not None:
+        _links[key] = list(out)
     return out
 
 

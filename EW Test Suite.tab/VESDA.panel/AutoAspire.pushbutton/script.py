@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v27
+# Auto-Aspire script - version v28
+# v28 - optimization check: each element's neighbours and ports remembered within a batch; the 1/2" check only
+#       looks at pipe-type elements
 # v27 - large selections: detectors are read 5 at a time under a progress bar (pipe types, fitting check, export),
 #       memory let go between batches, so Revit doesn't white-screen; Cancel on the bar asks first
 # v26 - sampling points are no longer dropped when a copied branch repeats an earlier branch's ADDRESS values
@@ -46,7 +48,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v27"
+__title__ = "Auto-Aspire v28"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "

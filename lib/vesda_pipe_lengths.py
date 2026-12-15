@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v31
+# vesda_pipe_lengths module - version v32
 # Change log (last change first):
+#   v32 - Optimization check (Auto-Aspire v28 / VESDA Sampling Address v26): trace_runs remembers each element's
+#         neighbours (ordered_run's split checks ask for them again and again); unused forms imports removed.
 #   v31 - Auto-Aspire v27: choose_pipe_types and ask_undefined read the detectors 5 at a time under a progress bar
 #         (ew_common.run_in_batches), so a large selection doesn't white-screen Revit; cancelling asks first.
 #   v30 - Auto-Aspire v25: leaving_direction reads the ports of shared families nested in the fitting too
@@ -10,9 +12,6 @@
 #         addresses); exhaust_connectors, exhaust_length (feet of pipe off it).
 #   v28 - Auto-Aspire v21 / VESDA Sampling Address v22: picking detectors in the model asks Cancel <tool>? on Esc;
 #         checks name the tool
-#   v27 - Auto-Aspire / VESDA Sampling Address: cancel check: closing or Esc on a popup that ends the tool asks
-#         'Cancel <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
-#         pick_or_cancel / until_answered.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -471,17 +470,22 @@ def connected_pipe_types(doc, device):
 
 
 def _neighbors(el_by_id):
+    """neighbors(id) -> ids joined to it; each element asked once (the split checks in ordered_run ask again and
+    again)."""
     import conduit_trace as ct
     import ew_common as ec
+    known = {}
 
     def neighbors(i):
-        out = []
-        for group in ct.connected_elements(el_by_id[i], ct.PIPING, ct.PIPE_GAP):
-            for n in group:
-                j = ec.eid_int(n.Id)
-                el_by_id.setdefault(j, n)
-                out.append(j)
-        return out
+        if i not in known:
+            out = []
+            for group in ct.connected_elements(el_by_id[i], ct.PIPING, ct.PIPE_GAP):
+                for n in group:
+                    j = ec.eid_int(n.Id)
+                    el_by_id.setdefault(j, n)
+                    out.append(j)
+            known[i] = out
+        return known[i]
     return neighbors
 
 
@@ -660,7 +664,6 @@ def vesda_detectors(doc):
 def _from_list(doc, title, several):
     """Detectors chosen from the list; [] if cancelled, None to select in the model instead."""
     import ew_common as ec
-    from pyrevit import forms
     found = vesda_detectors(doc)
     if not found:
         go_on = ec.alert("No detectors in this model have a Panel # parameter and VEP, VES or VEU in their family "
@@ -690,7 +693,6 @@ def pick_detectors(doc, uidoc, title, several=False):
     chosen by Select from List or Select in Model. several=None: with none selected, asks Select Single Instance /
     Select Multiple Instances first (ew_common.ask_single_or_multiple). Selected with their tags. [] if cancelled."""
     import ew_common as ec
-    from pyrevit import forms
     from Autodesk.Revit.UI.Selection import ObjectType
     devices, seen = [], set()
     for i in uidoc.Selection.GetElementIds():
@@ -826,7 +828,6 @@ def ask_undefined(doc, uidoc, devices, allowed_type_ids, title):
     in VESDA Tools - Config is shown (the view zoomed to one of them) and asked for, once per type. Remember Choice
     saves the answer on the type; otherwise it's used for this run only. (types, [remembered lines], [errors]), or
     (None, ...) when the question is closed (the tool stops)."""
-    from pyrevit import forms
     import ew_common as ec
     import vesda_pipe_swap as vps
     import conduit_trace as ct

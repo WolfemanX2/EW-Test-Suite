@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v25
+# VESDA Sampling Address script - version v26
+# v26 - optimization check: addresses are worked out 5 detectors at a time under a progress bar (memory let go
+#       between batches); the 1/2" check only looks at pipe-type elements
 # v25 - reading pipe types and checking fitting types go 5 detectors at a time under a progress bar
 # v24 - pipe ends within 1/2" (was 1") count as joined
 # v23 - a fitting joined to the next pipe through a shared family nested in it is followed past it (the run used
@@ -35,7 +37,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v25"
+__title__ = "VESDA\nSampling Address v26"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
            "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"
@@ -100,10 +102,16 @@ def main():
     if types is None:
         return
 
+    # 5 detectors at a time under a progress bar; each batch's model reads are let go before the next
+    done = ec.run_in_batches(with_pipe, lambda device: (vpl.address_plan(doc, device, allowed, types),
+                                                        vpl.pipe_addresses(doc, device, allowed)),
+                             TITLE, "reading detector", cache=ct.link_cache)
+    if done is None:
+        return
     plan, pipes = [], []
-    for device in with_pipe:
-        plan += vpl.address_plan(doc, device, allowed, types)
-        pipes += vpl.pipe_addresses(doc, device, allowed)
+    for points, piped_here in done:
+        plan += points
+        pipes += piped_here
     if not plan:
         ec.alert("No sampling points (families with a sampling Aspire Fitting Type) were found on the chosen detector%s' runs "
                  "of the ticked pipe types." % ("" if len(with_pipe) == 1 else "s"), title=TITLE)
@@ -161,5 +169,4 @@ def main():
     dt.offer(doc, uidoc, addressed, vps.sampling_tags(), TITLE, "VESDA Tools - Config", save_label=vps.save_tag)
 
 
-with ct.link_cache():     # the model's pipe links don't change while it runs
-    main()
+main()        # model reads are cached per batch of detectors (ec.run_in_batches), not for the whole run
