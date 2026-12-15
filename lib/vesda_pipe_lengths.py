@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v30
+# vesda_pipe_lengths module - version v31
 # Change log (last change first):
+#   v31 - Auto-Aspire v27: choose_pipe_types and ask_undefined read the detectors 5 at a time under a progress bar
+#         (ew_common.run_in_batches), so a large selection doesn't white-screen Revit; cancelling asks first.
 #   v30 - Auto-Aspire v25: leaving_direction reads the ports of shared families nested in the fitting too
 #         (conduit_trace.piping_connectors), so an elbow joined through a nested part keeps its direction.
 #   v29 - Auto-Aspire v22: the exhaust - a pipe connector on the bottom of the detector (pointing down the
@@ -11,9 +13,6 @@
 #   v27 - Auto-Aspire / VESDA Sampling Address: cancel check: closing or Esc on a popup that ends the tool asks
 #         'Cancel <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #         pick_or_cancel / until_answered.
-#   v26 - VESDA Sampling Address v20: the :size of a point on the run with a Capillary off it by flex (e.g. a
-#         Barb) comes from the Capillary's type name (the point's own only when the Capillary's has none), as
-#         Auto-Aspire sizes them; the Capillary copies that address.
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -761,9 +760,15 @@ def choose_pipe_types(doc, devices, title):
     from pyrevit import forms
     from Autodesk.Revit.DB import FilteredElementCollector
     from Autodesk.Revit.DB.Plumbing import PipeType, FlexPipeType
+    import conduit_trace as ct
+    found = ec.run_in_batches(devices if isinstance(devices, (list, tuple)) else [devices],
+                              lambda device: connected_pipe_types(doc, device), title, "reading pipe types",
+                              cache=ct.link_cache)
+    if found is None:
+        return None
     connected = {}
-    for device in (devices if isinstance(devices, (list, tuple)) else [devices]):
-        connected.update(connected_pipe_types(doc, device))
+    for types in found:
+        connected.update(types)
     choices = []
     for cls, flex in ((PipeType, False), (FlexPipeType, True)):
         for t in FilteredElementCollector(doc).OfClass(cls).ToElements():
@@ -827,17 +832,19 @@ def ask_undefined(doc, uidoc, devices, allowed_type_ids, title):
     import conduit_trace as ct
     types = vps.address_types_resolver()
     first, seen = {}, set()                      # 'Family : Type' -> one element of it
-    with ct.link_cache():
-        for device in devices:
-            for run in trace_runs(doc, device, allowed_type_ids):
-                for i, _, _ in run.order:
-                    el = run.elements[i]
-                    if run.kind(i) not in (FITTING, ACCESSORY) or not types.undefined(el):
-                        continue
-                    key = vps.element_type_key(el)
-                    if key and key.lower() not in seen:
-                        seen.add(key.lower())
-                        first[key] = el
+
+    def scan(device):
+        for run in trace_runs(doc, device, allowed_type_ids):
+            for i, _, _ in run.order:
+                el = run.elements[i]
+                if run.kind(i) not in (FITTING, ACCESSORY) or not types.undefined(el):
+                    continue
+                key = vps.element_type_key(el)
+                if key and key.lower() not in seen:
+                    seen.add(key.lower())
+                    first[key] = el
+    if ec.run_in_batches(devices, scan, title, "checking fitting types", cache=ct.link_cache) is None:
+        return None, [], []
     remembered, errors = [], []
     keys = sorted(first, key=lambda k: k.lower())
     for n, key in enumerate(keys, 1):

@@ -225,5 +225,64 @@ class SortGrouped(unittest.TestCase):
         self.assertLess(fam["y"]["SortKey"], fam["x"]["SortKey"])
 
 
+class RunInBatches(unittest.TestCase):
+    """Many detectors: worked through 5 at a time under a progress bar, a fresh cache per batch."""
+    def setUp(self):
+        test = self
+
+        class Bar(object):
+            cancel_at = None
+
+            def __init__(self, title=None, cancellable=False):
+                self.title, self.cancelled, self.done = title, False, 0
+                test.bars.append(self)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def update_progress(self, value, total):
+                self.done = value
+                if Bar.cancel_at == value:
+                    self.cancelled = True
+        self.bars, self.Bar = [], Bar
+        self.real = getattr(revit_stand_ins.forms, "ProgressBar", None)
+        revit_stand_ins.forms.ProgressBar = Bar
+
+    def tearDown(self):
+        revit_stand_ins.forms.ProgressBar = self.real
+
+    def test_batches_of_five_with_a_cache_each(self):
+        opened = []
+
+        class Cache(object):
+            def __enter__(self):
+                opened.append(1)
+                return self
+
+            def __exit__(self, *args):
+                return False
+        out = ec.run_in_batches(range(12), lambda n: n * 2, "Tool", "reading", cache=Cache)
+        self.assertEqual(out, [n * 2 for n in range(12)])
+        self.assertEqual(len(opened), 3)                       # 5 + 5 + 2
+        self.assertEqual(self.bars[-1].title, "Tool: reading 12 of 12")
+
+    def test_cancel_asks_and_stops(self):
+        self.Bar.cancel_at = 3
+        real = ec.confirm_cancel
+        try:
+            ec.confirm_cancel = lambda tool=None: True
+            self.assertIsNone(ec.run_in_batches(range(8), lambda n: n, "Tool", "reading"))
+            ec.confirm_cancel = lambda tool=None: False             # No, Continue: carries on where it was
+            self.Bar.cancel_at = 3
+            out = ec.run_in_batches(range(8), lambda n: n, "Tool", "reading")
+            self.assertEqual(out, list(range(8)))
+        finally:
+            ec.confirm_cancel = real
+            self.Bar.cancel_at = None
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v19
+# ew_common module - version v20
 # Change log (last change first):
+#   v20 - Auto-Aspire v27: run_in_batches - work through many items a few at a time (5) under a cancellable pyRevit
+#         progress bar, with a fresh cache per batch and memory let go between batches (Revit stays responsive).
 #   v19 - VESDA Tools - Config / Auto Circuit Config: header_sort (click a column header to sort by it, again to
 #         reverse) and sort_grouped (families sorted by a column, each with its types under it).
 #   v18 - Text Style Audit v1 / Line Audit v14: pick_color moved here from Line Audit (shared color picker)
@@ -8,8 +10,6 @@
 #         <tool>?" Yes / No / Cancel
 #   v16 - Config windows (Auto Circuit Config v18, Riser - Config v25, VESDA Tools - Config v17, Sheet Positions -
 #         Config v6, Link Clash - Config v7): unsaved_changes + closing_config for Save / Save and Close / Close
-#   v15 - Cancel check (all tools): confirm_cancel, until_answered and the popups that use them - choose,
-#         select_from_list, ask_string, pick_or_cancel; ask_single_or_multiple asks before cancelling too.
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -638,6 +638,49 @@ def ask_single_or_multiple(message, tool=None):
     if not picked:
         return None
     return picked == SELECT_MULTIPLE
+
+
+# ---------- Long jobs ----------
+BATCH_SIZE = 5
+
+
+def run_in_batches(items, work, tool, label, size=BATCH_SIZE, cache=None):
+    """[work(item) for each item], done size at a time under a pyRevit progress bar ("<label> 3 of 12") so Revit
+    keeps redrawing instead of going white. cache: a context manager factory (e.g. conduit_trace.link_cache) opened
+    for each batch, so what a batch remembers is let go before the next. Cancel on the progress bar asks "Cancel
+    <tool>?"; None when the user cancels the tool, else the results in order."""
+    from pyrevit import forms
+    import System
+    items = list(items)
+    total, results = len(items), []
+    while len(results) < total:
+        cancelled = False
+        with forms.ProgressBar(title="%s: %s" % (tool, label), cancellable=True) as bar:
+            while len(results) < total and not cancelled:
+                start = len(results)
+                with (cache() if cache else _NoCache()):
+                    for k, item in enumerate(items[start:start + size]):
+                        if bar.cancelled:
+                            cancelled = True
+                            break
+                        bar.title = "%s: %s %d of %d" % (tool, label, start + k + 1, total)
+                        results.append(work(item))
+                        bar.update_progress(start + k + 1, total)
+                try:
+                    System.GC.Collect()         # let the batch's Revit objects go before the next
+                except Exception:
+                    pass
+        if cancelled and confirm_cancel(tool):
+            return None
+    return results
+
+
+class _NoCache(object):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
 
 
 # ---------- Cancelling a tool ----------
