@@ -179,6 +179,14 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Duplicates that don't overlap are left alone and listed in the summary, with **Select Them** to look them over.
 - Element, room, space and area tags.
 
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/QC%20Tools.panel/AlignAnnotations.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/QC%20Tools.panel/AlignAnnotations.pushbutton/icon.png" width="32" height="32" alt=""></picture> Align Annotations
+- QC Tools panel. Lines up text notes, tags (element, room, space, area, keynote) and generic annotations with each other and sets the spacing between them. Select them first, or pick them in order when asked (then Finish); works in views and on sheets.
+- **Alignment:** Left, Center, Right, Top, Middle, Bottom, or none (spacing only).
+- **Spacing:** Stack Vertically, Row Horizontally, Grid (horizontal and vertical, with a number of columns), or none. Distances are on the sheet (1/4", 3/8, 6mm; a plain number is inches) and center to center - except along an edge you aligned to, where those edges are the distance apart (left-aligned grid columns have their left edges the horizontal spacing apart).
+- **Text box width:** Keep, Match Widest Text Note, Match First Picked Text Note, or Type a Width (on the sheet). Revit sets a text note's height from its text, so only the width can be matched; tags and generic annotations keep their size.
+- **Which one stays put** (asked each run): the first picked (the others follow in pick order: down a column, right along a row, rows of a grid left to right) or the top-most (left-most for a row), with the others following in the order they sit now. That note doesn't move; the others line up with it.
+- Leaders are left out when measuring; tag leaders stay attached to their elements and text note arrows stay where they are. Pinned annotations are unpinned, moved and pinned again. Widths and moves are one Undo; the last choices are remembered.
+
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Coverage Checker - Configurable
 - Shows strobe coverage on a floor plan, for the whole view or one room, based on each device's candela. Points that a strobe can't see because something in the model or a loaded link is in the way are shown as blocked.
 - Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
@@ -317,7 +325,7 @@ share are in `lib/addressing_ui.py`.
 | Auto Circuit - Voice | v13 |
 | lib/auto_circuit.py | v14 |
 | lib/circuit_rules.py | v3 |
-| lib/ew_common.py | v20 |
+| lib/ew_common.py | v21 |
 | lib/addressing_ui.py | v7 |
 | lib/config_store.py | v2 |
 | Auto Circuit Config | v20 |
@@ -387,7 +395,9 @@ share are in `lib/addressing_ui.py`.
 | lib/annotation_crop.py | v1 |
 | lib/side_distances.py | v3 |
 | Duplicate Tags | v1 |
-| lib/duplicate_tags.py | v1 |
+| lib/duplicate_tags.py | v2 |
+| Align Annotations | v1 |
+| lib/annotation_align.py | v1 |
 
 ## Tests
 

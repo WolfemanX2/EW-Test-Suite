@@ -7,6 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import revit_stand_ins  # noqa: F401,E402  (fake Revit modules; puts lib\ on the path)
 import duplicate_tags as dt  # noqa: E402
+import ew_common as ec  # noqa: E402
 
 
 class Overlaps(unittest.TestCase):
@@ -52,11 +53,11 @@ class Keeper(unittest.TestCase):
 
 class RectOfPoints(unittest.TestCase):
     def test_plan_view(self):
-        r = dt.rect_of_points([(1, 2, 0), (3, 5, 9)], (0, 0, 0), (1, 0, 0), (0, 1, 0))
+        r = ec.rect_of_points([(1, 2, 0), (3, 5, 9)], (0, 0, 0), (1, 0, 0), (0, 1, 0))
         self.assertEqual(r, (1, 2, 3, 5))
 
     def test_section_looking_north(self):     # right = +X, up = +Z: Y (depth) is ignored
-        r = dt.rect_of_points([(1, 50, 2), (3, -50, 4)], (0, 0, 0), (1, 0, 0), (0, 0, 1))
+        r = ec.rect_of_points([(1, 50, 2), (3, -50, 4)], (0, 0, 0), (1, 0, 0), (0, 0, 1))
         self.assertEqual(r, (1, 2, 3, 4))
 
 

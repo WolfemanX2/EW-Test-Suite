@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v20
+# ew_common module - version v21
 # Change log (last change first):
+#   v21 - Align Annotations v1: rect_of_points / rect_in_view / annotation_rects - an annotation's extents in the
+#         view's own 2D coordinates, leaders left out (moved here from lib/duplicate_tags.py, now shared).
 #   v20 - Auto-Aspire v27: run_in_batches - work through many items a few at a time (5) under a cancellable pyRevit
 #         progress bar, with a fresh cache per batch and memory let go between batches (Revit stays responsive).
 #   v19 - VESDA Tools - Config / Auto Circuit Config: header_sort (click a column header to sort by it, again to
@@ -8,8 +10,6 @@
 #   v18 - Text Style Audit v1 / Line Audit v14: pick_color moved here from Line Audit (shared color picker)
 #   v17 - Cancel check wording (all tools): "Cancel <tool>?" Yes, Cancel / No, Continue; config close "Save Changes to
 #         <tool>?" Yes / No / Cancel
-#   v16 - Config windows (Auto Circuit Config v18, Riser - Config v25, VESDA Tools - Config v17, Sheet Positions -
-#         Config v6, Link Clash - Config v7): unsaved_changes + closing_config for Save / Save and Close / Close
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -49,6 +49,11 @@ like_text            text made safe inside a DataView LIKE filter (a table's sea
 
 Files:
 csv_cell / write_csv a CSV cell quoted when needed / rows written to a CSV file Excel opens with symbols intact
+
+Annotation extents (x along the view's right, y along its up):
+rect_of_points       (minx, miny, maxx, maxy) of 3D points measured along two directions
+rect_in_view         a BoundingBoxXYZ as that rect in a view
+annotation_rects     {id: rect} of tags / text notes / annotation symbols in a view, leaders left out
 
 Messages:
 alert                pyRevit's message box (forms.alert, same arguments) without the warning icon and sound"""
@@ -625,6 +630,78 @@ def sort_grouped(family_rows, type_rows, value, descending=False, key_column="So
         types = [(u"%s" % r["Name"], r) for r in type_rows.get(family, [])]
         for sub, (_, trow) in enumerate(order(types)):
             trow[key_column] = u"%06d|1|%06d" % (rank, sub)
+
+
+# ---------- Annotation extents in a view ----------
+def rect_of_points(points, origin, right, up):
+    """(minx, miny, maxx, maxy) of 3D points (x, y, z) measured from origin along right and up."""
+    xs, ys = [], []
+    for p in points:
+        d = (p[0] - origin[0], p[1] - origin[1], p[2] - origin[2])
+        xs.append(d[0] * right[0] + d[1] * right[1] + d[2] * right[2])
+        ys.append(d[0] * up[0] + d[1] * up[1] + d[2] * up[2])
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _xyz(p):
+    return (p.X, p.Y, p.Z)
+
+
+def rect_in_view(box, view):
+    """A BoundingBoxXYZ as (minx, miny, maxx, maxy) along the view's right and up directions; None if no box."""
+    if box is None:
+        return None
+    from Autodesk.Revit.DB import XYZ
+    mn, mx, tf = box.Min, box.Max, box.Transform
+    corners = [_xyz(tf.OfPoint(XYZ(x, y, z))) for x in (mn.X, mx.X) for y in (mn.Y, mx.Y) for z in (mn.Z, mx.Z)]
+    return rect_of_points(corners, _xyz(view.Origin), _xyz(view.RightDirection), _xyz(view.UpDirection))
+
+
+def _rects(elements, view):
+    out = {}
+    for el in elements:
+        try:
+            out[eid_int(el.Id)] = rect_in_view(el.get_BoundingBox(view), view)
+        except Exception:
+            out[eid_int(el.Id)] = None
+    return out
+
+
+def annotation_rects(doc, view, elements, name="Measure annotations"):
+    """{element id (int): rect in the view} of tags, text notes and annotation symbols, leaders left out: tag
+    leaders are switched off and text note leaders removed in a transaction that is rolled back, so only the tag
+    heads / text are measured. If Revit won't allow that, the boxes include the leaders."""
+    leaders = []
+    for el in elements:
+        try:
+            if getattr(el, "HasLeader", False) or getattr(el, "LeaderCount", 0):
+                leaders.append(el)
+        except Exception:
+            pass
+    if not leaders:
+        return _rects(elements, view)
+    t = Transaction(doc, name)
+    try:
+        t.Start()
+        for el in leaders:
+            try:
+                if hasattr(el, "RemoveLeaders"):
+                    el.RemoveLeaders()          # text note
+                else:
+                    el.HasLeader = False        # tag
+            except Exception:
+                pass
+        doc.Regenerate()
+        rects = _rects(elements, view)
+        t.RollBack()
+        return rects
+    except Exception:
+        try:
+            if t.HasStarted() and not t.HasEnded():
+                t.RollBack()
+        except Exception:
+            pass
+        return _rects(elements, view)
 
 
 # ---------- Messages ----------

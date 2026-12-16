@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# duplicate_tags module - version v1
+# duplicate_tags module - version v2
 # Change log (last change first):
+#   v2 - Align Annotations v1: rect_of_points / rect_in_view / head_rects moved to lib/ew_common.py (rect_of_points,
+#        rect_in_view, annotation_rects) so both tools share them; Duplicate Tags works the same.
 #   v1 - Duplicate Tags v1: new - finds elements tagged more than once with the same tag family in a view, groups
 #        the tags whose heads overlap, and picks the one to keep (pinned first, then oldest or newest).
 """Duplicate / overlapping tags for Duplicate Tags (QC Tools panel).
@@ -16,14 +18,12 @@ heads are measured, so two tags whose leaders cross but whose text doesn't are n
 tags_in_view     every element tag, room tag, space tag and area tag in a view
 host_keys        frozenset of (link instance id, element id) a tag is hosted to (-1 for this model)
 family_of_tag    (family id, family name) of a tag's type
-rect_in_view     a bounding box as (minx, miny, maxx, maxy) along the view's right / up directions
-head_rects       {tag id: rect} of the tag heads in a view, leaders left out
 overlaps         True when two rects overlap by more than tol in both directions
 clusters         groups (2 or more) of ids whose rects overlap, directly or through each other
 keeper           the tag to keep in a group: a pinned one first, then the oldest (lowest id) or newest
 find             Groups to clean up and the duplicate sets that don't overlap, for a view
 """
-import ew_common as ec              # ElementId numbers (eid_int, element_id)
+import ew_common as ec              # ElementId numbers, annotation extents (annotation_rects)
 
 KEEP_OLDEST = "oldest"
 KEEP_NEWEST = "newest"
@@ -71,16 +71,6 @@ def keeper(ids, keep=KEEP_OLDEST, pinned=()):
     return max(pool) if keep == KEEP_NEWEST else min(pool)
 
 
-def rect_of_points(points, origin, right, up):
-    """(minx, miny, maxx, maxy) of 3D points (x, y, z) measured from origin along right and up."""
-    xs, ys = [], []
-    for p in points:
-        d = (p[0] - origin[0], p[1] - origin[1], p[2] - origin[2])
-        xs.append(d[0] * right[0] + d[1] * right[1] + d[2] * right[2])
-        ys.append(d[0] * up[0] + d[1] * up[1] + d[2] * up[2])
-    return (min(xs), min(ys), max(xs), max(ys))
-
-
 class Group(object):
     """Overlapping tags of one tag family on one element: keep is kept, delete are the rest."""
     def __init__(self, host, family, keep, delete):
@@ -91,10 +81,6 @@ class Group(object):
 
 
 # ---------- Revit ----------
-def _xyz(p):
-    return (p.X, p.Y, p.Z)
-
-
 def tags_in_view(doc, view):
     """Every element tag (IndependentTag) plus room, space and area tags in the view."""
     from Autodesk.Revit.DB import (FilteredElementCollector, IndependentTag, SpatialElementTag, BuiltInCategory)
@@ -165,68 +151,6 @@ def family_of_tag(doc, tag):
         return (None, "")
 
 
-def rect_in_view(box, view):
-    """A BoundingBoxXYZ as (minx, miny, maxx, maxy) along the view's right and up directions; None if no box."""
-    if box is None:
-        return None
-    mn, mx, tf = box.Min, box.Max, box.Transform
-    corners = []
-    for x in (mn.X, mx.X):
-        for y in (mn.Y, mx.Y):
-            for z in (mn.Z, mx.Z):
-                corners.append(_xyz(tf.OfPoint(_make_xyz(x, y, z))))
-    return rect_of_points(corners, _xyz(view.Origin), _xyz(view.RightDirection), _xyz(view.UpDirection))
-
-
-def _make_xyz(x, y, z):
-    from Autodesk.Revit.DB import XYZ
-    return XYZ(x, y, z)
-
-
-def _boxes(tags, view):
-    out = {}
-    for t in tags:
-        try:
-            out[ec.eid_int(t.Id)] = rect_in_view(t.get_BoundingBox(view), view)
-        except Exception:
-            out[ec.eid_int(t.Id)] = None
-    return out
-
-
-def head_rects(doc, view, tags):
-    """{tag id: rect} of the tag heads in the view. Leaders are switched off in a transaction that is rolled back,
-    so only the heads are measured; if Revit won't allow it, the boxes include the leaders."""
-    from Autodesk.Revit.DB import Transaction
-    with_leader = []
-    for t in tags:
-        try:
-            if t.HasLeader:
-                with_leader.append(t)
-        except Exception:
-            pass
-    if not with_leader:
-        return _boxes(tags, view)
-    t = Transaction(doc, "Duplicate Tags - measure")
-    try:
-        t.Start()
-        for tag in with_leader:
-            try:
-                tag.HasLeader = False
-            except Exception:
-                pass
-        doc.Regenerate()
-        rects = _boxes(tags, view)
-        t.RollBack()
-        return rects
-    except Exception:
-        try:
-            if t.HasStarted() and not t.HasEnded():
-                t.RollBack()
-        except Exception:
-            pass
-        return _boxes(tags, view)
-
-
 def host_label(doc, keys):
     """'Category: Family : Type [id]' of the tagged element(s); linked ones say which link."""
     names = []
@@ -276,7 +200,7 @@ def find(doc, view, keep=KEEP_OLDEST, only_hosts=None, tol=TOL):
     if not dupes:
         return [], []
     all_tags = [t for _k, (_n, tags) in dupes for t in tags]
-    rects = head_rects(doc, view, all_tags)
+    rects = ec.annotation_rects(doc, view, all_tags, "Duplicate Tags - measure")
     groups, apart = [], []
     for (keys, _fid), (fam_name, tags) in dupes:
         ids = sorted(ec.eid_int(t.Id) for t in tags)
