@@ -171,6 +171,14 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Select viewports, views or sheets (a sheet stands for every view on it) first. With nothing selected: on a sheet, Select Single Instance / Select Multiple Instances and pick viewports; elsewhere, tick views in a list.
 - Distances like 1/2", 3/8 or 6mm (a plain number is inches); anything under Revit's smallest, 1/8", is raised to it. Views with their crop region off are skipped. The last choice and distances are remembered per user.
 
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/QC%20Tools.panel/DuplicateTags.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/QC%20Tools.panel/DuplicateTags.pushbutton/icon.png" width="32" height="32" alt=""></picture> Duplicate Tags
+- QC Tools panel. Finds elements in the active view tagged more than once with the same tag family (any type of that family) whose tag heads overlap, and deletes all but one tag of each overlapping set. Leaders are ignored when checking overlap (two tags whose leaders cross but whose text doesn't are not overlapping).
+- Look in the **Entire Current View**, or **Select Single Instance** / **Select Multiple Instances** (an element or one of its tags; the pick is highlighted with its tags). The whole view includes tags on elements in Revit links.
+- **Keep Oldest Tag** or **Keep Newest Tag** in each set; a pinned tag is always kept first. The choice is remembered.
+- A review list shows each set (element, tag family, how many overlap); untick any to leave alone, then **Delete**. One Undo. The remaining tags are selected afterwards.
+- Duplicates that don't overlap are left alone and listed in the summary, with **Select Them** to look them over.
+- Element, room, space and area tags.
+
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Obsolete.panel/Old%20Tools.pulldown/NACCoverageChecker.pushbutton/icon.png" width="32" height="32" alt=""></picture> NAC Coverage Checker - Configurable
 - Shows strobe coverage on a floor plan, for the whole view or one room, based on each device's candela. Points that a strobe can't see because something in the model or a loaded link is in the way are shown as blocked.
 - Reads the old settings files (its config window has been removed; Auto Circuit Config replaces it)
@@ -378,6 +386,8 @@ share are in `lib/addressing_ui.py`.
 | Apply Annotation Crop | v3 |
 | lib/annotation_crop.py | v1 |
 | lib/side_distances.py | v3 |
+| Duplicate Tags | v1 |
+| lib/duplicate_tags.py | v1 |
 
 ## Tests
 
