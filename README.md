@@ -183,7 +183,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - QC Tools panel. Lines up text notes, tags (element, room, space, area, keynote) and generic annotations with each other and sets the spacing between them. Select them first, or pick them in order when asked (then Finish); works in views and on sheets.
 - **Alignment:** Left, Center, Right, Top, Middle, Bottom, or none (spacing only).
 - **Spacing:** Stack Vertically, Row Horizontally, Grid (horizontal and vertical, with a number of columns), or none. Distances are in the active view, in the project's units - what a dimension in the view would read (e.g. 2'-0"), not the size once on a sheet - and center to center - except along an edge you aligned to, where those edges are the distance apart (left-aligned grid columns have their left edges the horizontal spacing apart).
-- **Text box width:** Keep, Match Widest Text Note, Match First Picked Text Note, or Type a Width (on the sheet). Revit sets a text note's height from its text, so only the width can be matched; tags and generic annotations keep their size.
+- **Text box width:** Keep, Match Widest Text Note, Match First Picked Text Note, or Type a Width (a distance in the active view in the project's units, e.g. 2'-0", like the spacing; converted by the view scale to the paper size Revit stores). Revit sets a text note's height from its text, so only the width can be matched; tags and generic annotations keep their size.
 - **Which one stays put** (asked each run): the first picked (the others follow in pick order: down a column, right along a row, rows of a grid left to right) or the top-most (left-most for a row), with the others following in the order they sit now. That note doesn't move; the others line up with it.
 - Leaders are left out when measuring; tag leaders stay attached to their elements and text note arrows stay where they are. Pinned annotations are unpinned, moved and pinned again. Widths and moves are one Undo; the last choices are remembered.
 
@@ -396,7 +396,7 @@ share are in `lib/addressing_ui.py`.
 | lib/side_distances.py | v3 |
 | Duplicate Tags | v1 |
 | lib/duplicate_tags.py | v2 |
-| Align Annotations | v2 |
+| Align Annotations | v3 |
 | lib/annotation_align.py | v1 |
 
 ## Tests

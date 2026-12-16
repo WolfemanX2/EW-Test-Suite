@@ -1,18 +1,20 @@
 # -*- coding: utf-8 -*-
-# Align Annotations script - version v2
+# Align Annotations script - version v3
+# v3 - the typed text box width is a distance in the active view too (project units, e.g. 2'-0"), converted by the
+#      view scale to the paper size Revit stores; widths in the summary are shown the same way
 # v2 - spacing distances are model distances in the active view, in the project's units (as a dimension in the view
 #      reads, e.g. 2'-0"), not sheet distances; the text box width is still a size on the sheet
 # v1 - new: align text notes, tags and generic annotations to each other (left / center / right / top / middle /
 #      bottom) and space them center to center in a column, a row or a grid; asks each run which one stays put;
 #      optionally gives every text note the same box width (widest, first picked, or typed)
-__title__ = "Align\nAnnotations v2"
+__title__ = "Align\nAnnotations v3"
 __doc__ = ("Lines up text notes, tags and generic annotations with each other and sets the spacing between them.\n\n"
            "Select them first, or pick them when asked (then Finish). Choose an alignment (Left, Center, Right, "
            "Top, Middle, Bottom, or none), then the spacing: a vertical stack, a horizontal row, a grid (both), "
            "or none. Spacing is center to center, as a distance in the active view in the project's units (what a "
            "dimension in the view would read, e.g. 2'-0\") - except along an edge you aligned to, where the edges are that distance apart.\n\n"
            "Text notes can also all get the same box width: the widest, the first picked, or a width you type "
-           "(on the sheet). Revit sets a text note's height from its text, so only the width can be matched; tags "
+           "(a distance in the active view, in the project's units, like the spacing). Revit sets a text note's height from its text, so only the width can be matched; tags "
            "and generic annotations keep their size.\n\n"
            "Each run asks which one stays put: the first picked (the rest follow in pick order) or the top-most / "
            "left-most (the rest follow in the order they sit now).\n\n"
@@ -25,7 +27,6 @@ from Autodesk.Revit.UI.Selection import ObjectType
 
 import ew_common as ec              # shared helpers (lib/ew_common.py)
 import annotation_align as aa       # the layout (lib/annotation_align.py)
-import grid_bubbles as gb           # parse_offset: a size typed on the sheet - text width (lib/grid_bubbles.py)
 
 TITLE = "Align Annotations"
 NO_ALIGN = "No Alignment (spacing only)"
@@ -82,18 +83,12 @@ def ask_model_distance(prompt, key, default):
         ec.alert("Couldn't read '%s' as a distance." % text, title=TITLE)
 
 
-def ask_sheet_distance(prompt, key, default):
-    """A size on the sheet typed by the user (1/2", 3/8, 6mm; a plain number is inches), in sheet feet; None when
-    cancelled. Used for the text box width, which Revit keeps as a size on the sheet."""
-    while True:
-        text = ec.ask_string(default=cfg.get_option(key, default), title=TITLE, prompt=prompt, tool=TITLE)
-        if text is None:
-            return None
-        value = gb.parse_offset(doc, text.strip())
-        if value is not None and value >= 0:
-            setattr(cfg, key, text.strip())
-            return value
-        ec.alert("Couldn't read '%s' as a distance." % text, title=TITLE)
+def view_scale():
+    """The active view's scale (1 on a sheet or where it can't be read): paper size x this = size in the view."""
+    try:
+        return max(1, int(doc.ActiveView.Scale or 1))
+    except Exception:
+        return 1
 
 
 def ask_columns():
@@ -112,9 +107,9 @@ def ask_columns():
         ec.alert("Type a whole number of columns (1 or more).", title=TITLE)
 
 
-def inches(feet):
-    """A sheet distance as inches, e.g. 2.25\"."""
-    return '%g"' % round(feet * 12.0, 3)
+def width_in_view(paper_feet):
+    """A text width (paper feet) as the distance it spans in the active view, in the project's units."""
+    return ec.format_length(doc, paper_feet * view_scale())
 
 
 def ordered(choices, last):
@@ -157,10 +152,10 @@ def main():
             return
         width_mode = dict(WIDTHS)[width_label]
         if width_mode == aa.TYPED_WIDTH:
-            typed_width = ask_sheet_distance("Text box width on the sheet (e.g. 2\"; a plain number is inches):", "width",
-                                             '2"')
+            typed_width = ask_model_distance("Text box width in the view (e.g. 2'-0\"):", "width_model", "2'-0\"")
             if typed_width is None:
                 return
+            typed_width /= view_scale()             # Revit keeps a text note's width as a size on paper
         cfg.width_mode = width_mode
 
     if align is None and spacing == aa.NO_SPACING and width_mode == aa.KEEP_WIDTH:
@@ -217,7 +212,7 @@ def run(view, els, notes, width_mode, typed_width, align, spacing, h, v, columns
             return ("Nothing was changed:\n%s" % error, None)
         sized = len(notes)
     if align is None and spacing == aa.NO_SPACING:
-        return ("Set the width of %d text note(s) to %s." % (sized, inches(width)), None)
+        return ("Set the width of %d text note(s) to %s." % (sized, width_in_view(width)), None)
 
     rects = ec.annotation_rects(doc, view, els, "%s - measure" % TITLE)
     work_on = [e for e in els if rects.get(ec.eid_int(e.Id)) is not None]
@@ -244,7 +239,7 @@ def run(view, els, notes, width_mode, typed_width, align, spacing, h, v, columns
         return ("Nothing was moved:\n%s" % error, None)
     msg = "Moved %d of %d annotation(s)." % (len(moved), len(work_on))
     if sized:
-        msg += "\nSet the width of %d text note(s) to %s." % (sized, inches(width))
+        msg += "\nSet the width of %d text note(s) to %s." % (sized, width_in_view(width))
     details = []
     if skipped:
         details.append("%d couldn't be measured in this view and were left alone." % skipped)
