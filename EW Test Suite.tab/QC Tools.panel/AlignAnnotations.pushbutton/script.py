@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
-# Align Annotations script - version v1
+# Align Annotations script - version v2
+# v2 - spacing distances are model distances in the active view, in the project's units (as a dimension in the view
+#      reads, e.g. 2'-0"), not sheet distances; the text box width is still a size on the sheet
 # v1 - new: align text notes, tags and generic annotations to each other (left / center / right / top / middle /
 #      bottom) and space them center to center in a column, a row or a grid; asks each run which one stays put;
 #      optionally gives every text note the same box width (widest, first picked, or typed)
-__title__ = "Align\nAnnotations v1"
+__title__ = "Align\nAnnotations v2"
 __doc__ = ("Lines up text notes, tags and generic annotations with each other and sets the spacing between them.\n\n"
            "Select them first, or pick them when asked (then Finish). Choose an alignment (Left, Center, Right, "
            "Top, Middle, Bottom, or none), then the spacing: a vertical stack, a horizontal row, a grid (both), "
-           "or none. Spacing is center to center, as a distance on the sheet (1/2\", 3/8, 6mm; a plain number is "
-           "inches) - except along an edge you aligned to, where the edges are that distance apart.\n\n"
+           "or none. Spacing is center to center, as a distance in the active view in the project's units (what a "
+           "dimension in the view would read, e.g. 2'-0\") - except along an edge you aligned to, where the edges are that distance apart.\n\n"
            "Text notes can also all get the same box width: the widest, the first picked, or a width you type "
            "(on the sheet). Revit sets a text note's height from its text, so only the width can be matched; tags "
            "and generic annotations keep their size.\n\n"
@@ -23,7 +25,7 @@ from Autodesk.Revit.UI.Selection import ObjectType
 
 import ew_common as ec              # shared helpers (lib/ew_common.py)
 import annotation_align as aa       # the layout (lib/annotation_align.py)
-import grid_bubbles as gb           # parse_offset: a distance typed on the sheet (lib/grid_bubbles.py)
+import grid_bubbles as gb           # parse_offset: a size typed on the sheet - text width (lib/grid_bubbles.py)
 
 TITLE = "Align Annotations"
 NO_ALIGN = "No Alignment (spacing only)"
@@ -67,17 +69,22 @@ def get_annotations(view):
     return out
 
 
-def view_scale():
-    """The active view's scale (1 on a sheet or where it can't be read): a sheet distance times this = model."""
-    try:
-        return max(1, int(doc.ActiveView.Scale or 1))
-    except Exception:
-        return 1
+def ask_model_distance(prompt, key, default):
+    """A distance in the active view typed in the project's units (e.g. 2'-0"), in feet; None when cancelled."""
+    while True:
+        text = ec.ask_string(default=cfg.get_option(key, default), title=TITLE, prompt=prompt, tool=TITLE)
+        if text is None:
+            return None
+        value = ec.parse_length(doc, text.strip())
+        if value is not None and value >= 0:
+            setattr(cfg, key, text.strip())
+            return value
+        ec.alert("Couldn't read '%s' as a distance." % text, title=TITLE)
 
 
-def ask_distance(prompt, key, default, on_sheet=False):
-    """A distance on the sheet typed by the user, in model feet for this view (on_sheet: left in sheet feet);
-    None when cancelled."""
+def ask_sheet_distance(prompt, key, default):
+    """A size on the sheet typed by the user (1/2", 3/8, 6mm; a plain number is inches), in sheet feet; None when
+    cancelled. Used for the text box width, which Revit keeps as a size on the sheet."""
     while True:
         text = ec.ask_string(default=cfg.get_option(key, default), title=TITLE, prompt=prompt, tool=TITLE)
         if text is None:
@@ -85,7 +92,7 @@ def ask_distance(prompt, key, default, on_sheet=False):
         value = gb.parse_offset(doc, text.strip())
         if value is not None and value >= 0:
             setattr(cfg, key, text.strip())
-            return value if on_sheet else value * view_scale()
+            return value
         ec.alert("Couldn't read '%s' as a distance." % text, title=TITLE)
 
 
@@ -150,8 +157,8 @@ def main():
             return
         width_mode = dict(WIDTHS)[width_label]
         if width_mode == aa.TYPED_WIDTH:
-            typed_width = ask_distance("Text box width on the sheet (e.g. 2\"; a plain number is inches):", "width",
-                                       '2"', on_sheet=True)
+            typed_width = ask_sheet_distance("Text box width on the sheet (e.g. 2\"; a plain number is inches):", "width",
+                                             '2"')
             if typed_width is None:
                 return
         cfg.width_mode = width_mode
@@ -163,11 +170,11 @@ def main():
     h = v = 0.0
     columns = 1
     if spacing in (aa.VERTICAL, aa.GRID):
-        v = ask_distance("Vertical spacing on the sheet (e.g. 1/4\"; a plain number is inches):", "v_spacing", '1/4"')
+        v = ask_model_distance("Vertical spacing in the view, center to center (e.g. 2'-0\"):", "v_model", "2'-0\"")
         if v is None:
             return
     if spacing in (aa.HORIZONTAL, aa.GRID):
-        h = ask_distance("Horizontal spacing on the sheet (e.g. 1\"; a plain number is inches):", "h_spacing", '1"')
+        h = ask_model_distance("Horizontal spacing in the view, center to center (e.g. 8'-0\"):", "h_model", "8'-0\"")
         if h is None:
             return
     if spacing == aa.GRID:
