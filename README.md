@@ -4,7 +4,7 @@ pyRevit extension with conduit routing, link clash, device addressing, riser dia
 
 Every tool's settings window lives in the **Tool Configs** drop-down (its own panel at the end of the tab) and is named `<Tool Name> - Config`.
 
-The **EW Production Suite** tab holds the **Family QAQC** panel (Family Placer, Family Audit, Family Export, Schedule Import), the **Template Cleanup** panel (Line Audit, Text Style Audit - production tools for cleaning up a project template) and the Obsolete panel.
+The **EW Production Suite** tab holds the **Family QAQC** panel (Family Placer, Family Audit, Family Export, Schedule Import, Parameter Manager), the **Template Cleanup** panel (Line Audit, Text Style Audit - production tools for cleaning up a project template) and the Obsolete panel.
 
 Tools being replaced are kept in the **Obsolete** panel on the separate **EW Production Suite** tab, in three drop-downs:
 **Old Tools** (Auto Conduit, Auto-Circuit, Address SLC, Address NAC, Address Voice, NAC Coverage Checker),
@@ -23,6 +23,9 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - Columns are matched to the schedule's fields by heading, so renamed headings still map to the right parameter; title rows, group headers / footers, blank lines and totals are ignored. Comma or tab delimited, any encoding Revit or Excel writes.
 - Every type parameter value that differs from the model is listed (`Family : Type | Parameter: old -> new`) for review; untick any you don't want, then **Apply to Model**. All changes are one Undo.
 - Skipped and listed afterwards: instance and calculated columns (Count, formulas), read-only parameters (set by a formula), values that can't be read (e.g. text in a number column), rows whose Family : Type isn't in the model, and a type whose rows disagree on a value (itemized schedules: rows left at the old value don't count as disagreeing).
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Family%20QAQC.panel/ParameterManager.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Family%20QAQC.panel/ParameterManager.pushbutton/icon.png" width="32" height="32" alt=""></picture> Parameter Manager
+- Changes parameters in many families at once. Pick families by selecting instances (or their tags) in the model, or from a category's family table. Line up changes - Add Parameter (from a shared parameter file or a new family parameter), Modify Parameter (Set Value, Set Formula, Rename, Change Group) and Type / Instance - then Apply Changes opens each family, makes them, reloads it into the project and lists what was done. Values set on type parameters are set on the project's types too; for instance parameters you choose whether placed instances get them.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.dark.png"><img src="EW%20Production%20Suite.tab/Template%20Cleanup.panel/LineAudit.pushbutton/icon.png" width="32" height="32" alt=""></picture> Line Audit
 - Places one detail line of each chosen line style, one under the other and equally spaced, each labeled with the style's name (project's default text type). Styles are ticked in a table showing each one's color, weight, pattern and how many lines use it; Revit's built-in styles (<Thin Lines> ...) are hidden unless **Show Revit built-in line styles** is ticked, and hidden ones are never placed.

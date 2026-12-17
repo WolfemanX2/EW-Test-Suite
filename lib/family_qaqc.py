@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# family_qaqc module - version v7
+# family_qaqc module - version v8
 # Change log (last change first):
+#   v8 - Parameter Manager v1: param_groups / group_label, common_specs / spec_label, family_param_info,
+#        set_family_value (one value on every type), set_element_value (a value typed as text on a model element),
+#        set_param_group.
 #   v7 - Family Export v2: instance_counts (placed instances of each type, legend components included, and how many
 #        of them are in legend views).
 #   v6 - Family Audit v7: fuzzy_match (closest parameter name, ignoring case, spaces and punctuation);
@@ -10,9 +13,7 @@
 #        ReplaceParameter fails (e.g. Symbol Visibility: "Parameter replacement failed"), rebuilds the parameter:
 #        removes it and adds the shared one, then puts back values, formulas, element associations (visibility,
 #        nested families) and dimension labels. Returns how it was done.
-#   v3 - Family Audit v3: FamilyLoadOptions (reload a family, keeping the project's parameter values), moved here
-#        from family_shared_params; plain_family_params.
-"""Shared code for the Family QAQC tools (Family Placer, Family Audit, Family Export). Check here before writing a new one.
+"""Shared code for the Family QAQC tools (Family Placer, Family Audit, Family Export, Parameter Manager). Check here before writing a new one.
 
 natural                  sort key that puts 'Type 2' before 'Type 10'
 loaded_by_category       {category: {family: [FamilySymbol]}} for every loaded, loadable family
@@ -24,6 +25,12 @@ fuzzy_match              closest name in a list, with a 0-1 score (case, spaces 
 nested_shared_families   [(name, category, instances)] of the shared families nested in an open family
 FamilyLoadOptions        reload a family into the project, keeping the parameter values already there
 instance_counts          {type id: [placed, in legends]} for a category, legend components and tags included
+param_groups             [(label, group)] of Revit's parameter groups (Text, Identity Data...), sorted; group_label
+common_specs             [(label, spec)] of the data types offered for a new family parameter; spec_label
+family_param_info        {name: info} of a family's own parameters (Instance / Type, shared, data type, group ...)
+set_family_value         set a value typed as text on every type of a family (units, Yes/No, materials)
+set_element_value        set a value typed as text on an element's parameter in the project
+set_param_group          move a family parameter to another group
 remap_to_shared          swap a family parameter (shared or not) for a shared parameter, keeping its name, values,
                          formulas, element associations and dimension labels
 """
@@ -398,3 +405,189 @@ def instance_counts(doc, category_id):
         except Exception:
             continue
     return counts
+
+
+# ---------- Parameter Manager: groups, data types and values ----------
+def _labels():
+    from Autodesk.Revit.DB import LabelUtils
+    return LabelUtils
+
+
+def group_label(group):
+    """Name shown in Revit for a parameter group (ForgeTypeId, or BuiltInParameterGroup on old Revit)."""
+    L = _labels()
+    for get in (lambda: L.GetLabelForGroup(group), lambda: L.GetLabelFor(group)):
+        try:
+            text = get()
+            if text:
+                return text
+        except Exception:
+            continue
+    return "Other"
+
+
+def param_groups():
+    """[(label, group)] of Revit's built-in parameter groups, sorted by label (Revit 2022+: ForgeTypeId)."""
+    out = {}
+    try:
+        from Autodesk.Revit.DB import ParameterUtils, ForgeTypeId
+        for g in ParameterUtils.GetAllBuiltInGroups():
+            out[group_label(g)] = g
+        out.setdefault("Other", ForgeTypeId(""))
+    except Exception:
+        import System
+        from Autodesk.Revit.DB import BuiltInParameterGroup
+        for g in System.Enum.GetValues(BuiltInParameterGroup):
+            out.setdefault(group_label(g), g)
+    return sorted(out.items(), key=lambda x: natural(x[0]))
+
+
+def spec_label(spec):
+    try:
+        return _labels().GetLabelForSpec(spec)
+    except Exception:
+        return str(spec)
+
+
+_SPECS = [("Text", "String.Text"), ("Multiline Text", "String.MultilineText"), ("Integer", "Int.Integer"),
+          ("Number", "Number"), ("Length", "Length"), ("Area", "Area"), ("Volume", "Volume"), ("Angle", "Angle"),
+          ("Yes/No", "Boolean.YesNo"), ("URL", "String.Url"), ("Material", "Reference.Material"),
+          ("Currency", "Currency"), ("Current", "Current"), ("Electrical Potential", "ElectricalPotential"),
+          ("Wattage", "Wattage"), ("Apparent Power", "ApparentPower")]
+
+
+def common_specs():
+    """[(label, spec)] of the data types offered for a new family parameter, in a sensible order (Revit 2022+)."""
+    from Autodesk.Revit.DB import SpecTypeId
+    out = []
+    for label, path in _SPECS:
+        try:
+            obj = SpecTypeId
+            for part in path.split("."):
+                obj = getattr(obj, part)
+            out.append((label, obj))
+        except Exception:
+            continue
+    return out
+
+
+def family_param_info(fdoc):
+    """{name: {"instance", "shared", "guid", "spec", "group", "formula"}} of the family's own parameters
+    (built-in ones left out)."""
+    out = {}
+    for p in fdoc.FamilyManager.Parameters:
+        try:
+            if not p.IsShared and p.Definition.BuiltInParameter != BuiltInParameter.INVALID:
+                continue
+            out[p.Definition.Name] = {
+                "instance": p.IsInstance, "shared": p.IsShared,
+                "guid": str(p.GUID).lower() if p.IsShared else "",
+                "spec": spec_label(_spec(p.Definition)), "group": group_label(_group(p)),
+                "formula": bool(p.IsDeterminedByFormula)}
+        except Exception:
+            continue
+    return out
+
+
+_YES = ("yes", "y", "true", "1", "on", "checked")
+_NO = ("no", "n", "false", "0", "off", "unchecked")
+
+
+def _yes_no(text):
+    t = (text or "").strip().lower()
+    if t in _YES:
+        return 1
+    if t in _NO:
+        return 0
+    raise Exception("'%s' isn't Yes or No" % text)
+
+
+def _is_yes_no(spec):
+    try:
+        from Autodesk.Revit.DB import SpecTypeId
+        return spec == SpecTypeId.Boolean.YesNo
+    except Exception:
+        return False
+
+
+def _material(doc, name):
+    from Autodesk.Revit.DB import Material
+    for m in FilteredElementCollector(doc).OfClass(Material):
+        if m.Name.lower() == (name or "").strip().lower():
+            return m.Id
+    raise Exception("no material named '%s' in %s" % (name, "the family" if doc.IsFamilyDocument else "the project"))
+
+
+def _parse(doc, spec, storage, text):
+    """A value typed as text, read for a parameter of that data type / storage type in doc (units as the
+    document shows them)."""
+    if storage == StorageType.String:
+        return text
+    if storage == StorageType.Integer:
+        if _is_yes_no(spec):
+            return _yes_no(text)
+        try:
+            return int(text.strip())
+        except ValueError:
+            raise Exception("'%s' isn't a whole number" % text)
+    if storage == StorageType.Double:
+        import clr
+        import System
+        from Autodesk.Revit.DB import UnitFormatUtils
+        value = clr.Reference[System.Double]()
+        if UnitFormatUtils.TryParse(doc.GetUnits(), spec, text, value):
+            return value.Value
+        raise Exception("'%s' couldn't be read as a %s" % (text, spec_label(spec)))
+    if storage == StorageType.ElementId:
+        return _material(doc, text)
+    raise Exception("this kind of parameter can't be set")
+
+
+def set_family_value(fdoc, param, text):
+    """Sets the value typed as text on every type of the family (inside an open transaction). Raises with the
+    reason if it can't."""
+    if param.IsDeterminedByFormula:
+        raise Exception("it has a formula")
+    fm = fdoc.FamilyManager
+    value = _parse(fdoc, _spec(param.Definition), param.StorageType, text)
+    types = list(fm.Types)
+    current = fm.CurrentType
+    if not types:
+        if current is None:
+            raise Exception("the family has no types")
+        types = [current]
+    for ft in types:
+        fm.CurrentType = ft
+        fm.Set(param, value)
+    if current is not None:
+        fm.CurrentType = current
+
+
+def set_element_value(el, name, text):
+    """Sets the value typed as text on the named parameter of a project element (inside an open transaction).
+    Returns False if the element has no such parameter or it is read-only (e.g. set by a formula)."""
+    p = el.LookupParameter(name)
+    if p is None or p.IsReadOnly:
+        return False
+    st = p.StorageType
+    if st == StorageType.String:
+        return bool(p.Set(text))
+    if st == StorageType.Double:
+        return bool(p.SetValueString(text))
+    if st == StorageType.Integer:
+        return bool(p.Set(_parse(el.Document, _spec(p.Definition), st, text)))
+    if st == StorageType.ElementId:
+        return bool(p.Set(_material(el.Document, text)))
+    return False
+
+
+def set_param_group(param, group):
+    """Moves a family parameter to another group (inside an open transaction of its family). Raises if Revit
+    won't."""
+    d = param.Definition
+    try:
+        d.SetGroupTypeId(group)              # Revit 2022+
+        return
+    except AttributeError:
+        pass
+    d.ParameterGroup = group                 # older Revit

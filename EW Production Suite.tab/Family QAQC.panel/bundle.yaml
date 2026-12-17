@@ -3,3 +3,4 @@ layout:
   - FamilyAudit
   - FamilyExport
   - ScheduleImport
+  - ParameterManager

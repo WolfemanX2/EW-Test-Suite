@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Family Placer script - version v10
+# Family Placer script - version v11
+# v11 - the family table now comes from lib/family_table.py (shared with Parameter Manager); works the same
 # v10 - fix: "cannot import name Keyboard" on start (lib/ew_common.py now loads WPF's PresentationCore itself)
 # v8 - fix: "No module named Data" on start - System.Data is now referenced before it is imported
 # v7 - families are picked in a table (tick box, Family Name, Instances Placed) instead of a list; click a column
@@ -14,7 +15,7 @@
 # v4 - loaded families by category now come from lib/family_qaqc.py (shared with Family Audit)
 # v3 - model families placed 5.5 ft above the level; type name labels removed (family names only)
 # v2 - text labels: family name to the left of each row, type name above each instance
-__title__ = "Family\nPlacer v10"
+__title__ = "Family\nPlacer v11"
 __doc__ = ("Places one of every loaded type of a chosen category in a grid, like a table: each row is a family "
            "and each column is one of that family's types. Pick the category, then the families to include from a table that shows the instances placed in the project (legends included) and sorts by clicking a column header - rows are placed in the table's order. Then the "
            "spacing - a set distance (6 ft by default) or Avoid Overlap, which sizes each column and row to the "
@@ -34,10 +35,7 @@ from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI.Selection import ObjectSnapTypes
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from System.Collections.Generic import List
-import clr
-clr.AddReference("System.Data")          # needed before System.Data can be imported
-from System import Boolean, String, Int32
-from System.Data import DataTable
+import family_table                         # the family table (lib/family_table.py)
 from ew_common import type_name, commit     # shared helpers (lib/ew_common.py)
 from ew_common import eid_int
 from family_qaqc import natural, loaded_by_category, instance_counts     # lib/family_qaqc.py
@@ -59,101 +57,12 @@ PLAIN = (FamilyPlacementType.OneLevelBased, FamilyPlacementType.TwoLevelsBased)
 
 
 # ---------- Picking families ----------
-FAMILY_TABLE_XAML = """
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Family Placer" Width="560" Height="520" WindowStartupLocation="CenterScreen"
-        ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
-    <Grid Margin="10">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Tick the families to place. Instances Placed counts every instance in the project, legends included. Click a column header to sort: the grid's rows are placed in the order shown."/>
-        <DataGrid x:Name="grid" Grid.Row="1" AutoGenerateColumns="False"
-                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
-                  SelectionMode="Extended" SelectionUnit="FullRow"
-                  GridLinesVisibility="All" HeadersVisibility="Column">
-            <DataGrid.Columns>
-                <DataGridTemplateColumn Header="Place" SortMemberPath="Place" Width="50">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
-                                      IsChecked="{Binding Place, UpdateSourceTrigger=PropertyChanged}"/>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTextColumn Header="Family Name" Binding="{Binding Family}" IsReadOnly="True" Width="*"/>
-                <DataGridTextColumn Header="Instances Placed" Binding="{Binding Placed}" IsReadOnly="True"
-                                    Width="110"/>
-            </DataGrid.Columns>
-        </DataGrid>
-        <DockPanel Grid.Row="2" Margin="0,10,0,0" LastChildFill="False">
-            <Button Content="Tick All" Width="80" Margin="0,0,8,0" Click="all_click" DockPanel.Dock="Left"/>
-            <Button Content="Tick None" Width="80" Margin="0,0,8,0" Click="none_click" DockPanel.Dock="Left"/>
-            <Button Content="Tick Selected" Width="90" Click="selected_click" DockPanel.Dock="Left"/>
-            <Button Content="Cancel" Width="80" IsCancel="True" Click="cancel_click" DockPanel.Dock="Right"/>
-            <Button Content="Next" Width="80" Margin="0,0,8,0" IsDefault="True" Click="next_click"
-                    DockPanel.Dock="Right"/>
-        </DockPanel>
-    </Grid>
-</Window>
-"""
-
-
-class FamilyTable(forms.WPFWindow):
-    """The families of a category in a table: tick box, Family Name, Instances Placed. Sortable by any column.
-    .result is the ticked family names in the order shown when Next was clicked, or None if cancelled."""
-    def __init__(self, title, rows):
-        forms.WPFWindow.__init__(self, FAMILY_TABLE_XAML, literal_string=True)
-        self.Title = title
-        table = DataTable()
-        table.Columns.Add("Place", Boolean)
-        table.Columns.Add("Family", String)
-        table.Columns.Add("Placed", Int32)
-        for name, placed in rows:
-            table.Rows.Add(True, name, placed)
-        self.table = table
-        self.grid.ItemsSource = table.DefaultView
-        self.result = None
-
-    def _tick(self, rows, value):
-        for row in rows:
-            row["Place"] = value
-
-    def all_click(self, sender, args):
-        self._tick(self.table.Rows, True)
-
-    def none_click(self, sender, args):
-        self._tick(self.table.Rows, False)
-
-    def selected_click(self, sender, args):
-        """Ticks the highlighted rows and unticks the rest."""
-        chosen = set(self.table.Rows.IndexOf(item.Row) for item in self.grid.SelectedItems)
-        for i in range(self.table.Rows.Count):
-            self.table.Rows[i]["Place"] = i in chosen
-
-    def next_click(self, sender, args):
-        picked = [u"%s" % item["Family"] for item in self.grid.Items if bool(item["Place"])]
-        if not picked:
-            forms.alert("Tick at least one family.", title=TITLE)
-            return
-        self.result = picked
-        self.Close()
-
-    def cancel_click(self, sender, args):
-        self.Close()
-
-
 def pick_families(cat, names, placed_count):
     """The ticked families, in the table's order. None if cancelled."""
-    def show():
-        window = FamilyTable(TITLE + " - Families in " + cat, [(n, placed_count(n)) for n in names])
-        window.ShowDialog()
-        return window.result
-    return ec.until_answered(show, TITLE)       # closing the table asks before cancelling the tool
+    return family_table.pick_families(
+        TITLE + " - Families in " + cat, [(n, placed_count(n)) for n in names],
+        "Tick the families to place. Instances Placed counts every instance in the project, legends included. "
+        "Click a column header to sort: the grid's rows are placed in the order shown.", TITLE, tick_header="Place")
 
 
 # ---------- What the active view can take ----------
