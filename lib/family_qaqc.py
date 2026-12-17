@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# family_qaqc module - version v8
+# family_qaqc module - version v9
 # Change log (last change first):
+#   v9 - Parameter Manager v2: family_fingerprint (what a family's parameters look like from the project, without
+#        opening it) and first_instances, so a tool can keep what it read from a family until the family changes.
 #   v8 - Parameter Manager v1: param_groups / group_label, common_specs / spec_label, family_param_info,
 #        set_family_value (one value on every type), set_element_value (a value typed as text on a model element),
 #        set_param_group.
@@ -9,10 +11,6 @@
 #   v6 - Family Audit v7: fuzzy_match (closest parameter name, ignoring case, spaces and punctuation);
 #        remap_to_shared also works when the shared parameter has a different name (formulas are updated).
 #   v5 - Family Audit v6: nested_shared_families (shared families nested in a family, with instance counts).
-#   v4 - Family Audit v5: remap_to_shared checks the data types match, runs in a SubTransaction and, when Revit's
-#        ReplaceParameter fails (e.g. Symbol Visibility: "Parameter replacement failed"), rebuilds the parameter:
-#        removes it and adds the shared one, then puts back values, formulas, element associations (visibility,
-#        nested families) and dimension labels. Returns how it was done.
 """Shared code for the Family QAQC tools (Family Placer, Family Audit, Family Export, Parameter Manager). Check here before writing a new one.
 
 natural                  sort key that puts 'Type 2' before 'Type 10'
@@ -31,6 +29,9 @@ family_param_info        {name: info} of a family's own parameters (Instance / T
 set_family_value         set a value typed as text on every type of a family (units, Yes/No, materials)
 set_element_value        set a value typed as text on an element's parameter in the project
 set_param_group          move a family parameter to another group
+first_instances          {family id: one placed instance} for the given families (one pass over the model)
+family_fingerprint       short text that changes when a family's parameters change (types, names, shared GUIDs,
+                         Instance / Type, groups, data types) - read from the project, without opening the family
 remap_to_shared          swap a family parameter (shared or not) for a shared parameter, keeping its name, values,
                          formulas, element associations and dimension labels
 """
@@ -591,3 +592,44 @@ def set_param_group(param, group):
     except AttributeError:
         pass
     d.ParameterGroup = group                 # older Revit
+
+
+# ---------- Knowing when a family has changed (without opening it) ----------
+def first_instances(doc, family_ids):
+    """{family id (int): one placed instance} for the families whose ids are given, from one pass over the model."""
+    wanted, out = set(family_ids), {}
+    for inst in FilteredElementCollector(doc).OfClass(FamilyInstance):
+        try:
+            fid = eid_int(inst.Symbol.Family.Id)
+        except Exception:
+            continue
+        if fid in wanted and fid not in out:
+            out[fid] = inst
+            if len(out) == len(wanted):
+                break
+    return out
+
+
+def family_fingerprint(doc, fam, instance=None):
+    """Short text that changes when the family's parameters change: its types, and the name, shared GUID, group and
+    data type of every parameter on its first type (type parameters) and on a placed instance (instance
+    parameters, when one is given). Read from the project, so the family isn't opened. Formulas and the instance
+    parameters of a family with no placed instance can't be seen this way."""
+    import hashlib
+    ids = list(fam.GetFamilySymbolIds())
+    parts = ["types:%d" % len(ids)]
+    for i in ids:
+        parts.append("type:" + type_name(doc.GetElement(i)))
+    for tag, el in (("T", doc.GetElement(ids[0]) if ids else None), ("I", instance)):
+        if el is None:
+            continue
+        for p in el.Parameters:
+            try:
+                d = p.Definition
+                guid = str(p.GUID) if p.IsShared else ""
+                parts.append(u"%s|%s|%s|%s|%s" % (tag, d.Name, guid, group_label(_group(p)),
+                                                   spec_label(_spec(d))))
+            except Exception:
+                continue
+    text = u"\n".join(sorted(parts))
+    return hashlib.md5(text.encode("utf-8")).hexdigest()

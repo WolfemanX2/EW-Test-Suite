@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# Parameter Manager script - version v1
-__title__ = "Parameter\nManager v1"
+# Parameter Manager script - version v2
+# v2 - cache: what was read from each family is kept (per project) and reused until the family changes;
+#      Shift+click reads every family again
+__title__ = "Parameter\nManager v2"
 __doc__ = ("Changes parameters in many families at once. Pick the families by selecting instances in the model "
            "(Select Single Instance / Select Multiple Instances; a tag stands for the element it is hosted to) or "
            "from a table by category. Then line up changes: Add Parameter (from a shared parameter file, or a new "
@@ -8,9 +10,12 @@ __doc__ = ("Changes parameters in many families at once. Pick the families by se
            "Change Group) and Type / Instance. Apply Changes opens each family, makes the changes, reloads it "
            "into the project (keeping the project's values) and lists what was done. A value set on a type "
            "parameter is also set on the project's types; for an instance parameter you choose whether placed "
-           "instances get it too.")
+           "instances get it too. What is read from each family is kept and reused the next time, until the family "
+           "changes (types or parameters added, removed, renamed, regrouped or switched Type / Instance); "
+           "Shift+click the button to read every family again.")
 
 import os
+import copy
 from collections import OrderedDict
 from pyrevit import revit, forms, script
 from Autodesk.Revit.DB import FilteredElementCollector, FamilyInstance, Transaction, SubTransaction
@@ -22,11 +27,18 @@ import config_store                                                     # lib/co
 import family_table                                                     # lib/family_table.py
 from family_qaqc import (natural, loaded_by_category, instance_counts, read_shared_param_file,   # lib/family_qaqc.py
                          SharedFileSwitch, FamilyLoadOptions, param_groups, common_specs, family_param_info,
-                         set_family_value, set_element_value, set_param_group)
+                         set_family_value, set_element_value, set_param_group, family_fingerprint,
+                         first_instances)
 
 TITLE = "Parameter Manager"
 PICK_FROM_LIST = "Pick Families From List"
 FILES_SETTING = config_store.user_file("family_audit_files.json")   # other shared parameter files (Family Audit)
+CACHE_FILE = config_store.user_file("parameter_manager_cache.json")  # what was read from each family, per project
+
+try:
+    SHIFT_CLICKED = bool(__shiftclick__)    # noqa: F821 (set by pyRevit): read every family again
+except NameError:
+    SHIFT_CLICKED = False
 
 ADD, MODIFY, TYPE_INSTANCE = "Add Parameter", "Modify Parameter", "Type / Instance"
 FROM_FILE, NEW_FAMILY_PARAM = "From Shared Parameter File", "New Family Parameter"
@@ -117,32 +129,84 @@ def pick_families():
     return pick_in_model(how == ec.SELECT_MULTIPLE)
 
 
-# ---------- Reading the families ----------
-def read_families(fams):
-    """{family name: {parameter name: info}}; families that can't be opened are left out (and listed). None when
-    the tool is cancelled."""
-    def work(name):
+# ---------- Reading the families (with a cache) ----------
+class FamilyCache(object):
+    """What was read from each family of this project, kept in a file between runs. An entry is used only while
+    the family's fingerprint (its types and parameters as seen from the project) is unchanged."""
+
+    def __init__(self, fams):
+        self.key = doc.PathName or doc.Title
         try:
-            fdoc = doc.EditFamily(fams[name][0])
-        except Exception as ex:
-            return name, None, str(ex)
-        try:
-            return name, family_param_info(fdoc), None
-        finally:
-            fdoc.Close(False)
-    results = ec.run_in_batches(list(fams), work, TITLE, "Reading families")
-    if results is None:
+            self.all = config_store.read_json(CACHE_FILE, empty={}) or {}
+        except Exception:
+            self.all = {}
+        self.entries = self.all.setdefault(self.key, {})
+        self.fams = fams
+        self.instances = first_instances(doc, [ec.eid_int(f.Id) for f, _i in fams.values()])
+
+    def fingerprint(self, name):
+        fam = doc.GetElement(self.fams[name][0].Id)
+        return family_fingerprint(doc, fam, self.instances.get(ec.eid_int(fam.Id)))
+
+    def get(self, name):
+        entry = self.entries.get(self.fams[name][0].UniqueId)
+        if entry and entry.get("fingerprint") == self.fingerprint(name):
+            return entry.get("params")
         return None
-    infos, failed = OrderedDict(), []
-    for name, info, err in results:
-        if info is None:
-            failed.append("%s: %s" % (name, err))
+
+    def put(self, name, params):
+        self.entries[self.fams[name][0].UniqueId] = {"family": name, "fingerprint": self.fingerprint(name),
+                                                     "params": params}
+
+    def save(self):
+        try:
+            config_store.write_json(CACHE_FILE, self.all)
+        except Exception:
+            pass
+
+
+def read_family(fam):
+    """(parameter info, None), or (None, why) if the family can't be opened."""
+    try:
+        fdoc = doc.EditFamily(fam)
+    except Exception as ex:
+        return None, str(ex)
+    try:
+        return family_param_info(fdoc), None
+    finally:
+        fdoc.Close(False)
+
+
+def read_families(fams, cache):
+    """{family name: {parameter name: info}}: from the cache where a family hasn't changed, otherwise read from
+    the family. Families that can't be opened are left out (and listed). None when the tool is cancelled."""
+    infos, failed, todo = OrderedDict(), [], []
+    for name in fams:
+        cached = None if SHIFT_CLICKED else cache.get(name)
+        if cached is not None:
+            infos[name] = copy.deepcopy(cached)     # lining up changes edits these; the cache stays as read
         else:
-            infos[name] = info
+            todo.append(name)
+
+    def work(name):
+        info, err = read_family(fams[name][0])
+        if info is not None:
+            cache.put(name, info)
+        return name, info, err
+    if todo:
+        results = ec.run_in_batches(todo, work, TITLE, "Reading families")
+        cache.save()
+        if results is None:
+            return None
+        for name, info, err in results:
+            if info is None:
+                failed.append("%s: %s" % (name, err))
+            else:
+                infos[name] = copy.deepcopy(info)
     if failed:
         ec.alert("%d famil%s couldn't be opened and will be left out." % (
             len(failed), "y" if len(failed) == 1 else "ies"), sub_msg="\n".join(failed[:20]), title=TITLE)
-    return infos
+    return OrderedDict((n, infos[n]) for n in fams if n in infos)     # in the picked order
 
 
 # ---------- Lining up changes ----------
@@ -346,7 +410,6 @@ def simulate(infos, change):
 
 def plan_changes(infos, picked_any):
     """The changes the user lines up, in order. None when the tool is cancelled."""
-    import copy
     changes, states = [], []
     while True:
         listing = "\n".join("%d. %s" % (i + 1, c["text"]) for i, c in enumerate(changes))
@@ -440,8 +503,9 @@ def do_change(fdoc, change, files):
     return "Group changed"
 
 
-def change_family(name, fam, changes, files):
-    """Makes the changes in one family and reloads it. Returns report rows [family, change, result]."""
+def change_family(name, fam, changes, files, after):
+    """Makes the changes in one family and reloads it. Returns report rows [family, change, result]; after[name]
+    gets the family's parameters as reloaded (for the cache)."""
     rows = []
     try:
         fdoc = doc.EditFamily(fam)
@@ -470,6 +534,10 @@ def change_family(name, fam, changes, files):
             rows.append([name, "", "Nothing changed, not reloaded"])
             return rows
         t.Commit()
+        try:
+            after[name] = family_param_info(fdoc)
+        except Exception:
+            pass
         try:
             fdoc.LoadFamily(doc, FamilyLoadOptions())
             rows.append([name, "", "Reloaded into the project"])
@@ -520,7 +588,8 @@ def main():
     fams = pick_families()
     if not fams:
         return
-    infos = read_families(fams)
+    cache = FamilyCache(fams)
+    infos = read_families(fams, cache)
     if not infos:
         return
     picked_any = any(ids for _f, ids in fams.values())
@@ -528,11 +597,11 @@ def main():
     if not changes:
         return
 
-    report, done_families = [], []
+    report, done_families, after = [], [], {}
     files = SharedFileSwitch(app)
     try:
         def work(name):
-            rows = change_family(name, fams[name][0], changes, files)
+            rows = change_family(name, fams[name][0], changes, files, after)
             report.extend(rows)
             if any(r[2] == "Reloaded into the project" for r in rows):
                 done_families.append(name)
@@ -540,6 +609,13 @@ def main():
     finally:
         files.close()
     report += set_in_project(fams, changes, done_families)
+    for name in done_families:          # the cache follows the changes, so next time they aren't read again
+        if name in after:
+            try:
+                cache.put(name, after[name])
+            except Exception:
+                pass
+    cache.save()
 
     out = script.get_output()
     out.set_title(TITLE)
