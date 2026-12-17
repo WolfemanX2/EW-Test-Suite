@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v21
+# ew_common module - version v22
 # Change log (last change first):
+#   v22 - Family Placer v10 fix: Keyboard / ModifierKeys (shift_down) load WPF's PresentationCore themselves; the
+#         import failed ("cannot import name Keyboard") in tools that open no pyRevit window before importing.
 #   v21 - Align Annotations v1: rect_of_points / rect_in_view / annotation_rects - an annotation's extents in the
 #         view's own 2D coordinates, leaders left out (moved here from lib/duplicate_tags.py, now shared).
 #   v20 - Auto-Aspire v27: run_in_batches - work through many items a few at a time (5) under a cancellable pyRevit
@@ -8,8 +10,6 @@
 #   v19 - VESDA Tools - Config / Auto Circuit Config: header_sort (click a column header to sort by it, again to
 #         reverse) and sort_grouped (families sorted by a column, each with its types under it).
 #   v18 - Text Style Audit v1 / Line Audit v14: pick_color moved here from Line Audit (shared color picker)
-#   v17 - Cancel check wording (all tools): "Cancel <tool>?" Yes, Cancel / No, Continue; config close "Save Changes to
-#         <tool>?" Yes / No / Cancel
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -63,7 +63,12 @@ from Autodesk.Revit.DB import (BuiltInCategory, BuiltInParameter, IndependentTag
                                FailureProcessingResult)
 from Autodesk.Revit.DB.Electrical import Conduit
 from Autodesk.Revit.UI.Selection import ISelectionFilter
-from System.Windows.Input import Keyboard, ModifierKeys
+import clr
+try:
+    clr.AddReference("PresentationCore")        # WPF's input classes: not loaded yet in every tool
+    from System.Windows.Input import Keyboard, ModifierKeys
+except Exception:
+    Keyboard = ModifierKeys = None              # shift_down() then reads as False
 
 DEVICE_CATEGORIES = [BuiltInCategory.OST_FireAlarmDevices]
 
