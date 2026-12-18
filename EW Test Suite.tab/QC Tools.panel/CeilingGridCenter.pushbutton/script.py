@@ -1,18 +1,23 @@
 # -*- coding: utf-8 -*-
-# Ceiling Grid Center script - version v2
+# Ceiling Grid Center script - version v3
+# v3 - Find Grid Automatically measures the linked grid lines on both sides of each family (temporary dimensions,
+#      thrown away) and centers it between the two that bound its tile; once a ceiling's measured lines fit its
+#      pattern, the rest of that ceiling is placed from the pattern. Only families that couldn't be measured fall
+#      back to picking corners; the summary says how many dimensions reached each ceiling's grid lines
 # v2 - grouped grids: tiles grouped with narrow bands between them (e.g. four 2'x2' tiles in a 4'-0" square with a
 #      2" band around it) center on their own tile; picked corners are the outer corners of one tile group; a
 #      ceiling whose pattern can't be used says why in the summary
 # v1 - new: moves selected families to the center of the linked ceiling tile they sit in; the grid is read from the
 #      linked ceiling's pattern and hatch lines, or from two tile corners the user picks; review list before moving
-__title__ = "Ceiling Grid\nCenter v2"
+__title__ = "Ceiling Grid\nCenter v3"
 __doc__ = ("Moves selected families to the center of the ceiling tile they sit in, on a ceiling grid from a linked "
            "model.\n\n"
            "Select the families first, or choose Select Single Instance / Select Multiple Instances (an element or "
            "its tag). Each one is matched to the linked ceiling it sits under (inside the ceiling's outline, "
            "nearest in height), and the tile size and angle are read from that ceiling's grid pattern.\n\n"
-           "Find Grid Automatically measures the ceiling's own grid lines (run it from a reflected ceiling plan "
-           "where the linked grid shows). If a ceiling's lines can't be measured, or you choose Pick Tile Corners, "
+           "Find Grid Automatically measures the linked grid lines on both sides of each family and centers it "
+           "between the two that bound its tile (run it from a reflected ceiling plan where the linked grid "
+           "shows). For families it can't measure, or if you choose Pick Tile Corners, "
            "you pick two opposite corners of any one tile in that ceiling, once per ceiling. On grouped grids (tiles in "
            "groups with a narrow band between groups) pick the outer corners of one whole group instead.\n\n"
            "Each family moves in plan only to the center of the tile it is already in (height and rotation stay "
@@ -99,18 +104,28 @@ def ask_mode():
 
 
 def read_auto(view, groups):
-    """Measure each ceiling's grid from its hatch lines (dimensions made and thrown away again)."""
+    """Measure the grid lines around each family (dimensions made and thrown away again).
+    {element id: (x, y) tile center} for the families measured; each ceiling's reader is kept on lc.reader."""
+    targets = {}
     t = Transaction(doc, "%s: measure ceiling grids" % TITLE)
     t.Start()
     try:
         for lc, elements in groups:
-            p = elements[0].Location.Point
-            lc.grid = cg.read_grid(doc, view, lc, (p.X, p.Y))
+            lc.reader = cg.GridReader(doc, view, lc)
+            for el in elements:
+                p = el.Location.Point
+                try:
+                    found = lc.reader.target(p.X, p.Y)
+                except Exception:
+                    found = None
+                if found is not None:
+                    targets[ec.eid_int(el.Id)] = found
     finally:
         try:
             t.RollBack()
         except Exception:
             pass
+    return targets
 
 
 def pick_corners(lc, elements, reason):
@@ -153,10 +168,9 @@ def pick_corners(lc, elements, reason):
 
 
 class Move(object):
-    def __init__(self, el, lc, dx, dy):
+    def __init__(self, el, lc, dx, dy, how):
         self.el, self.lc, self.dx, self.dy = el, lc, dx, dy
         self.distance = (dx * dx + dy * dy) ** 0.5
-        how = "picked corners" if lc.grid.source == cg.PICKED else "grid lines"
         self.name = "%s [%d]  -  %s, %s  -  move %s" % (ec.family_key(doc, el), ec.eid_int(el.Id), lc.name, how,
                                                         fmt(self.distance))
 
@@ -195,32 +209,46 @@ def main():
     no_pattern = [(lc, els) for lc, els in groups if lc.axes is None]
     groups = [(lc, els) for lc, els in groups if lc.axes is not None]
 
-    if mode == AUTO and groups:
-        read_auto(view, groups)
-    skipped = []
+    targets = read_auto(view, groups) if mode == AUTO and groups else {}
+    skipped, measured_notes = [], []
     for lc, els in groups:
-        if lc.grid is not None and lc.grid.located:
+        left = [e for e in els if ec.eid_int(e.Id) not in targets]
+        if mode == AUTO:
+            reader = getattr(lc, "reader", None)
+            made = reader.dims_made if reader is not None else 0
+            if left:
+                measured_notes.append("%s: measured %d of %d famil%s (%d grid dimension%s reached the lines)."
+                                      % (lc.name, len(els) - len(left), len(els), "y" if len(els) == 1 else "ies",
+                                         made, "" if made == 1 else "s"))
+        if not left or (lc.grid is not None and lc.grid.located):
             continue
-        reason = "Couldn't measure the grid lines of " if mode == AUTO else ""
-        if pick_corners(lc, els, reason) is False:
+        reason = "Couldn't measure the grid lines around %d famil%s in " % (
+            len(left), "y" if len(left) == 1 else "ies") if mode == AUTO else ""
+        if pick_corners(lc, left, reason) is False:
             select([e.Id for e in elements])
             return
         if lc.grid is None or not lc.grid.located:
-            skipped.append((lc, els))
+            skipped.append((lc, left))
 
     moves, centered = [], []
     for lc, els in groups:
-        if lc.grid is None or not lc.grid.located:
-            continue
         for el in els:
             p = el.Location.Point
-            dx, dy = lc.grid.move(p.X, p.Y)
+            found = targets.get(ec.eid_int(el.Id))
+            if found is not None:
+                how = "measured"
+            elif lc.grid is not None and lc.grid.located:
+                found = lc.grid.center_of_tile(p.X, p.Y)
+                how = "picked corners" if lc.grid.source == cg.PICKED else "measured"
+            else:
+                continue
+            dx, dy = found[0] - p.X, found[1] - p.Y
             if (dx * dx + dy * dy) ** 0.5 < cg.CENTERED:
                 centered.append(el)
             else:
-                moves.append(Move(el, lc, dx, dy))
+                moves.append(Move(el, lc, dx, dy, how))
 
-    notes = report_lines(no_ceiling, no_pattern, skipped, centered)
+    notes = report_lines(no_ceiling, no_pattern, skipped, centered) + measured_notes
     if not moves:
         ec.alert("Nothing to move.", title=TITLE, sub_msg="\n".join(notes))
         return

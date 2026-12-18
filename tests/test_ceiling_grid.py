@@ -138,6 +138,33 @@ class MeasuredLines(unittest.TestCase):
         self.assertIsNone(cg.solve_phase(across0, [5.0, 7.0]))
 
 
+class BothSides(unittest.TestCase):
+    def setUp(self):
+        (_a0, self.grouped, _a1), _ = cg.pattern_profiles(grouped())
+        self.plain = cg.Profile(2.0, [0.0])
+
+    def test_plain_between_two_lines(self):
+        self.assertAlmostEqual(cg.center_between(5.3, [4.0, 6.0], self.plain), 5.0)
+
+    def test_grouped_tile_without_knowing_which(self):
+        # a tile's two lines: center between them, whichever tile of the group it is
+        self.assertAlmostEqual(cg.center_between(10.2, [9.5, 11.5], self.grouped), 10.5)
+
+    def test_in_band_uses_nearer_tile(self):
+        b = 2 * IN
+        lines = [8.0, 10.0, 10.0 + b, 12.0 + b]
+        self.assertAlmostEqual(cg.center_between(10.0 + 0.5 * IN, lines, self.grouped), 9.0)
+        self.assertAlmostEqual(cg.center_between(10.0 + 1.5 * IN, lines, self.grouped), 11.0 + b)
+
+    def test_missing_lines(self):
+        self.assertIsNone(cg.center_between(5.0, [4.0], self.plain))                 # nothing on the right
+        self.assertIsNone(cg.center_between(5.0, [1.0, 9.0], self.plain))            # not a tile apart
+        self.assertIsNone(cg.center_between(10.0 + IN, [10.0, 10.0 + 2 * IN], self.grouped))   # band, no tiles
+
+    def test_duplicates_ignored(self):
+        self.assertAlmostEqual(cg.center_between(5.3, [4.0, 4.0, 6.0, 6.0], self.plain), 5.0)
+
+
 class LinkTurn(unittest.TestCase):
     def test_host_angle(self):
         c, s = math.cos(0.5), math.sin(0.5)

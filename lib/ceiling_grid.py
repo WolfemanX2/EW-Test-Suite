@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
-# ceiling_grid module - version v2
+# ceiling_grid module - version v3
 # Change log (last change first):
+#   v3 - Ceiling Grid Center v3: automatic mode measures around each device - GridReader dimensions the grid lines
+#        on both sides of the device along each direction and centers between the two that bound a tile
+#        (center_between; in a band it uses the tile beside it); measured lines build up per ceiling and, once
+#        they fit the pattern one way only, the rest of that ceiling's devices use the pattern without measuring.
+#        Hatch references are tried in two forms (host link reference + '/n', and the link's own + '/n'); pairs
+#        that measured something are tried first next time. read_grid / _hatch_lines replaced.
 #   v2 - Ceiling Grid Center v2: grouped / irregular grids - each line direction of the pattern is read as a repeating
 #        line profile (every grid of that direction, its origin and spacing), so tiles grouped with narrow bands
 #        between them (e.g. four 2'x2' tiles in a 4'-0" square, 2" band around it, repeating every 4'-2") center on
@@ -21,8 +27,8 @@ tests/test_ceiling_grid.py. The Revit side:
 
 CeilingIndex         every ceiling in the loaded links, read lazily (bottom face, grid pattern); find(point) is the
                      linked ceiling a host point sits under / on (inside its outline, nearest in height)
-read_grid            a ceiling's TileGrid located from its hatch lines: dimensions are made between hatch lines in the
-                     view (in a transaction the caller rolls back) and the measured lines matched to the profile
+GridReader           measures the grid lines around each device with dimensions between hatch lines in the view (in a
+                     transaction the caller rolls back) and returns the center of the device's tile
 """
 import math
 
@@ -178,6 +184,38 @@ def _profile(angle, grids):
             lines.append(x)
             x += s
     return Profile(period, lines), None
+
+
+def center_between(a, lines, profile):
+    """The tile center for coordinate a from measured line positions alone: the middle of the two lines either side of
+    a when they are a tile apart; when a is in a band (lines closer than a tile), the middle of the tile on the
+    nearer side, if its far line was measured too. None when the measured lines don't bound a tile."""
+    xs = []
+    for x in sorted(lines):
+        if not xs or x - xs[-1] > MATCH:
+            xs.append(x)
+    widths = [w for _c, w in profile.tiles]
+
+    def is_tile(gap):
+        return any(abs(gap - w) < 2 * MATCH for w in widths)
+
+    left = [x for x in xs if x <= a + TOL]
+    right = [x for x in xs if x > a + TOL]
+    if not left or not right:
+        return None
+    lo, hi = left[-1], right[0]
+    if is_tile(hi - lo):
+        return (lo + hi) / 2.0
+    if hi - lo >= min(widths) - 2 * MATCH:
+        return None                         # a gap that's neither a tile nor a band: lines missing in between
+    options = []
+    if len(left) > 1 and is_tile(lo - left[-2]):
+        options.append((lo + left[-2]) / 2.0)
+    if len(right) > 1 and is_tile(right[1] - hi):
+        options.append((hi + right[1]) / 2.0)
+    if not options:
+        return None
+    return min(options, key=lambda c: abs(c - a))
 
 
 def solve_phase(profile, measured):
@@ -448,50 +486,40 @@ def _box_holds(lc, host_pt):
 
 
 # ---------- Revit: hatch-line dimensions ----------
-MAX_PAIRS = 60
+MAX_PAIRS = 150
 
 
-def _hatch_lines(doc, view, base_ref, direction, near, period, count):
-    """Model positions (along direction) of hatch lines of the face, measured with dimensions made in the view
-    between pairs of hatch references (stable reference + '/n'). Must run inside a transaction that is rolled back
-    afterwards."""
-    from Autodesk.Revit.DB import Reference, ReferenceArray, Line, XYZ
-    n = 2 * count + 2
-    pairs = [(i, j) for i in range(n) for j in range(i + 1, n)][:MAX_PAIRS]
+def _hatch_ref_sets(doc, lc, n):
+    """Candidate hatch-line references of the ceiling's bottom face, in each form worth trying: [{index: Reference}].
+    A hatch line's reference is the face's stable reference + '/n'."""
+    from Autodesk.Revit.DB import Reference
+    sets = []
     try:
-        z = view.Origin.Z
+        base = lc.face.Reference.CreateLinkReference(lc.link).ConvertToStableRepresentation(doc)
+        refs = {}
+        for i in range(n):
+            try:
+                refs[i] = Reference.ParseFromStableRepresentation(doc, "%s/%d" % (base, i))
+            except Exception:
+                pass
+        if refs:
+            sets.append(refs)
     except Exception:
-        z = 0.0
-    reach = max(period * 1.5, 1.0)
-    line = Line.CreateBound(XYZ(near[0] - direction[0] * reach, near[1] - direction[1] * reach, z),
-                            XYZ(near[0] + direction[0] * reach, near[1] + direction[1] * reach, z))
-    refs = {}
-    for i in range(n):
-        try:
-            refs[i] = Reference.ParseFromStableRepresentation(doc, "%s/%d" % (base_ref, i))
-        except Exception:
-            pass
-    found = []
-    for i, j in pairs:
-        if i not in refs or j not in refs:
-            continue
-        try:
-            arr = ReferenceArray()
-            arr.Append(refs[i])
-            arr.Append(refs[j])
-            dim = doc.Create.NewDimension(view, line, arr)
-            if dim is None:
-                continue
-            doc.Regenerate()
-            value = dim.Value
-            if value is None or value <= TOL:
-                continue
-            o = dim.Origin
-            m = o.X * direction[0] + o.Y * direction[1]
-            found.extend([m - value / 2.0, m + value / 2.0])
-        except Exception:
-            continue
-    return found
+        pass
+    try:
+        base = lc.face.Reference.ConvertToStableRepresentation(lc.ldoc)
+        refs = {}
+        for i in range(n):
+            try:
+                r = Reference.ParseFromStableRepresentation(lc.ldoc, "%s/%d" % (base, i))
+                refs[i] = r.CreateLinkReference(lc.link)
+            except Exception:
+                pass
+        if refs:
+            sets.append(refs)
+    except Exception:
+        pass
+    return sets
 
 
 def _locate(profile, measured):
@@ -507,25 +535,98 @@ def _locate(profile, measured):
     return fits[0] if len(fits) == 1 else (None, profile)
 
 
-def read_grid(doc, view, lc, near):
-    """lc's TileGrid located from its hatch lines near the host point near (x, y); grid.located is False when the
-    lines couldn't be measured or matched (pick corners instead). None when the ceiling has no usable pattern.
-    Call inside a transaction and roll it back: the dimensions are only made to be measured."""
-    lc.read()
-    if lc.axes is None:
+class GridReader(object):
+    """Finds the tile center for devices in one linked ceiling by measuring its grid lines with dimensions made in
+    the view. Use inside a transaction that is rolled back afterwards (the dimensions are only made to be read).
+
+    For each direction it first measures around the device and centers between the two lines that bound its tile.
+    The measured lines are kept; once they fit the ceiling's pattern one way only, the pattern places the lines for
+    every other device in the ceiling (lc.grid is set) and no more measuring is needed."""
+    def __init__(self, doc, view, lc):
+        self.doc, self.view, self.lc = doc, view, lc
+        lc.read()
+        angle, pu, pv = lc.axes
+        self.frame = TileGrid(angle, pu, pv, source=AUTO)
+        n = 2 * lc.grid_count + 4
+        self.pairs = [(i, j) for i in range(n) for j in range(i + 1, n)][:MAX_PAIRS]
+        self.ref_sets = _hatch_ref_sets(doc, lc, n)
+        self.good = []                      # (set index, pair) that measured something - tried first
+        self.lines = {"u": [], "v": []}     # measured line positions (frame coordinates) per direction
+        self.dims_made = 0
+        try:
+            self.z = view.Origin.Z
+        except Exception:
+            self.z = 0.0
+
+    def target(self, x, y):
+        """The center (x, y) of the tile the point is in, or None when the lines around it couldn't be measured."""
+        a, b = self.frame.coords(x, y)
+        ta = self._axis("u", a, x, y)
+        if ta is None:
+            return None
+        tb = self._axis("v", b, x, y)
+        if tb is None:
+            return None
+        if self.frame.located and self.lc.grid is None:
+            self.lc.grid = self.frame
+        return self.frame.point(ta, tb)
+
+    def _axis(self, axis, coord, x, y):
+        f = self.frame
+        prof = f.pu if axis == "u" else f.pv
+        phase = f.su if axis == "u" else f.sv
+        if phase is not None:
+            return prof.nearest(phase, coord)
+        direction = f.u if axis == "u" else f.v
+        for shift in (0.0, -prof.tile_width, prof.tile_width):
+            near = (x + direction[0] * shift, y + direction[1] * shift)
+            self.lines[axis].extend(self._measure(direction, near, prof.period))
+            phase, prof2 = _locate(prof, self.lines[axis])
+            if phase is not None:
+                if axis == "u":
+                    f.pu, f.su = prof2, phase
+                else:
+                    f.pv, f.sv = prof2, phase
+                return prof2.nearest(phase, coord)
+            t = center_between(coord, self.lines[axis], prof)
+            if t is not None:
+                return t
         return None
-    angle, pu, pv = lc.axes
-    grid = TileGrid(angle, pu, pv, source=AUTO)
-    try:
-        base = lc.face.Reference.CreateLinkReference(lc.link).ConvertToStableRepresentation(doc)
-    except Exception:
-        return grid
-    count = lc.grid_count
-    sv, grid.pv = _locate(pv, _hatch_lines(doc, view, base, grid.v, near, pv.period, count))
-    if sv is None:
-        return grid
-    su, grid.pu = _locate(pu, _hatch_lines(doc, view, base, grid.u, near, pu.period, count))
-    if su is None:
-        return grid
-    grid.su, grid.sv = su, sv
-    return grid
+
+    def _measure(self, direction, near, period):
+        """Positions (along direction) of hatch lines measured by dimensions on a line through near."""
+        from Autodesk.Revit.DB import ReferenceArray, Line, XYZ
+        reach = max(period * 1.5, 1.0)
+        line = Line.CreateBound(
+            XYZ(near[0] - direction[0] * reach, near[1] - direction[1] * reach, self.z),
+            XYZ(near[0] + direction[0] * reach, near[1] + direction[1] * reach, self.z))
+        tries = list(self.good) + [(k, p) for k in range(len(self.ref_sets)) for p in self.pairs
+                                   if (k, p) not in self.good]
+        if self.good:                       # a form that works is known: don't try the others
+            ks = set(k for k, _p in self.good)
+            tries = [t for t in tries if t[0] in ks]
+        found = []
+        for k, (i, j) in tries:
+            refs = self.ref_sets[k]
+            if i not in refs or j not in refs:
+                continue
+            try:
+                arr = ReferenceArray()
+                arr.Append(refs[i])
+                arr.Append(refs[j])
+                dim = self.doc.Create.NewDimension(self.view, line, arr)
+                if dim is None:
+                    continue
+                self.doc.Regenerate()
+                value = dim.Value
+                if value is None or value <= TOL:
+                    continue
+                o = dim.Origin
+                m = o.X * direction[0] + o.Y * direction[1]
+                found.extend([m - value / 2.0, m + value / 2.0])
+                self.dims_made += 1
+                if (k, (i, j)) not in self.good:
+                    self.good.append((k, (i, j)))
+            except Exception:
+                continue
+        return found
