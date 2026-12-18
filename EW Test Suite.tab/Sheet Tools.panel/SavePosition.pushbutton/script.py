@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# Save Position script - version v4
+# Save Position script - version v5
+# v5 - the other views are moved 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v3 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v2 - Bottom Center anchor; asks whether to save the view title's spot on the sheet with the position
 # v1 - new: save a viewport's place on its sheet as a named position (like Revit 2026's Saved Positions)
-__title__ = "Save\nPosition v4"
+__title__ = "Save\nPosition v5"
 __doc__ = ("Saves where a view sits on its sheet as a named position, so other views can be put in exactly the same "
            "place with Apply Position (like Revit 2026's Saved Positions, for Revit 2022-2025).\n\n"
            "Select one viewport (on a sheet, or the view in the Project Browser), or pick it when asked. Choose a new "
@@ -111,17 +112,22 @@ def main():
 
     failed = []
 
-    def work():
-        sp.save(doc, data)
-        if move:
-            for o, _n in others:
-                reason = sp.move_to(doc, o, data["positions"][name])
-                if reason:
-                    failed.append("%s: %s" % (sp.label(doc, o), reason))
+    def one(job):
+        if job is None:                     # first: the position saved with the model
+            sp.save(doc, data)
+            return
+        o = job[0]
+        reason = sp.move_to(doc, o, data["positions"][name])
+        if reason:
+            failed.append("%s: %s" % (sp.label(doc, o), reason))
 
-    error = ec.commit(Transaction(doc, "%s - %s" % (TITLE, name)), work)
-    if error:
-        ec.alert("The position was not saved:\n%s" % error, title=TITLE)
+    # 10 views per transaction under a progress bar, one Undo; cancelling undoes it all
+    done = ec.change_in_batches(doc, [None] + (list(others) if move else []), one, TITLE, "moving view", size=10,
+                                name="%s - %s" % (TITLE, name))
+    if done.cancelled:
+        return
+    if not done.ok:
+        ec.alert("The position was not saved:\n%s" % done.error, title=TITLE)
         return
 
     sheet = doc.GetElement(vp.SheetId)

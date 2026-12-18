@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# nac_voice_eol module - version v1
+# nac_voice_eol module - version v2
 # Change log (last change first):
+#   v2 - Project rule (progress bar, max 10 at a time) - Auto Circuit NAC v14 / Voice v14: update() sets the EOL and
+#        circuit totals 10 values per transaction under a progress bar (ew_common.change_in_batches, one Undo);
+#        cancelling from the bar ends the tool (ec.ToolCancelled).
 #   v1 - Address NAC v6 / Address Voice v6 / Auto-Circuit v12: the end of each NAC / Voice circuit, one copy for the
 #        three tools (moved from nac_voice_addressing and Auto-Circuit's copy). The EOL device is marked as before;
 #        the totals now go on every device (Circuit Current and Circuit Voltage for NAC, Circuit Wattage for Voice)
@@ -24,7 +27,7 @@ import ew_common as ec        # shared helpers (lib/ew_common.py)
 eid_int = ec.eid_int
 
 
-def update(doc, touched, transaction_name):
+def update(doc, touched, transaction_name, tool=None):
     """Marks the EOL and fills the totals on every circuit in touched {(kind, power supply, circuit)}, in one
     transaction. Returns (summary lines, problems). If Revit doesn't keep the change, nothing is written and the
     summary lines are dropped (the reason is in problems)."""
@@ -45,13 +48,12 @@ def update(doc, touched, transaction_name):
     if not changes:
         return lines, problems
 
-    def work():
-        for p, value in changes:
-            p.Set(value)
-
-    error = ec.commit(Transaction(doc, transaction_name), work)
-    if error:
-        problems.append("EOL parameters and circuit totals were not set: %s" % error)
+    done = ec.change_in_batches(doc, changes, lambda change: change[0].Set(change[1]), tool or transaction_name,
+                                "EOL and circuit totals", size=10, name=transaction_name)
+    if done.cancelled:
+        raise ec.ToolCancelled()
+    if not done.ok:
+        problems.append("EOL parameters and circuit totals were not set: %s" % done.error)
         lines = []
     return lines, problems
 

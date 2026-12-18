@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# line_styles module - version v6
+# line_styles module - version v7
 # Change log (last change first):
+#   v7 - Project rule (progress bar, max 10 at a time) - Line Audit v15: merge, delete_styles, _move_and_delete and
+#        _move_lines take run(items, fn, label) - Line Audit moves the lines and deletes the styles 10 per
+#        transaction under a progress bar; without it everything runs at once in the caller's transaction as before.
 #   v6 - Line Audit v10: line patterns - LinePattern, read_patterns, segments_text (e.g. 'Dash 1/8", Space 1/16"'),
 #        dash_array (a WPF StrokeDashArray to preview a pattern) and inches_text.
 #   v5 - Line Audit v9: duplicating - copy_name ('<name> Copy', numbered if taken) and duplicate_style.
@@ -8,9 +11,6 @@
 #        the color changes.
 #   v3 - Line Audit v5: editing - line_patterns, create_style, set_look, rename_style and delete_styles (lines
 #        moved to a replacement style first); merge now uses rename_style / the shared delete.
-#   v2 - Line Audit v2: merging - default_name / check_name (the merged style's name), curves_by_style (the lines
-#        on each style, also counted into LineStyle.lines by read_styles) and merge (moves the lines onto one style,
-#        deletes the rest, renames it - by making a new style where Revit can't rename one in place).
 """Line styles (the subcategories of Lines) for the Template Cleanup tools. Check here before a cleanup tool reads
 line styles itself.
 
@@ -349,18 +349,33 @@ def _result():
     return {"moved": 0, "deleted": [], "renamed": False, "problems": []}
 
 
-def _move_lines(curves, src_gs, dst_gs_el, result, owner):
-    """Moves every line on src_gs (id number) onto dst_gs_el. True when none were left behind."""
+def _direct(items, fn, label):
+    """The default run(items, fn, label): every item at once, inside the caller's transaction."""
+    return [fn(item) for item in items]
+
+
+def _move_lines(curves, src_gs, dst_gs_el, result, owner, run=None):
+    """Moves every line on src_gs (id number) onto dst_gs_el. True when none were left behind.
+    run(items, fn, label): how the lines are worked through (default: all at once in the caller's transaction;
+    Line Audit: 10 per transaction under a progress bar)."""
     from ew_common import eid_int
-    stuck, first_error = [], ""
-    for ce in curves.pop(src_gs, []):
+    lines = curves.pop(src_gs, [])
+
+    def move(ce):
         try:
             ce.LineStyle = dst_gs_el
+            return None
+        except Exception as ex:
+            return str(ex)
+    errors = (run or _direct)(lines, move, "moving lines")
+    stuck, first_error = [], ""
+    for ce, err in zip(lines, errors):
+        if err is None:
             curves.setdefault(eid_int(dst_gs_el.Id), []).append(ce)
             result["moved"] += 1
-        except Exception as ex:
+        else:
             stuck.append(ce)
-            first_error = first_error or str(ex)
+            first_error = first_error or err
     if stuck:
         curves[src_gs] = stuck
         result["problems"].append(u"'%s': %d line(s) couldn't be moved, so the style was kept. %s" %
@@ -482,9 +497,12 @@ def rename_style(doc, style, new_name, curves=None, result=None):
     return result
 
 
-def _move_and_delete(doc, styles, target_gs, curves, result):
-    """Moves each style's lines onto target_gs (None: don't move any), then deletes the styles left empty."""
+def _move_and_delete(doc, styles, target_gs, curves, result, run=None):
+    """Moves each style's lines onto target_gs (None: don't move any), then deletes the styles left empty.
+    run: as for _move_lines (the deletes go through it too)."""
     from ew_common import element_id
+    run = run or _direct
+    empty = []
     for o in styles:
         if o.builtin:
             result["problems"].append(u"'%s' is a Revit built-in style and can't be deleted." % o.name)
@@ -493,18 +511,23 @@ def _move_and_delete(doc, styles, target_gs, curves, result):
             if target_gs is None:
                 result["problems"].append(u"'%s' still has lines on it, so it was kept." % o.name)
                 continue
-            if not _move_lines(curves, o.gs_id, target_gs, result, o.name):
+            if not _move_lines(curves, o.gs_id, target_gs, result, o.name, run):
                 continue
+        empty.append(o)
+
+    def delete(o):
         try:
             doc.Delete(element_id(o.cat_id))
             result["deleted"].append(o.name)
         except Exception as ex:
             result["problems"].append(u"'%s' couldn't be deleted: %s" % (o.name, ex))
+    if empty:
+        run(empty, delete, "deleting styles")
 
 
-def delete_styles(doc, styles, replacement):
+def delete_styles(doc, styles, replacement, run=None):
     """Deletes the styles. Their lines move to replacement (a LineStyle) first; with replacement None only styles
-    with no lines are deleted."""
+    with no lines are deleted. run: as for _move_lines (given, call it outside a transaction)."""
     result = _result()
     target = None
     if replacement is not None:
@@ -513,21 +536,21 @@ def delete_styles(doc, styles, replacement):
             result["problems"].append(u"'%s' is no longer in the project." % replacement.name)
             return result
         target = cat.GetGraphicsStyle(_projection())
-    _move_and_delete(doc, styles, target, curves_by_style(doc), result)
+    _move_and_delete(doc, styles, target, curves_by_style(doc), result, run)
     return result
 
 
-def merge(doc, keeper, others, new_name):
+def merge(doc, keeper, others, new_name, run=None):
     """Merges the line styles others (LineStyles) into keeper: their lines move onto keeper, then they are
     deleted, and keeper is renamed new_name (None or its own name: not renamed). Built-in styles can be the keeper
-    but are never deleted or renamed."""
+    but are never deleted or renamed. run: as for _move_lines (given, call it outside a transaction)."""
     result = _result()
     keep_cat = _subcategory(doc, keeper.cat_id)
     if keep_cat is None:
         result["problems"].append(u"'%s' is no longer in the project." % keeper.name)
         return result
     curves = curves_by_style(doc)
-    _move_and_delete(doc, others, keep_cat.GetGraphicsStyle(_projection()), curves, result)
+    _move_and_delete(doc, others, keep_cat.GetGraphicsStyle(_projection()), curves, result, run)
     if not keeper.builtin and new_name:
-        rename_style(doc, keeper, new_name, curves, result)
+        (run or _direct)([keeper], lambda k: rename_style(doc, k, new_name, curves, result), "renaming style")
     return result

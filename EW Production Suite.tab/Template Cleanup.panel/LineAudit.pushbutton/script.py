@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v14
+# Line Audit script - version v15
+# v15 - merge, delete, duplicate and edit of several styles, and placing the lines, run 10 elements per transaction
+#      under a progress bar (still one change); cancelling from a bar undoes that change and the window stays open
 # v14 - the color picker is now the shared one in lib/ew_common.py (also used by Text Style Audit); no change in use
 # v13 - cancel check reads "Cancel Line Audit?" (Yes, Cancel / No, Continue)
 # v12 - Delete Selected on the Line Patterns tab skips the 'what should use instead' question when no line style or
@@ -35,7 +37,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v14"
+__title__ = "Line\nAudit v15"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -791,11 +793,9 @@ class LineAuditWindow(forms.WPFWindow):
 
         holder = {}
 
-        def work():
-            holder["result"] = ls.merge(doc, keeper, others, name)
-        err = ec.commit(Transaction(doc, "Line Audit - Merge Line Styles"), work)
-        if err:
-            ec.alert("Nothing was merged: %s" % err, title="Merge Selected")
+        def steps(run):
+            holder["result"] = ls.merge(doc, keeper, others, name, run)
+        if self._run_batched("Merge Line Styles", steps, "Merge Selected"):
             return
         res = holder["result"]
         self._changed(res, u"Merged into '%s': %d line(s) moved, %d style(s) deleted." %
@@ -828,6 +828,15 @@ class LineAuditWindow(forms.WPFWindow):
         """work() in a transaction; the error text (shown) or None."""
         err = ec.commit(Transaction(doc, "Line Audit - " + name), work)
         if err:
+            ec.alert("Nothing was changed: %s" % err, title=title)
+        return err
+
+    def _run_batched(self, name, steps, title):
+        """steps(run) changes many elements through run(items, fn, label): 10 per transaction under a progress bar,
+        all in one transaction group (one change, one Undo). Cancelling from a bar undoes this change (the window
+        stays open). The error text (shown), "cancelled", or None."""
+        err = batched(name, steps, title)
+        if err and err != "cancelled":
             ec.alert("Nothing was changed: %s" % err, title=title)
         return err
 
@@ -871,16 +880,12 @@ class LineAuditWindow(forms.WPFWindow):
             plan.append((st, name))
         holder = {}
 
-        def work():
-            res = None
-            for st, name in plan:
-                one = ls.duplicate_style(doc, st, name)
-                if res is None:
-                    res = one
-                else:
-                    res["problems"].extend(one["problems"])
+        def steps(run):
+            res = ls._result()
+            for one in run(plan, lambda job: ls.duplicate_style(doc, job[0], job[1]), "duplicating style"):
+                res["problems"].extend(one["problems"])
             holder["res"] = res
-        if not self._run("Duplicate Line Styles", work, "Duplicate Selected"):
+        if not self._run_batched("Duplicate Line Styles", steps, "Duplicate Selected"):
             self._changed(holder["res"], u"Created %d copies:\n%s" % (len(plan), u"\n".join(n for _, n in plan)),
                           "Duplicate Selected")
 
@@ -902,19 +907,15 @@ class LineAuditWindow(forms.WPFWindow):
             return
         holder = {"res": None}
 
-        def work():
-            res = None
-            for st in chosen:
-                one = ls.set_look(doc, st, r["rgb"], r["weight"], r["pattern"])
-                if res is None:
-                    res = one
-                else:
-                    res["problems"].extend(one["problems"])
+        def steps(run):
+            res = ls._result()
+            for one in run(chosen, lambda st: ls.set_look(doc, st, r["rgb"], r["weight"], r["pattern"]),
+                           "editing style"):
+                res["problems"].extend(one["problems"])
             if len(chosen) == 1 and r["name"] and r["name"] != chosen[0].name:
-                doc.Regenerate()
-                ls.rename_style(doc, chosen[0], r["name"], result=res)
+                run(chosen, lambda st: ls.rename_style(doc, st, r["name"], result=res), "renaming style")
             holder["res"] = res
-        if not self._run("Edit Line Styles", work, "Edit Selected"):
+        if not self._run_batched("Edit Line Styles", steps, "Edit Selected"):
             self._changed(holder["res"], u"Updated %d line style%s." % (len(chosen), "" if len(chosen) == 1 else "s"),
                           "Edit Selected", always_report=False)
 
@@ -949,9 +950,9 @@ class LineAuditWindow(forms.WPFWindow):
             return
         holder = {}
 
-        def work():
-            holder["res"] = ls.delete_styles(doc, chosen, replacement)
-        if not self._run("Delete Line Styles", work, "Delete Selected"):
+        def steps(run):
+            holder["res"] = ls.delete_styles(doc, chosen, replacement, run)
+        if not self._run_batched("Delete Line Styles", steps, "Delete Selected"):
             res = holder["res"]
             self._changed(res, u"Deleted %d line style(s); %d line(s) moved." % (len(res["deleted"]), res["moved"]),
                           "Delete Selected", always_report=False)
@@ -1382,33 +1383,40 @@ class PatternEditor(forms.WPFWindow):
 
 
 # ---------- Placing ----------
-def place(view, origin, styles, grouped, spacing, length):
+def place(view, origin, styles, grouped, spacing, length, run=None):
     """Draws the lines and labels in view from origin (top-left). Returns ([placed], [skipped]) LineStyles.
-    Runs inside a transaction."""
+    run(items, fn, label): how the drawing is worked through (batched: 10 per transaction under a progress bar);
+    without it everything is drawn at once inside the caller's transaction."""
+    run = run or (lambda items, fn, label: [fn(i) for i in items])
     scale = view_scale(view)
     right, up = view.RightDirection, view.UpDirection
     if view.ViewType == ViewType.DraftingView or view.ViewType == ViewType.DrawingSheet:
         right, up = XYZ.BasisX, XYZ.BasisY
-    step, run, gap = spacing * scale, length * scale, LABEL_GAP * scale
+    step, run_len, gap = spacing * scale, length * scale, LABEL_GAP * scale
     type_id = text_type_id()
 
-    # which styles Revit allows for a detail line in this view (not <Room Separation>, <Sketch> ...)
-    probe = doc.Create.NewDetailCurve(view, Line.CreateBound(origin, origin + right.Multiply(run)))
-    allowed = set(ec.eid_int(i) for i in probe.GetLineStyleIds())
-    doc.Delete(probe.Id)
+    def probe_styles(_):
+        """Which styles Revit allows for a detail line in this view (not <Room Separation>, <Sketch> ...)."""
+        probe = doc.Create.NewDetailCurve(view, Line.CreateBound(origin, origin + right.Multiply(run_len)))
+        allowed = set(ec.eid_int(i) for i in probe.GetLineStyleIds())
+        doc.Delete(probe.Id)
+        return allowed
+    allowed = run([0], probe_styles, "checking line styles")[0]
     ok = [s for s in styles if s.gs_id is not None and s.gs_id in allowed]
     skipped = [s for s in styles if s not in ok]
 
-    for kind, payload, offset in ls.layout(ok, grouped, step):
+    def draw(entry):
+        kind, payload, offset = entry
         start = origin - up.Multiply(offset)
         if kind == "header":
             if type_id is not None:
                 label(view, start, payload, type_id)
-            continue
-        curve = doc.Create.NewDetailCurve(view, Line.CreateBound(start, start + right.Multiply(run)))
+            return
+        curve = doc.Create.NewDetailCurve(view, Line.CreateBound(start, start + right.Multiply(run_len)))
         curve.LineStyle = doc.GetElement(ec.element_id(payload.gs_id))
         if type_id is not None:
-            label(view, start + right.Multiply(run + gap), payload.name, type_id)
+            label(view, start + right.Multiply(run_len + gap), payload.name, type_id)
+    run(list(ls.layout(ok, grouped, step)), draw, "placing line")
     return ok, skipped
 
 
@@ -1440,15 +1448,46 @@ def ask_pick_again():
                     title=TITLE, options=[ec.CANCEL_TOOL, ec.GO_BACK]) == ec.GO_BACK
 
 
+def batched(name, steps, title):
+    """steps(run) inside one transaction group named 'Line Audit - <name>': run(items, fn, label) works through
+    items 10 per transaction under a progress bar and returns fn's results. None when done, "cancelled" (all of it
+    rolled back) or the error (all of it rolled back)."""
+    group = TransactionGroup(doc, "Line Audit - " + name)
+
+    def run(items, fn, label):
+        done = ec.change_in_batches(doc, items, fn, title, label, size=10)
+        if done.cancelled:
+            raise ec.ToolCancelled()
+        if not done.ok:
+            raise Exception(done.error)
+        return done.results
+    try:
+        group.Start()
+        steps(run)
+        group.Assimilate()
+        return None
+    except ec.ToolCancelled:
+        _roll_back(group)
+        return "cancelled"
+    except Exception as ex:
+        _roll_back(group)
+        return str(ex)
+
+
+def _roll_back(group):
+    try:
+        if group.HasStarted() and not group.HasEnded():
+            group.RollBack()
+    except Exception:
+        pass
+
+
 def run_place(window, settings, active):
     """Places the ticked styles inside the tool's transaction group. Returns (view, placed, skipped) or None."""
     picked, grouped, spacing, length, target = window.result
     holder = {}
     if target == "new":
-        def work():
-            view = new_drafting_view()
-            holder["view"] = view
-            holder["result"] = place(view, XYZ.Zero, picked, grouped, spacing, length)
+        origin = XYZ.Zero
     else:
         view = active
         holder["view"] = view
@@ -1464,11 +1503,16 @@ def run_place(window, settings, active):
             if origin is None and not ask_pick_again():
                 return None
 
-        def work():
-            holder["result"] = place(view, origin, picked, grouped, spacing, length)
-    err = ec.commit(Transaction(doc, TITLE), work)
+    def steps(run):
+        if target == "new":
+            holder["view"] = run([0], lambda _: new_drafting_view(), "making the drafting view")[0]
+        holder["result"] = place(holder["view"], origin, picked, grouped, spacing, length, run)
+
+    # 10 lines per transaction under a progress bar, one change; cancelling undoes the placing (and a new view)
+    err = batched("Place Lines", steps, TITLE)
     if err:
-        ec.alert("Nothing was placed: %s\n\nYour changes to line styles are still saved." % err, title=TITLE)
+        if err != "cancelled":
+            ec.alert("Nothing was placed: %s\n\nYour changes to line styles are still saved." % err, title=TITLE)
         return None
     return holder["view"], holder["result"][0], holder["result"][1]
 

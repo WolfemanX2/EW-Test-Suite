@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-# Duplicate Tags script - version v1
+# Duplicate Tags script - version v2
+# v2 - duplicate tags are deleted 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v1 - new: finds elements tagged more than once with the same tag family in the active view, and deletes all but
 #      one of the tags whose heads overlap (pinned first, then the oldest or newest is kept)
-__title__ = "Duplicate\nTags v1"
+__title__ = "Duplicate\nTags v2"
 __doc__ = ("Finds and deletes duplicate, overlapping tags in the active view.\n\n"
            "An element tagged more than once with the same tag family (any type of it) whose tag heads overlap "
            "keeps one tag and the others are deleted. Leaders are ignored when checking overlap.\n\n"
@@ -108,12 +109,12 @@ def main():
 
     doomed = [i for g in picked for i in g.delete]
 
-    def work():
-        doc.Delete(List[ElementId]([ec.element_id(i) for i in doomed]))
-
-    error = ec.commit(Transaction(doc, TITLE), work)
-    if error:
-        ec.alert("Nothing was deleted:\n%s" % error, title=TITLE)
+    # 10 tags per transaction under a progress bar, one Undo; cancelling undoes it all
+    done = ec.change_in_batches(doc, doomed, lambda i: doc.Delete(ec.element_id(i)), TITLE, "deleting tag", size=10)
+    if done.cancelled:
+        return
+    if not done.ok:
+        ec.alert("Nothing was deleted:\n%s" % done.error, title=TITLE)
         return
     select([g.keep for g in picked])                    # the tags that stay
     msg = "Deleted %d duplicate tag(s) on %d element(s); the remaining tag of each is selected." \

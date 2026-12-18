@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# conduit_routing module - version v9
+# conduit_routing module - version v10
 # Change log (last change first):
+#   v10 - Project rule (progress bar, max 10 at a time) - Auto Circuit SLC v15 / NAC v14 / Voice v14: route_chain
+#         creates its links one per transaction under a progress bar; cancelling from the bar raises
+#         ec.ToolCancelled for the tool to undo the run.
 #   v9 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #        pick_or_cancel / until_answered.
@@ -13,10 +16,6 @@
 #   v6 - Auto Circuit - SLC v7: close_link_options - two close wall devices joined straight across or by the fewest
 #        bends between stubs out of any free connectors, at the connectors' own heights; solve_chain, route_chain and
 #        wall_connectors take the close links (no change when there are none, as in Auto Conduit / Auto-Circuit).
-#   v5 - Auto Circuit - SLC v6 (no change for Auto Conduit / Auto-Circuit): solve_chain takes one elevation per link
-#        (link_z; the approach cache is kept per elevation); pick_chain, wall_connectors, chain_level and route_chain
-#        - Auto Conduit's picking, wall check, level and plan-then-create steps as library functions, with messages
-#        without the warning sound.
 """Conduit routing shared by Auto Conduit and Auto-Circuit (moved here from Auto Conduit v4, unchanged).
 
 Plans orthogonal conduit for a chain of picked devices and creates it with elbows: connector choice, wall and
@@ -1141,17 +1140,25 @@ def route_chain(seq, walls, fallback, z_links, link_types, level, title, close=(
             break
         uidoc.Selection.SetElementIds(List[ElementId]([culprit.Id]))
         return 0, total, None
-    made, failure = 0, None
-    for i, o in enumerate(plan):
+    state = {"made": 0, "failure": None}
+
+    def make(item):
+        i, o = item
         try:
             made_now = create_link(o["a"], o["b"], o["pts"], link_types[i], level.Id)
             if created is not None:
                 created.extend(made_now)
         except Exception as ex:
-            failure = "Link {} of {} failed while creating conduit: {}\n\n{} link(s) before it were created.".format(
-                i + 1, total, ex, made)
-            break
-        made += 1
+            state["failure"] = ("Link {} of {} failed while creating conduit: {}\n\n{} link(s) before it were "
+                                "created.".format(i + 1, total, ex, state["made"]))
+            return False
+        state["made"] += 1
+        return True
+
+    # one link (conduit, bends and fittings) per transaction, under a progress bar; cancel ends the tool
+    if ec.with_progress(list(enumerate(plan)), make, title, "creating conduit link") == "cancelled":
+        raise ec.ToolCancelled()
+    made, failure = state["made"], state["failure"]
     if culprit is not None:
         uidoc.Selection.SetElementIds(List[ElementId]([culprit.Id]))
         if failure is None:

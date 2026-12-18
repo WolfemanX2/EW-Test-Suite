@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Ceiling Grid Center script - version v3
+# Ceiling Grid Center script - version v4
+# v4 - families are measured one at a time under a progress bar (each in its own rolled-back transaction) and moved
+#      10 per transaction under a progress bar (one Undo); cancelling ends the tool and undoes the moves
 # v3 - Find Grid Automatically measures the linked grid lines on both sides of each family (temporary dimensions,
 #      thrown away) and centers it between the two that bound its tile; once a ceiling's measured lines fit its
 #      pattern, the rest of that ceiling is placed from the pattern. Only families that couldn't be measured fall
@@ -9,7 +11,7 @@
 #      ceiling whose pattern can't be used says why in the summary
 # v1 - new: moves selected families to the center of the linked ceiling tile they sit in; the grid is read from the
 #      linked ceiling's pattern and hatch lines, or from two tile corners the user picks; review list before moving
-__title__ = "Ceiling Grid\nCenter v3"
+__title__ = "Ceiling Grid\nCenter v4"
 __doc__ = ("Moves selected families to the center of the ceiling tile they sit in, on a ceiling grid from a linked "
            "model.\n\n"
            "Select the families first, or choose Select Single Instance / Select Multiple Instances (an element or "
@@ -103,29 +105,42 @@ def ask_mode():
     return mode
 
 
-def read_auto(view, groups):
-    """Measure the grid lines around each family (dimensions made and thrown away again).
-    {element id: (x, y) tile center} for the families measured; each ceiling's reader is kept on lc.reader."""
-    targets = {}
-    t = Transaction(doc, "%s: measure ceiling grids" % TITLE)
-    t.Start()
-    try:
-        for lc, elements in groups:
-            lc.reader = cg.GridReader(doc, view, lc)
-            for el in elements:
-                p = el.Location.Point
-                try:
-                    found = lc.reader.target(p.X, p.Y)
-                except Exception:
-                    found = None
-                if found is not None:
-                    targets[ec.eid_int(el.Id)] = found
-    finally:
+class _Scratch(object):
+    """A transaction for one batch of measuring: the temporary dimensions are made in it and rolled back after."""
+    def __enter__(self):
+        self.t = Transaction(doc, "%s: measure ceiling grids" % TITLE)
+        self.t.Start()
+        return self
+
+    def __exit__(self, *args):
         try:
-            t.RollBack()
+            if self.t.HasStarted() and not self.t.HasEnded():
+                self.t.RollBack()
         except Exception:
             pass
-    return targets
+        return False
+
+
+def read_auto(view, groups):
+    """Measure the grid lines around each family (dimensions made and thrown away again), one family at a time
+    under a progress bar - measuring is heavy until a ceiling's grid is placed. {element id: (x, y) tile center}
+    for the families measured, or None when the tool is cancelled. Each ceiling's reader is kept on lc.reader."""
+    jobs = [(lc, el) for lc, elements in groups for el in elements]
+
+    def measure(job):
+        lc, el = job
+        if getattr(lc, "reader", None) is None:
+            lc.reader = cg.GridReader(doc, view, lc)
+        p = el.Location.Point
+        try:
+            return ec.eid_int(el.Id), lc.reader.target(p.X, p.Y)
+        except Exception:
+            return ec.eid_int(el.Id), None
+
+    done = ec.run_in_batches(jobs, measure, TITLE, "measuring grid at family", size=MEASURE_BATCH, cache=_Scratch)
+    if done is None:
+        return None
+    return dict((i, found) for i, found in done if found is not None)
 
 
 def pick_corners(lc, elements, reason):
@@ -165,6 +180,9 @@ def pick_corners(lc, elements, reason):
                 continue
         lc.grid = grid
         return True
+
+
+MEASURE_BATCH = 1      # families measured per batch (each can take many temporary dimensions)
 
 
 class Move(object):
@@ -210,6 +228,9 @@ def main():
     groups = [(lc, els) for lc, els in groups if lc.axes is not None]
 
     targets = read_auto(view, groups) if mode == AUTO and groups else {}
+    if targets is None:
+        select([e.Id for e in elements])
+        return
     skipped, measured_notes = [], []
     for lc, els in groups:
         left = [e for e in els if ec.eid_int(e.Id) not in targets]
@@ -262,13 +283,14 @@ def main():
     pinned = [m for m in picked if m.el.Pinned]
     todo = [m for m in picked if not m.el.Pinned]
 
-    def work():
-        for m in todo:
-            ElementTransformUtils.MoveElement(doc, m.el.Id, XYZ(m.dx, m.dy, 0))
-
-    error = ec.commit(Transaction(doc, TITLE), work) if todo else None
-    if error:
-        ec.alert("Nothing was moved:\n%s" % error, title=TITLE)
+    # 10 families per transaction under a progress bar, one Undo; cancelling undoes it all
+    done = ec.change_in_batches(doc, todo, lambda m: ElementTransformUtils.MoveElement(doc, m.el.Id,
+                                                                                    XYZ(m.dx, m.dy, 0)),
+                                TITLE, "moving family", size=10)
+    if done.cancelled:
+        return
+    if not done.ok:
+        ec.alert("Nothing was moved:\n%s" % done.error, title=TITLE)
         return
     select(ec.with_tags(doc, [m.el for m in todo], view))
     if pinned:

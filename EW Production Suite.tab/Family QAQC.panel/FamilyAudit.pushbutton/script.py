@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Family Audit script - version v9
+# Family Audit script - version v10
+# v10 - families are read one at a time under a progress bar (Cancel asks Cancel Family Audit?); remapping is
+#      cancellable too, one family at a time - families already saved stay saved and are reported
 # v9 - cancel check reads "Cancel Family Audit?" (Yes, Cancel / No, Continue); the remap lists go on without asking
 # v7 - fuzzy name matching in the remap step (each assumed match is confirmed by the user, unticked by default);
 #      the CSV export comes after the remap step and shows the remapped parameters
@@ -11,7 +13,7 @@
 #      reload the updated families into the project
 # v2 - one category at a time (picked like Family Placer); remap step: parameters not found in the shared
 #      parameter files but matching one there by name are swapped for it and the families saved to a folder
-__title__ = "Family\nAudit v9"
+__title__ = "Family\nAudit v10"
 __doc__ = ("Lists the loaded families of a chosen category with their number of types and the shared "
            "parameters inside each family, and which shared parameter file each parameter is in (matched by "
            "GUID against the current shared parameter file and any other files you add). Also lists shared "
@@ -303,16 +305,21 @@ def remap(results, index, by_name, out):
 
     report, done = [], []
     files = SharedFileSwitch(app)
+
+    def remap_one(job):
+        fam_name, items = job
+        rows, ok = remap_family(items[0][0]["fam"], fam_name, items, files, folder, reload_fams)
+        report.extend(rows)
+        done.extend(ok)
+
     try:
-        with forms.ProgressBar(title="Remapping families ({value} of {max_value})") as pb:
-            for n, (fam_name, items) in enumerate(by_family.items()):
-                pb.update_progress(n, len(by_family))
-                rows, ok = remap_family(items[0][0]["fam"], fam_name, items, files, folder, reload_fams)
-                report += rows
-                done += ok
-            pb.update_progress(len(by_family), len(by_family))
+        # one family at a time (each is opened, changed, saved and reloaded) under a progress bar; cancelling stops
+        # after the family in hand - the families already saved stay saved, and are reported
+        how = ec.with_progress(list(by_family.items()), remap_one, TITLE, "remapping family")
     finally:
         files.close()
+    if how == "cancelled":
+        report.append(["", "", "", "Cancelled: the families after this weren't remapped"])
 
     out.print_md("### Remapped to the shared parameter file")
     out.print_md("Saved to `%s`. %s" % (folder, "Reloaded into this project, keeping its parameter values."
@@ -392,27 +399,28 @@ def main():
         return
     index, by_name, file_errors = guid_index(files)
 
-    results, cancelled = [], False
-    with forms.ProgressBar(title="Reading families ({value} of {max_value})", cancellable=True) as pb:
-        for i, (fam_name, symbols) in enumerate(rows):
-            if pb.cancelled:
-                cancelled = True
-                break
-            fam = symbols[0].Family
-            r = {"category": cat, "family": fam_name, "types": len(symbols), "params": None, "note": "",
-                 "files": {}, "fam": fam, "plain": [], "nested": []}
-            if not fam.IsEditable:
-                r["note"] = "Can't be opened for editing"
-            else:
-                try:
-                    r["params"], r["plain"], r["nested"] = shared_params(fam)
-                    r["files"] = dict((g, file_text(g, n, index)) for g, (n, _k) in r["params"].items())
-                    if not r["params"]:
-                        r["note"] = "None"
-                except Exception as ex:
-                    r["note"] = "Couldn't open: %s" % ex
-            results.append(r)
-            pb.update_progress(i + 1, len(rows))
+    def read_one(row):
+        fam_name, symbols = row
+        fam = symbols[0].Family
+        r = {"category": cat, "family": fam_name, "types": len(symbols), "params": None, "note": "",
+             "files": {}, "fam": fam, "plain": [], "nested": []}
+        if not fam.IsEditable:
+            r["note"] = "Can't be opened for editing"
+        else:
+            try:
+                r["params"], r["plain"], r["nested"] = shared_params(fam)
+                r["files"] = dict((g, file_text(g, n, index)) for g, (n, _k) in r["params"].items())
+                if not r["params"]:
+                    r["note"] = "None"
+            except Exception as ex:
+                r["note"] = "Couldn't open: %s" % ex
+        return r
+
+    # one family at a time (each is opened as a family document: heavy) under a progress bar
+    results = ec.run_in_batches(rows, read_one, TITLE, "reading family", size=1)
+    if results is None:
+        return
+    cancelled = False
 
     out = script.get_output()
     out.set_title(TITLE)

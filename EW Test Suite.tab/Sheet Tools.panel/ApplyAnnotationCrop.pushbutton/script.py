@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# Apply Annotation Crop script - version v3
+# Apply Annotation Crop script - version v4
+# v4 - views are changed 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v3 - cancel check reads "Cancel Apply Annotation Crop?" (Yes, Cancel / No, Continue)
 # v1 - new: set the annotation crop of many views at once - one distance for every side, one per side, or copied
 #      from another view
-__title__ = "Apply\nAnnotation Crop v3"
+__title__ = "Apply\nAnnotation Crop v4"
 __doc__ = ("Turns on the annotation crop of many views at once and sets how far it sits outside the crop region, as "
            "a distance on the sheet:\n"
            "- The same distance on every side\n"
@@ -144,15 +145,17 @@ def main():
         return
     failed = []
 
-    def work():
-        for view in views:
-            reason = ac.apply(view, offsets)
-            if reason:
-                failed.append("%s: %s" % (view.Name, reason))
+    def one(view):
+        reason = ac.apply(view, offsets)
+        if reason:
+            failed.append("%s: %s" % (view.Name, reason))
 
-    error = ec.commit(Transaction(doc, TITLE), work)
-    if error:
-        ec.alert("Nothing was changed:\n%s" % error, title=TITLE)
+    # 10 views per transaction under a progress bar, one Undo; cancelling undoes it all
+    done = ec.change_in_batches(doc, views, one, TITLE, "setting annotation crop", size=10)
+    if done.cancelled:
+        return
+    if not done.ok:
+        ec.alert("Nothing was changed:\n%s" % done.error, title=TITLE)
         return
     msg = "Annotation crop set on %d view(s): %s." % (
         len(views) - len(failed), ", ".join("%s %s" % (side, ec.format_length(doc, offsets[side])) for side in gb.SIDES))

@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# device_tags module - version v2
+# device_tags module - version v3
 # Change log (last change first):
+#   v3 - Project rule (progress bar, max 10 at a time) - Auto Circuit SLC v15 / NAC / Voice, VESDA Sampling Address:
+#        offer() tags 10 devices per transaction under a progress bar (ew_common.change_in_batches, one Undo);
+#        the view's existing tags are read once (existing_tags) instead of once per device; tag_one tags one.
 #   v2 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
 #        pick_or_cancel / until_answered.
@@ -20,6 +23,7 @@ tag_labels         'Family : Type' labels of the tag types loaded for some eleme
 find_tag_type      the loaded tag type with a label, or None
 has_tag            True if the element already has a tag of that type in the view
 place_tags         tag elements in a view (call inside a transaction): {"placed", "already", "failed"}
+tag_one / existing_tags   tag one element / the view's tags read once (offer tags 10 per transaction)
 offer              the whole question -> tag -> report flow"""
 from Autodesk.Revit.DB import (BuiltInCategory, FamilySymbol, FilteredElementCollector, IndependentTag, Reference,
                                TagOrientation, Transaction, LocationPoint, ViewType)
@@ -128,34 +132,69 @@ def can_tag_in(view):
         return False
 
 
+TAG_BATCH = 10         # tags placed per transaction (light work)
+
+
+def existing_tags(doc, view):
+    """{tag type id (int): set of tagged element ids (int, with the families they are nested in)} in the view."""
+    out = {}
+    for tag in FilteredElementCollector(doc, view.Id).OfClass(IndependentTag):
+        try:
+            want = ec.eid_int(tag.GetTypeId())
+        except Exception:
+            continue
+        for h in ec.tagged_hosts(tag):
+            out.setdefault(want, set()).update([ec.eid_int(h.Id), ec.eid_int(ec.root_element(h).Id)])
+    return out
+
+
+def tag_one(doc, view, el, tag_type, tagged=None):
+    """Tag el with tag_type in the view (call inside a transaction): 'placed', 'already', or the reason it couldn't.
+    tagged: existing_tags(doc, view), read once for many elements (else the view is searched for this one)."""
+    if tag_type is None:
+        return "no tag set for its category"
+    if tagged is not None:
+        own = set([ec.eid_int(el.Id), ec.eid_int(ec.root_element(el).Id)])
+        if own & tagged.get(ec.eid_int(tag_type.Id), set()):
+            return "already"
+    elif has_tag(doc, view, el, tag_type.Id):
+        return "already"
+    point = _point(el, view)
+    if point is None:
+        return "no location"
+    try:
+        if not tag_type.IsActive:
+            tag_type.Activate()
+        IndependentTag.Create(doc, tag_type.Id, view.Id, Reference(el), False, TagOrientation.Horizontal, point)
+        return "placed"
+    except Exception as ex:
+        return "%s" % ex
+
+
+def _unique(elements):
+    out, seen = [], set()
+    for el in elements:
+        if el is not None and ec.eid_int(el.Id) not in seen:
+            seen.add(ec.eid_int(el.Id))
+            out.append(el)
+    return out
+
+
+def _sort_results(pairs):
+    out = {"placed": [], "already": [], "failed": []}
+    for el, what in pairs:
+        if what in ("placed", "already"):
+            out[what].append(el)
+        else:
+            out["failed"].append((el, what))
+    return out
+
+
 def place_tags(doc, view, elements, tag_type_for):
     """Tag each element with tag_type_for(el) (a tag type, or None to skip it) in the view. Call inside a
     transaction. {"placed": [el], "already": [el], "failed": [(el, reason)]}."""
-    out = {"placed": [], "already": [], "failed": []}
-    seen = set()
-    for el in elements:
-        if el is None or ec.eid_int(el.Id) in seen:
-            continue
-        seen.add(ec.eid_int(el.Id))
-        tag_type = tag_type_for(el)
-        if tag_type is None:
-            out["failed"].append((el, "no tag set for its category"))
-            continue
-        if has_tag(doc, view, el, tag_type.Id):
-            out["already"].append(el)
-            continue
-        point = _point(el, view)
-        if point is None:
-            out["failed"].append((el, "no location"))
-            continue
-        try:
-            if not tag_type.IsActive:
-                tag_type.Activate()
-            IndependentTag.Create(doc, tag_type.Id, view.Id, Reference(el), False, TagOrientation.Horizontal, point)
-            out["placed"].append(el)
-        except Exception as ex:
-            out["failed"].append((el, "%s" % ex))
-    return out
+    tagged = existing_tags(doc, view)
+    return _sort_results([(el, tag_one(doc, view, el, tag_type_for(el), tagged)) for el in _unique(elements)])
 
 
 def _choose(doc, cat, title):
@@ -215,15 +254,17 @@ def offer(doc, uidoc, elements, labels, title, config_name, save_label=None):
                     pass
         types[c] = t
 
-    holder = {}
-
-    def work():
-        holder["result"] = place_tags(doc, view, elements, lambda el: types.get(category_of(el)))
-
-    error = ec.commit(Transaction(doc, "%s - Tag Devices" % title), work)
-    if error:
-        ec.alert("No tags were placed: %s" % error, title=title)
+    tagged = existing_tags(doc, view)
+    todo = _unique(elements)
+    done = ec.change_in_batches(doc, todo, lambda el: (el, tag_one(doc, view, el, types.get(category_of(el)),
+                                                                   tagged)),
+                                title, "tagging device", size=TAG_BATCH, name="%s - Tag Devices" % title)
+    if done.cancelled:
         return None
+    if not done.ok:
+        ec.alert("No tags were placed: %s" % done.error, title=title)
+        return None
+    holder = {"result": _sort_results(done.results)}
     result = holder["result"]
     lines = ["Tagged %d device%s." % (len(result["placed"]), "" if len(result["placed"]) == 1 else "s")]
     if result["already"]:

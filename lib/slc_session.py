@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# slc_session module - version v9
+# slc_session module - version v10
 # Change log (last change first):
+#   v10 - Project rule (progress bar, max 10 at a time) - Auto Circuit SLC v15: an automatic downstream run shows a
+#         progress bar while it addresses its devices (still one per transaction - a device can stop to ask for its
+#         count); cancelling from the bar ends the tool (ec.ToolCancelled) and the run is undone.
 #   v9 - Auto Circuit - SLC v14: entire run / last device question is a sub-menu (no cancel check)
 #   v8 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #        <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
@@ -11,8 +14,6 @@
 #   v6 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5): its message boxes are ec.alert, pyRevit's box without
 #        the warning icon and its sound; Address SLC - Config's window (slc_config_editor) is loaded only for
 #        Shift+Click, so a normal click starts faster.
-#   v5 - Auto Circuit - SLC v3: a run follows the side of a split holding the next device (prefer) and, to an
-#        end device, the end device's side (conduit_trace.end_on_its_side), not the side the tee rule puts first.
 """Address SLC: the addressing session (moved from the button script, like Address NAC / Voice's
 nac_voice_addressing). The Address SLC button runs main()."""
 from System.Collections.Generic import List
@@ -380,14 +381,16 @@ class Session(aui.SlcCountRules):
         # device can stop to ask for its count), and the group merges them when the run ends.
         group = TransactionGroup(doc, "%s downstream" % TITLE)
         group.Start()
+        how_it_went = "done"
         try:
-            for el in todo:
-                if not self.address_device(el):
-                    keep_going = False
-                    break
+            # one device per transaction (a device can stop to ask for its count), under a progress bar
+            how_it_went = ec.with_progress(todo, self.address_device, TITLE, "addressing device")
+            keep_going = how_it_went == "done"
         finally:
             self.following = False
-            end_group(group, len(self.log) > before)
+            end_group(group, len(self.log) > before and how_it_went != "cancelled")
+        if how_it_went == "cancelled":
+            raise ec.ToolCancelled()
         count = len(self.log) - before
         self.runs.append("Followed '%s' conduit from element %d %s: %d of %d device(s) addressed"
                          % (type_name, anchor_id, how_text, count, len(todo)))
@@ -573,4 +576,7 @@ def main(shift_clicked=False):
         import slc_config_editor    # Address SLC - Config: loaded only for Shift+Click
         slc_config_editor.show_editor(doc)
     else:
-        Session().run()
+        try:
+            Session().run()
+        except ec.ToolCancelled:
+            pass                        # cancelled from a progress bar: that run was rolled back

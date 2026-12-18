@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# Sync Positions script - version v4
+# Sync Positions script - version v5
+# v5 - views are moved 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v3 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v2 - a position that holds a view title spot also moves the titles there (lib/sheet_positions v4)
 # v1 - new: move every view assigned to a saved position back onto it
-__title__ = "Sync\nPositions v4"
+__title__ = "Sync\nPositions v5"
 __doc__ = ("Moves every view assigned to a saved position (with Save Position or Apply Position) back onto that "
            "position, across all sheets. Use it after a title block or a crop region changed, or after updating a "
            "position (and their titles onto its title spot, when it holds one). Tick which positions to sync; all are "
@@ -47,15 +48,18 @@ def main():
     targets = sp.assigned_viewports(doc, data, names)
     failed = []
 
-    def work():
-        for vp, name in targets:
-            reason = sp.move_to(doc, vp, data["positions"][name])
-            if reason:
-                failed.append("%s: %s" % (sp.label(doc, vp), reason))
+    def one(job):
+        vp, name = job
+        reason = sp.move_to(doc, vp, data["positions"][name])
+        if reason:
+            failed.append("%s: %s" % (sp.label(doc, vp), reason))
 
-    error = ec.commit(Transaction(doc, TITLE), work)
-    if error:
-        ec.alert("Nothing was moved:\n%s" % error, title=TITLE)
+    # 10 views per transaction under a progress bar, one Undo; cancelling undoes it all
+    done = ec.change_in_batches(doc, targets, one, TITLE, "moving view", size=10)
+    if done.cancelled:
+        return
+    if not done.ok:
+        ec.alert("Nothing was moved:\n%s" % done.error, title=TITLE)
         return
     msg = "Synced %d view(s) on %d position(s)." % (len(targets) - len(failed), len(names))
     if failed:

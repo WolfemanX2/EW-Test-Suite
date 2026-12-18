@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Auto-Aspire script - version v28
+# Auto-Aspire script - version v29
+# v29 - detectors are read one at a time under the progress bar (was 5) - each detector's trace is heavy
 # v28 - optimization check: each element's neighbours and ports remembered within a batch; the 1/2" check only
 #       looks at pipe-type elements
 # v27 - large selections: detectors are read 5 at a time under a progress bar (pipe types, fitting check, export),
@@ -48,7 +49,7 @@
 # v2 - hole size from the end of the type name; VP-ELB-45 with an Angle other than 90 = Bend 45; Project = the Revit
 #      file name, Installer = Nexus
 # v1 - new: exports a VESDA detector's pipe runs straight to an ASPIRE project file (.aspire)
-__title__ = "Auto-Aspire v28"
+__title__ = "Auto-Aspire v29"
 __doc__ = ("Exports a VESDA detector's pipe runs as an ASPIRE project file (.aspire), ready to open and calculate in "
            "ASPIRE.\n\n"
            "Select the detectors (or their tags) first, or choose them when asked: Select from List (Fire Alarm "
@@ -206,8 +207,9 @@ def main():
         exhaust_in = int(math.ceil(exhaust * 12.0 - 1e-6)) if exhaust else 0   # rounded up to the inch
         return ax.Detector(panel, dtype, chosen[label], pipes, exhaust_in), [e.Id for e in traced], branches, said
 
-    # 5 detectors at a time under a progress bar; each batch's model reads are let go before the next
-    done = ec.run_in_batches(jobs, export_one, TITLE, "reading detector", cache=ct.link_cache)
+    # one detector at a time under a progress bar (heavy); each detector's model reads are let go before the next
+    done = ec.run_in_batches(jobs, export_one, TITLE, "reading detector", size=vpl.DETECTOR_BATCH,
+                             cache=ct.link_cache)
     if done is None:
         return
     detectors, element_ids, open_branches = [], [], []

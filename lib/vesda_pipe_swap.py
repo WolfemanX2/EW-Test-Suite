@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v23
+# vesda_pipe_swap module - version v24
 # Change log (last change first):
+#   v24 - Project rule (progress bar, max 10 at a time) - VESDA Pipe Swap v22: Plan.apply takes run(items, fn,
+#         label) and works through each step (pipe types, sizes, fittings, sampling points, ADDRESS, rejoining)
+#         with it - the tool runs it 10 elements per transaction under a progress bar, inside one group.
 #   v23 - VESDA Tools - Config v16: the Branch and Tee Aspire Fitting Types removed (Branch / Tee covers both: picked
 #         per fitting from the model); a saved Branch or Tee reads as Branch / Tee.
 #   v22 - VESDA Tools - Config v15 / code audit: Aspire Fitting Type "Branch / Tee" (Auto-Aspire picks per fitting
@@ -10,9 +13,6 @@
 #         Angle parameter) and N/A (left out of the export); blank = not set yet (the tools ask); a type's blank
 #         falls back to its family; AddressTypes.set / undefined, remember_type, shared_families.
 #   v20 - VESDA Sampling Address v15 / VESDA Pipe Swap v15: pipe_address back to "<Panel #>: PORT <n>".
-#   v19 - VESDA Sampling Address v14: pipe_address is "<Panel #> - PORT <n>" (was "<Panel #>: PORT <n>"),
-#         written by VESDA Sampling Address and VESDA Pipe Swap v14; TAGGED - the Aspire Fitting Types tagged after
-#         addressing (not Barb).
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -738,45 +738,61 @@ class Plan(object):
                 links |= _links(el)
         return links
 
-    def apply(self, doc, target_type):
+    def apply(self, doc, target_type, run=None):
+        """Swap the run to target_type. run(items, fn, label): how a step's elements are worked through - each call
+        a few elements at a time in its own transaction (VESDA Pipe Swap: ew_common.change_in_batches, 10 at a time
+        under a progress bar). Default: all at once, inside the caller's transaction."""
+        batched = run is not None       # each run() call commits (and so regenerates) on its own
+        if run is None:
+            def run(items, fn, label):
+                for item in items:
+                    fn(item)
+                doc.Regenerate()
         watch = self._watch()
         self._watched = watch
         before = self._all_links(watch)
         sampling_types = [(s, ec.eid(s), s.GetTypeId()) for s in self.sampling]
 
-        # 1. Pipes: new type, same size. Every size is read before anything changes, the pipes all take the new
-        #    type, and one regenerate (not one per pipe) shows which sizes Revit changed; those are put back.
+        # 1. Pipes: new type, same size. Every size is read before anything changes, the pipes take the new type,
+        #    and after a regenerate the sizes Revit changed are put back.
         sizes = []
         for p in self.pipes:
             dp = p.get_Parameter(BuiltInParameter.RBS_PIPE_DIAMETER_PARAM)
             sizes.append(dp.AsDouble() if dp is not None else None)
-        for p in self.pipes:
+
+        def retype(p):
             if p.GetTypeId() != target_type.Id:
                 p.ChangeTypeId(target_type.Id)
                 self.pipes_changed += 1
-        doc.Regenerate()
-        resized = False
-        for p, size in zip(self.pipes, sizes):
+        run(self.pipes, retype, "changing pipe type")
+
+        def resize(job):
+            p, size = job
             dp = p.get_Parameter(BuiltInParameter.RBS_PIPE_DIAMETER_PARAM)
             if size is not None and dp is not None and abs(dp.AsDouble() - size) > SIZE_TOLERANCE:
-                resized = True
                 try:
                     dp.Set(size)
                 except Exception:
                     pass
                 if abs(dp.AsDouble() - size) > SIZE_TOLERANCE:
                     self.size_problems.append(p)
-        if resized:
-            doc.Regenerate()    # the fittings below read their sizes after the pipes are back to theirs
+        resize_jobs = []
+        for p, size in zip(self.pipes, sizes):
+            dp = p.get_Parameter(BuiltInParameter.RBS_PIPE_DIAMETER_PARAM)
+            if size is not None and dp is not None and abs(dp.AsDouble() - size) > SIZE_TOLERANCE:
+                resize_jobs.append((p, size))
+        if resize_jobs:
+            run(resize_jobs, resize, "keeping pipe sizes")   # before the fittings, which read the pipes' sizes
 
         # 2. Fittings: the new type's part for the same kind and size, from the fitting's own family (Revit won't
         #    change an MEP fitting to another family).
         number = port_number(target_type)
-        for f in self.fittings:
+
+        def refit(f):
             kind = part_type(f)
             if kind not in GROUPS:
                 self.other_kind += 1
-                continue
+                return
             size = _fitting_size(f)
             sym, others = pick_part(doc, f, target_type, kind, size, number, self.sampling_lower)
             if sym is None:
@@ -787,18 +803,19 @@ class Plan(object):
                 else:
                     label = "%s at %s" % (KIND_NAMES.get(kind, "fitting"), _size_text(size))
                     self.no_rule[label] = self.no_rule.get(label, 0) + 1
-                continue
+                return
             if f.GetTypeId() == sym.Id:
-                continue
+                return
             if not sym.IsActive:
                 sym.Activate()
                 doc.Regenerate()
             f.ChangeTypeId(sym.Id)
             self.fittings_changed += 1
-        doc.Regenerate()
+        run(self.fittings, refit, "changing fittings")
 
         # 3. Sampling points must be exactly as they were.
-        for el, sid, tid in sampling_types:
+        def keep_sampling(job):
+            el, sid, tid = job
             if not _alive(el):
                 self.sampling_changed.append(sid)
             elif el.GetTypeId() != tid:
@@ -806,30 +823,45 @@ class Plan(object):
                     el.ChangeTypeId(tid)
                 except Exception:
                     self.sampling_changed.append(sid)
+        changed_sampling = [j for j in sampling_types if not _alive(j[0]) or j[0].GetTypeId() != j[2]]
+        for el, sid, tid in changed_sampling:
+            if not _alive(el):
+                self.sampling_changed.append(sid)
+        changed_sampling = [j for j in changed_sampling if _alive(j[0])]
+        if changed_sampling:
+            run(changed_sampling, keep_sampling, "restoring sampling points")
 
         # 4. ADDRESS: port / P# number of the new type.
         self.port = port_number(target_type)
         if self.port is not None:
             found = detectors(self.pipes)
-            for el in self.pipes:
+
+            def address(job):
+                what, el = job
                 if not _alive(el):
-                    continue
-                det = found.get(ec.eid(el))
-                text = pipe_address(det, self.port)
-                if text.startswith(NO_PANEL + ":"):
-                    self.no_panel += 1
-                self._count("pipe", set_address(el, text))
-            for el in self.sampling_on_pipes:
-                if _alive(el):
+                    return
+                if what == "pipe":
+                    text = pipe_address(found.get(ec.eid(el)), self.port)
+                    if text.startswith(NO_PANEL + ":"):
+                        self.no_panel += 1
+                    self._count("pipe", set_address(el, text))
+                else:
                     self._count("sampling", readdress(el, SAMPLING_PIPE, self.port))
+            jobs = [("pipe", el) for el in self.pipes] + [("sampling", el) for el in self.sampling_on_pipes]
+            run(jobs, address, "writing ADDRESS")
 
         # 5. Connections: rejoin anything that came apart.
-        doc.Regenerate()
+        if not batched:
+            doc.Regenerate()
         after = self._all_links(watch)
-        for a, b in sorted(before - after):
+
+        def rejoin(pair):
+            a, b = pair
             if not _rejoin(watch.get(a), watch.get(b)):
                 self.broken.append((a, b))
-        doc.Regenerate()
+        apart = sorted(before - after)
+        if apart:
+            run(apart, rejoin, "rejoining pipes")
 
     def _count(self, kind, result):
         if result == "changed":

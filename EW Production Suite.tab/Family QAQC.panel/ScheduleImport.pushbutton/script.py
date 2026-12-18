@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# Schedule Import script - version v1
+# Schedule Import script - version v2
+# v2 - values are written 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v1 - pick a schedule and the file exported from it (CSV or Revit's tab-delimited TXT, edited in Excel), match each
 #      row to a type by its Family + Type columns, review the type parameter values that change (untick any) and
 #      write them to the model in one Undo
-__title__ = "Schedule\nImport v1"
+__title__ = "Schedule\nImport v2"
 __doc__ = ("Overwrites type parameter values from an edited schedule export. Export a schedule (with Family and "
            "Type columns) to CSV or TXT, change its values, then pick the schedule and the file: every type "
            "parameter value that differs is listed for review, then written to the model. Instance and "
@@ -94,12 +95,13 @@ def main():
 
     failed = []
 
-    def work():
-        failed.extend(si.apply_changes(picked))
-
-    reason = ec.commit(Transaction(doc, TITLE), work)
-    if reason:
-        ec.alert("Nothing was changed: %s" % reason, title=TITLE)
+    # 10 values per transaction under a progress bar, one Undo; cancelling undoes it all
+    result = ec.change_in_batches(doc, picked, lambda c: failed.extend(si.apply_changes([c])), TITLE,
+                                  "writing value", size=10)
+    if result.cancelled:
+        return
+    if not result.ok:
+        ec.alert("Nothing was changed: %s" % result.error, title=TITLE)
         return
     done = len(picked) - len(failed)
     report = list(notes)

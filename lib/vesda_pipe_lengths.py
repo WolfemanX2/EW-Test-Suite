@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_lengths module - version v32
+# vesda_pipe_lengths module - version v33
 # Change log (last change first):
+#   v33 - Project rule (batch size by load) - Auto-Aspire v29 / VESDA Sampling Address v27: detectors are traced one
+#         at a time (DETECTOR_BATCH = 1) under the progress bar - tracing a detector's runs is heavy.
 #   v32 - Optimization check (Auto-Aspire v28 / VESDA Sampling Address v26): trace_runs remembers each element's
 #         neighbours (ordered_run's split checks ask for them again and again); unused forms imports removed.
 #   v31 - Auto-Aspire v27: choose_pipe_types and ask_undefined read the detectors 5 at a time under a progress bar
@@ -10,8 +12,6 @@
 #   v29 - Auto-Aspire v22: the exhaust - a pipe connector on the bottom of the detector (pointing down the
 #         family's up axis) - is not a run (run_starts leaves it out, so trace_runs too: no PORT # or sampling
 #         addresses); exhaust_connectors, exhaust_length (feet of pipe off it).
-#   v28 - Auto-Aspire v21 / VESDA Sampling Address v22: picking detectors in the model asks Cancel <tool>? on Esc;
-#         checks name the tool
 """Lists the pipes of a VESDA detector's runs in order of connection, with the fittings between them.
 
 Starts at a Fire Alarm Device (the detector) and follows each pipe joined to it. Only pipes (and flex pipes) of the
@@ -45,6 +45,9 @@ HEADER = [u"Run", u"Section", u"Order", u"Kind", u"Name", u"Direction", u"Distan
           u"Distance from Previous (ft)", u"ADDRESS", u"Element ID"]
 OPEN_END = u"Open End"
 ADDRESS_PARAM = "ADDRESS"
+
+
+DETECTOR_BATCH = 1     # detectors traced per batch (heavy: every run of pipe and fitting)
 
 
 # ---------------- Lengths ----------------
@@ -765,7 +768,7 @@ def choose_pipe_types(doc, devices, title):
     import conduit_trace as ct
     found = ec.run_in_batches(devices if isinstance(devices, (list, tuple)) else [devices],
                               lambda device: connected_pipe_types(doc, device), title, "reading pipe types",
-                              cache=ct.link_cache)
+                              size=DETECTOR_BATCH, cache=ct.link_cache)
     if found is None:
         return None
     connected = {}
@@ -844,7 +847,8 @@ def ask_undefined(doc, uidoc, devices, allowed_type_ids, title):
                 if key and key.lower() not in seen:
                     seen.add(key.lower())
                     first[key] = el
-    if ec.run_in_batches(devices, scan, title, "checking fitting types", cache=ct.link_cache) is None:
+    if ec.run_in_batches(devices, scan, title, "checking fitting types", size=DETECTOR_BATCH,
+                         cache=ct.link_cache) is None:
         return None, [], []
     remembered, errors = [], []
     keys = sorted(first, key=lambda k: k.lower())

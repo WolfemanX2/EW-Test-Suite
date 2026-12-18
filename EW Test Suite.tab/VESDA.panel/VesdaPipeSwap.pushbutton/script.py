@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v21
+# VESDA Pipe Swap script - version v22
+# v22 - each step of the swap (pipe types, sizes, fittings, sampling points, ADDRESS, rejoining) runs 10 elements per
+#      transaction under a progress bar, all one Undo; cancelling from the bar or choosing Undo rolls the whole swap
+#      back
 # v21 - optimization check: the 1/2" check only looks at pipe-type elements
 # v20 - pipe ends within 1/2" (was 1") count as joined
 # v19 - a fitting joined to the next pipe through a shared family nested in it is followed past it (the run used
@@ -27,7 +30,7 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v21"
+__title__ = "VESDA\nPipe Swap v22"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
@@ -44,7 +47,7 @@ __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlik
            "'P4:S0:H3' become 'P1:S0:H3' (S# and H# are not changed).")
 
 from pyrevit import revit, forms
-from Autodesk.Revit.DB import FilteredElementCollector, Transaction, ElementId
+from Autodesk.Revit.DB import FilteredElementCollector, Transaction, TransactionGroup, ElementId
 from Autodesk.Revit.DB.Plumbing import PipeType
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
@@ -66,6 +69,17 @@ UNDO = "Undo the swap"
 
 doc = revit.doc
 uidoc = revit.uidoc
+
+
+SWAP_BATCH = 10        # elements per transaction in each step of the swap
+
+
+def _roll_back(group):
+    try:
+        if group.HasStarted() and not group.HasEnded():
+            group.RollBack()
+    except Exception:
+        pass
 
 
 class _Undo(Exception):
@@ -197,8 +211,18 @@ def main():
         ec.alert("Nothing to swap: no pipes of the chosen types or fittings were found.", title=TITLE)
         return
 
-    def work():
-        plan.apply(doc, target)
+    def run(items, fn, label):
+        """Each step of the swap: 10 elements per transaction under a progress bar (inside the group below)."""
+        done = ec.change_in_batches(doc, items, fn, TITLE, label, size=SWAP_BATCH, quiet=vps.quiet_warning)
+        if done.cancelled:
+            raise ec.ToolCancelled()
+        if not done.ok:
+            raise _Undo("Nothing was swapped: %s" % done.error)
+
+    group = TransactionGroup(doc, TITLE)        # the whole swap is one Undo; Undo / cancel rolls it all back
+    group.Start()
+    try:
+        plan.apply(doc, target, run)
         if plan.sampling_changed:
             raise _Undo("Revit changed or removed %d sampling point(s), so nothing was swapped."
                         % len(plan.sampling_changed))
@@ -206,10 +230,13 @@ def main():
             answer = ec.choose([KEEP, UNDO], message=plan.summary(target_name), tool=TITLE)
             if answer != KEEP:
                 raise _Undo("The swap was undone.")
-
-    error = ec.commit(Transaction(doc, TITLE), work, quiet=vps.quiet_warning)
-    if error:
-        ec.alert(error, title=TITLE)
+        group.Assimilate()
+    except ec.ToolCancelled:
+        _roll_back(group)
+        return
+    except Exception as ex:                     # _Undo, or anything unexpected: nothing is kept
+        _roll_back(group)
+        ec.alert("%s" % ex, title=TITLE)
         return
 
     problems = plan.problem_elements()

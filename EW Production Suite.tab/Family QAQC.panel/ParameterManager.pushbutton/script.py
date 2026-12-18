@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-# Parameter Manager script - version v2
+# Parameter Manager script - version v3
+# v3 - families are read and changed one at a time (was 5) under the progress bar; values in the project are set 10
+#      per transaction under a progress bar (one Undo)
 # v2 - cache: what was read from each family is kept (per project) and reused until the family changes;
 #      Shift+click reads every family again
-__title__ = "Parameter\nManager v2"
+__title__ = "Parameter\nManager v3"
 __doc__ = ("Changes parameters in many families at once. Pick the families by selecting instances in the model "
            "(Select Single Instance / Select Multiple Instances; a tag stands for the element it is hosted to) or "
            "from a table by category. Then line up changes: Add Parameter (from a shared parameter file, or a new "
@@ -51,6 +53,9 @@ ANOTHER, APPLY, UNDO_LAST = "Add Another Change", "Apply Changes", "Undo Last Ch
 doc = revit.doc
 uidoc = revit.uidoc
 app = doc.Application
+
+
+FAMILY_BATCH = 1       # families opened per batch (each is opened as its own family document: heavy)
 
 
 # ---------- Picking families ----------
@@ -194,7 +199,7 @@ def read_families(fams, cache):
             cache.put(name, info)
         return name, info, err
     if todo:
-        results = ec.run_in_batches(todo, work, TITLE, "Reading families")
+        results = ec.run_in_batches(todo, work, TITLE, "Reading families", size=FAMILY_BATCH)
         cache.save()
         if results is None:
             return None
@@ -557,30 +562,42 @@ def set_in_project(fams, changes, done_families):
     if not sets:
         return rows
 
-    def work():
-        for c in sets:
-            for name in done_families:
-                fam, picked_ids = fams[name]
-                fam = doc.GetElement(fam.Id)
-                if fam is None:
-                    continue
-                types = [doc.GetElement(i) for i in fam.GetFamilySymbolIds()]
-                n_types = sum(1 for s in types if set_element_value(s, c["name"], c["value"]))
-                n_inst = 0
-                if c["scope"] in (ON_ALL, ON_SELECTED):
-                    if c["scope"] == ON_SELECTED:
-                        insts = [doc.GetElement(i) for i in picked_ids]
-                    else:
-                        type_ids = set(ec.eid_int(s.Id) for s in types)
-                        insts = [e for e in FilteredElementCollector(doc).OfClass(FamilyInstance)
-                                 if ec.eid_int(e.GetTypeId()) in type_ids]
-                    n_inst = sum(1 for e in insts if e is not None and set_element_value(e, c["name"], c["value"]))
-                if n_types or n_inst:
-                    rows.append([name, c["text"], "In the project: %d type%s, %d instance%s" % (
-                        n_types, "" if n_types == 1 else "s", n_inst, "" if n_inst == 1 else "s")])
-    err = ec.commit(Transaction(doc, TITLE + " - values"), work)
-    if err:
-        rows.append(["", "Values in the project", "Not set: %s" % err])
+    # every type and instance to set, then set 10 per transaction under a progress bar (one Undo)
+    jobs, order = [], []
+    for k, c in enumerate(sets):
+        for name in done_families:
+            fam, picked_ids = fams[name]
+            fam = doc.GetElement(fam.Id)
+            if fam is None:
+                continue
+            order.append((k, name))
+            types = [doc.GetElement(i) for i in fam.GetFamilySymbolIds()]
+            jobs += [(k, name, 0, s) for s in types if s is not None]
+            if c["scope"] in (ON_ALL, ON_SELECTED):
+                if c["scope"] == ON_SELECTED:
+                    insts = [doc.GetElement(i) for i in picked_ids]
+                else:
+                    type_ids = set(ec.eid_int(s.Id) for s in types if s is not None)
+                    insts = [e for e in FilteredElementCollector(doc).OfClass(FamilyInstance)
+                             if ec.eid_int(e.GetTypeId()) in type_ids]
+                jobs += [(k, name, 1, e) for e in insts if e is not None]
+    counts = {}
+
+    def one(job):
+        k, name, is_inst, el = job
+        if set_element_value(el, sets[k]["name"], sets[k]["value"]):
+            counts.setdefault((k, name), [0, 0])[is_inst] += 1
+
+    done = ec.change_in_batches(doc, jobs, one, TITLE, "setting values in the project", size=10,
+                                name=TITLE + " - values")
+    if not done.ok:
+        rows.append(["", "Values in the project", "Not set: %s" % ("cancelled" if done.cancelled else done.error)])
+        return rows
+    for k, name in order:
+        n_types, n_inst = counts.get((k, name), [0, 0])
+        if n_types or n_inst:
+            rows.append([name, sets[k]["text"], "In the project: %d type%s, %d instance%s" % (
+                n_types, "" if n_types == 1 else "s", n_inst, "" if n_inst == 1 else "s")])
     return rows
 
 
@@ -605,7 +622,7 @@ def main():
             report.extend(rows)
             if any(r[2] == "Reloaded into the project" for r in rows):
                 done_families.append(name)
-        cancelled = ec.run_in_batches(list(infos), work, TITLE, "Changing families") is None
+        cancelled = ec.run_in_batches(list(infos), work, TITLE, "Changing families", size=FAMILY_BATCH) is None
     finally:
         files.close()
     report += set_in_project(fams, changes, done_families)

@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
-# Text Style Audit script - version v1
+# Text Style Audit script - version v2
+# v2 - merge, delete, replace font, duplicate and edit of several styles, and placing the notes, run 10 elements per
+#      transaction under a progress bar (still one change); cancelling from a bar undoes that change and the window
+#      stays open
 # v1 - new: places one text note of each chosen text style, one under the other and equally spaced, each reading
 #      the style's name (optionally followed by sample text), in a new drafting view or the active view. Built like
 #      Line Audit: a table of text styles with a filter, tick boxes, a preview, sorting by clicking a column header
 #      (remembered; Font and Size add a header and a gap between groups), New Style / Duplicate / Edit / Delete /
 #      Merge Selected, a Fonts tab (Replace Selected), and Place / Save and Close / Close in one Undo.
-__title__ = "Text Style\nAudit v1"
+__title__ = "Text Style\nAudit v2"
 __doc__ = ("Places one text note of each text style, one under the other and equally spaced, each reading the "
            "style's name in that style - to review a template's text styles at a glance.\n\n"
            "Tick the styles to place in the table and click a column header to sort it: notes are placed in the "
@@ -524,9 +527,9 @@ class TextAuditWindow(forms.WPFWindow):
             return
         holder = {}
 
-        def work():
-            holder["res"] = ts.replace_font(doc, styles, picked)
-        if not self._run("Replace Font", work, "Replace Selected"):
+        def steps(run):
+            holder["res"] = ts.replace_font(doc, styles, picked, run)
+        if not self._run_batched("Replace Font", steps, "Replace Selected"):
             self._changed(holder["res"], u"%d text style(s) now use %s." % (holder["res"]["moved"], picked),
                           "Replace Selected", always_report=False)
 
@@ -632,6 +635,15 @@ class TextAuditWindow(forms.WPFWindow):
             ec.alert("Nothing was changed: %s" % err, title=title)
         return err
 
+    def _run_batched(self, name, steps, title):
+        """steps(run) changes many elements through run(items, fn, label): 10 per transaction under a progress bar,
+        all in one transaction group (one change, one Undo). Cancelling from a bar undoes this change (the window
+        stays open). The error text (shown), "cancelled", or None."""
+        err = batched(name, steps, title)
+        if err and err != "cancelled":
+            ec.alert("Nothing was changed: %s" % err, title=title)
+        return err
+
     # --- merging ---
     def _pick_keeper(self, chosen):
         """The style whose look the merged style keeps. None if cancelled."""
@@ -679,9 +691,9 @@ class TextAuditWindow(forms.WPFWindow):
             return
         holder = {}
 
-        def work():
-            holder["res"] = ts.merge(doc, keeper, others, name)
-        if not self._run("Merge Text Styles", work, "Merge Selected"):
+        def steps(run):
+            holder["res"] = ts.merge(doc, keeper, others, name, run)
+        if not self._run_batched("Merge Text Styles", steps, "Merge Selected"):
             res = holder["res"]
             self._changed(res, u"Merged into '%s': %d note(s) / schedule setting(s) moved, %d style(s) deleted." %
                           (name, res["moved"], len(res["deleted"])), "Merge Selected")
@@ -727,16 +739,12 @@ class TextAuditWindow(forms.WPFWindow):
             plan.append((st, name))
         holder = {}
 
-        def work():
-            res = None
-            for st, name in plan:
-                one = ts.duplicate_style(doc, st, name)
-                if res is None:
-                    res = one
-                else:
-                    res["problems"].extend(one["problems"])
+        def steps(run):
+            res = ts._result()
+            for one in run(plan, lambda job: ts.duplicate_style(doc, job[0], job[1]), "duplicating style"):
+                res["problems"].extend(one["problems"])
             holder["res"] = res
-        if not self._run("Duplicate Text Styles", work, "Duplicate Selected"):
+        if not self._run_batched("Duplicate Text Styles", steps, "Duplicate Selected"):
             self._changed(holder["res"], u"Created %d copies:\n%s" % (len(plan), u"\n".join(n for _, n in plan)),
                           "Duplicate Selected")
 
@@ -758,18 +766,14 @@ class TextAuditWindow(forms.WPFWindow):
             return
         holder = {}
 
-        def work():
-            res = None
-            for st in chosen:
-                one = ts.set_look(doc, st, r["look"])
-                if res is None:
-                    res = one
-                else:
-                    res["problems"].extend(one["problems"])
+        def steps(run):
+            res = ts._result()
+            for one in run(chosen, lambda st: ts.set_look(doc, st, r["look"]), "editing style"):
+                res["problems"].extend(one["problems"])
             if len(chosen) == 1 and r["name"] and r["name"] != chosen[0].name:
-                ts.rename_style(doc, chosen[0], r["name"], result=res)
+                run(chosen, lambda st: ts.rename_style(doc, st, r["name"], result=res), "renaming style")
             holder["res"] = res
-        if not self._run("Edit Text Styles", work, "Edit Selected"):
+        if not self._run_batched("Edit Text Styles", steps, "Edit Selected"):
             self._changed(holder["res"], u"Updated %d text style%s." % (len(chosen), "" if len(chosen) == 1 else "s"),
                           "Edit Selected", always_report=False)
 
@@ -805,9 +809,9 @@ class TextAuditWindow(forms.WPFWindow):
             return
         holder = {}
 
-        def work():
-            holder["res"] = ts.delete_styles(doc, chosen, replacement)
-        if not self._run("Delete Text Styles", work, "Delete Selected"):
+        def steps(run):
+            holder["res"] = ts.delete_styles(doc, chosen, replacement, run)
+        if not self._run_batched("Delete Text Styles", steps, "Delete Selected"):
             res = holder["res"]
             self._changed(res, u"Deleted %d text style(s); %d note(s) / schedule setting(s) moved." %
                           (len(res["deleted"]), res["moved"]), "Delete Selected", always_report=False)
@@ -1116,9 +1120,11 @@ def note_height(view, note, fallback):
         return fallback
 
 
-def place(view, origin, styles, group_by, spacing, sample):
+def place(view, origin, styles, group_by, spacing, sample, run=None):
     """Places the notes (and group headers) in view from origin (top-left), one under the other, spacing apart
-    on paper. Returns ([placed], [(TextStyle, reason)]). Runs inside a transaction."""
+    on paper. Returns ([placed], [(TextStyle, reason)]). run(items, fn, label): how the notes are worked through
+    (batched: 10 per transaction under a progress bar); without it, all at once inside the caller's transaction."""
+    run = run or (lambda items, fn, label: [fn(i) for i in items])
     scale = view_scale(view)
     up = view.UpDirection
     if view.ViewType == ViewType.DraftingView or view.ViewType == ViewType.DrawingSheet:
@@ -1126,26 +1132,30 @@ def place(view, origin, styles, group_by, spacing, sample):
     gap = spacing * scale
     header_type = ts.default_type(doc)
     placed, skipped = [], []
-    y = 0.0
-    for kind, payload in ts.plan(styles, group_by):
+    state = {"y": 0.0}          # where the next note goes, carried from batch to batch
+
+    def one(entry):
+        kind, payload = entry
         if kind == "gap":
-            y += gap
-            continue
+            state["y"] += gap
+            return
         if kind == "header":
             if header_type is None:
-                continue
-            note = TextNote.Create(doc, view.Id, origin - up.Multiply(y), payload, text_options(header_type.Id))
-            y += note_height(view, note, ts.DEFAULT_LOOK["size"] * scale * 1.5) + gap
-            continue
+                return
+            note = TextNote.Create(doc, view.Id, origin - up.Multiply(state["y"]), payload,
+                                   text_options(header_type.Id))
+            state["y"] += note_height(view, note, ts.DEFAULT_LOOK["size"] * scale * 1.5) + gap
+            return
         text = payload.name + ((u"   " + sample) if sample else u"")
         try:
-            note = TextNote.Create(doc, view.Id, origin - up.Multiply(y), text,
+            note = TextNote.Create(doc, view.Id, origin - up.Multiply(state["y"]), text,
                                    text_options(ec.element_id(payload.type_id)))
         except Exception as ex:
             skipped.append((payload, u"%s" % ex))
-            continue
-        y += note_height(view, note, max(payload.size, 1.0 / 96.0) * scale * 1.5) + gap
+            return
+        state["y"] += note_height(view, note, max(payload.size, 1.0 / 96.0) * scale * 1.5) + gap
         placed.append(payload)
+    run(list(ts.plan(styles, group_by)), one, "placing note")
     return placed, skipped
 
 
@@ -1175,15 +1185,46 @@ def ask_pick_again():
                     title=TITLE, options=[ec.CANCEL_TOOL, ec.GO_BACK]) == ec.GO_BACK
 
 
+def batched(name, steps, title):
+    """steps(run) inside one transaction group named 'Text Style Audit - <name>': run(items, fn, label) works
+    through items 10 per transaction under a progress bar and returns fn's results. None when done, "cancelled"
+    (all of it rolled back) or the error (all of it rolled back)."""
+    group = TransactionGroup(doc, "Text Style Audit - " + name)
+
+    def run(items, fn, label):
+        done = ec.change_in_batches(doc, items, fn, title, label, size=10)
+        if done.cancelled:
+            raise ec.ToolCancelled()
+        if not done.ok:
+            raise Exception(done.error)
+        return done.results
+    try:
+        group.Start()
+        steps(run)
+        group.Assimilate()
+        return None
+    except ec.ToolCancelled:
+        _roll_back(group)
+        return "cancelled"
+    except Exception as ex:
+        _roll_back(group)
+        return str(ex)
+
+
+def _roll_back(group):
+    try:
+        if group.HasStarted() and not group.HasEnded():
+            group.RollBack()
+    except Exception:
+        pass
+
+
 def run_place(window, active):
     """Places the ticked styles inside the tool's transaction group. Returns (view, placed, skipped) or None."""
     picked, group_by, spacing, sample, target = window.result
     holder = {}
     if target == "new":
-        def work():
-            view = new_drafting_view()
-            holder["view"] = view
-            holder["result"] = place(view, XYZ.Zero, picked, group_by, spacing, sample)
+        origin = XYZ.Zero
     else:
         view = active
         holder["view"] = view
@@ -1199,11 +1240,16 @@ def run_place(window, active):
             if origin is None and not ask_pick_again():
                 return None
 
-        def work():
-            holder["result"] = place(view, origin, picked, group_by, spacing, sample)
-    err = ec.commit(Transaction(doc, TITLE), work)
+    def steps(run):
+        if target == "new":
+            holder["view"] = run([0], lambda _: new_drafting_view(), "making the drafting view")[0]
+        holder["result"] = place(holder["view"], origin, picked, group_by, spacing, sample, run)
+
+    # 10 notes per transaction under a progress bar, one change; cancelling undoes the placing (and a new view)
+    err = batched("Place Notes", steps, TITLE)
     if err:
-        ec.alert("Nothing was placed: %s\n\nYour changes to text styles are still saved." % err, title=TITLE)
+        if err != "cancelled":
+            ec.alert("Nothing was placed: %s\n\nYour changes to text styles are still saved." % err, title=TITLE)
         return None
     return holder["view"], holder["result"][0], holder["result"][1]
 

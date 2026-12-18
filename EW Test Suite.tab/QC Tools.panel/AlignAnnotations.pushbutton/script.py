@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Align Annotations script - version v3
+# Align Annotations script - version v4
+# v4 - text widths are set and annotations moved 10 per transaction under progress bars (still one Undo); cancelling
+#      undoes it all
 # v3 - the typed text box width is a distance in the active view too (project units, e.g. 2'-0"), converted by the
 #      view scale to the paper size Revit stores; widths in the summary are shown the same way
 # v2 - spacing distances are model distances in the active view, in the project's units (as a dimension in the view
@@ -7,7 +9,7 @@
 # v1 - new: align text notes, tags and generic annotations to each other (left / center / right / top / middle /
 #      bottom) and space them center to center in a column, a row or a grid; asks each run which one stays put;
 #      optionally gives every text note the same box width (widest, first picked, or typed)
-__title__ = "Align\nAnnotations v3"
+__title__ = "Align\nAnnotations v4"
 __doc__ = ("Lines up text notes, tags and generic annotations with each other and sets the spacing between them.\n\n"
            "Select them first, or pick them when asked (then Finish). Choose an alignment (Left, Center, Right, "
            "Top, Middle, Bottom, or none), then the spacing: a vertical stack, a horizontal row, a grid (both), "
@@ -192,6 +194,9 @@ def main():
     group.Start()
     try:
         summary = run(view, els, notes, width_mode, typed_width, align, spacing, h, v, columns, anchor)
+    except ec.ToolCancelled:
+        group.RollBack()                # cancelled from a progress bar: nothing is kept
+        return
     finally:
         if group.HasStarted() and not group.HasEnded():
             group.Assimilate()          # one Undo for the widths and the moves
@@ -204,12 +209,12 @@ def run(view, els, notes, width_mode, typed_width, align, spacing, h, v, columns
     sized = 0
     width = aa.target_width([n.Width for n in notes], width_mode, typed_width)
     if width is not None:
-        def set_widths():
-            for n in notes:
-                aa.set_width(n, width)
-        error = ec.commit(Transaction(doc, "%s - text widths" % TITLE), set_widths)
-        if error:
-            return ("Nothing was changed:\n%s" % error, None)
+        done = ec.change_in_batches(doc, notes, lambda n: aa.set_width(n, width), TITLE, "setting text width",
+                                    size=10, name="%s - text widths" % TITLE)
+        if done.cancelled:
+            raise ec.ToolCancelled()
+        if not done.ok:
+            return ("Nothing was changed:\n%s" % done.error, None)
         sized = len(notes)
     if align is None and spacing == aa.NO_SPACING:
         return ("Set the width of %d text note(s) to %s." % (sized, width_in_view(width)), None)
@@ -224,19 +229,21 @@ def run(view, els, notes, width_mode, typed_width, align, spacing, h, v, columns
     right, up = view.RightDirection, view.UpDirection
     moved, failed = [], []
 
-    def work():
-        for el, (dx, dy) in zip(work_on, moves):
-            if abs(dx) < 1e-9 and abs(dy) < 1e-9:
-                continue
-            try:
-                aa.move(doc, el, right.Multiply(dx) + up.Multiply(dy))
-                moved.append(el)
-            except Exception as ex:
-                failed.append("%s [%d]: %s" % (el.Name, ec.eid_int(el.Id), ex))
+    def one(job):
+        el, (dx, dy) = job
+        try:
+            aa.move(doc, el, right.Multiply(dx) + up.Multiply(dy))
+            moved.append(el)
+        except Exception as ex:
+            failed.append("%s [%d]: %s" % (el.Name, ec.eid_int(el.Id), ex))
 
-    error = ec.commit(Transaction(doc, TITLE), work)
-    if error:
-        return ("Nothing was moved:\n%s" % error, None)
+    # 10 annotations per transaction under a progress bar (inside the tool's group: one Undo)
+    jobs = [(el, m) for el, m in zip(work_on, moves) if abs(m[0]) >= 1e-9 or abs(m[1]) >= 1e-9]
+    done = ec.change_in_batches(doc, jobs, one, TITLE, "moving annotation", size=10)
+    if done.cancelled:
+        raise ec.ToolCancelled()
+    if not done.ok:
+        return ("Nothing was moved:\n%s" % done.error, None)
     msg = "Moved %d of %d annotation(s)." % (len(moved), len(work_on))
     if sized:
         msg += "\nSet the width of %d text note(s) to %s." % (sized, width_in_view(width))

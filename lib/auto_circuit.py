@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v14
+# auto_circuit module - version v15
 # Change log (last change first):
+#   v15 - Project rule (progress bar, max 10 at a time) - Auto Circuit SLC v15 / NAC v14 / Voice v14: SLC devices
+#         addressed after a route show a progress bar (still one per transaction); cancelling from any progress
+#         bar (routing, addressing, tagging) ends the tool and undoes the whole run (ec.ToolCancelled -> drop_run).
 #   v14 - Auto Circuit - SLC v14 / NAC v13 / Voice v13: cancel check: "Cancel <tool>?" (Yes, Cancel / No, Continue),
 #         only where cancelling ends the tool; every check names the tool
 #   v13 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
@@ -11,9 +14,6 @@
 #   v11 - Auto Circuit - SLC v11 / NAC v10 / Voice v10: after Readdress and Reroute and Readdress, asks whether to tag
 #         the devices addressed with the tag set in Auto Circuit Config's Device Tags (offer_tags, lib/device_tags);
 #         devices that already have that tag in the view are skipped.
-#   v10 - Auto Circuit - SLC v10 / NAC v9 / Voice v9: Route Conduit - Add to Existing Circuit, Reroute and Readdress
-#        - New Conduit Route and - Add to Existing Circuit (Address after the highest address / Readdress full
-#        circuit) replace the 'next update' message; route_new's steps are route_devices (shared by all four).
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
 main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Auto Circuit Config.
 
@@ -82,6 +82,13 @@ NEXT_DEVICE_PROMPT = "Please select Next device to be added to Circuit (or its t
 
 def main(kind, shift_clicked=False):
     """Runs Auto Circuit - SLC ("SLC"), - NAC ("N") or - Voice ("V")."""
+    try:
+        _main(kind, shift_clicked)
+    except ec.ToolCancelled:
+        pass                            # cancelled from a progress bar; the run function undid its changes
+
+
+def _main(kind, shift_clicked=False):
     doc = revit.doc
     if shift_clicked:
         import circuit_config_editor    # Auto Circuit Config: loaded only for Shift+Click
@@ -135,6 +142,9 @@ def route_new(kind, cfg):
     group.Start()
     try:
         result = route_devices(doc, cfg, elems, title)
+    except ec.ToolCancelled:
+        drop_run(group)             # cancelled from a progress bar: undo the whole run
+        return
     finally:
         keep_run(group)
     if result is not None and result["problem"]:
@@ -329,6 +339,9 @@ def readdress(kind, cfg, automatic):
         else:
             session = NacReaddress(kind, cfg, automatic, title)
         session.run()
+    except ec.ToolCancelled:
+        drop_run(group)             # cancelled from a progress bar: undo the whole run
+        return
     finally:
         keep_run(group)
     offer_tags(kind, cfg, session)
@@ -615,11 +628,14 @@ def address_in_order(kind, session, devices, conduits=()):
     the new conduit. Devices of the other system and Head End devices are skipped, as in Readdress."""
     if kind == "SLC":
         session.following = True    # the tool found the device: a question about it shows which one it is
+
+        def one(el):
+            session.current = el
+            return bool(session.address_device(el))
         try:
-            for el in devices:
-                session.current = el
-                if not session.address_device(el):
-                    break
+            # one device per transaction (a device can stop to ask for its count), under a progress bar
+            if ec.with_progress(devices, one, session_title(kind), "addressing device") == "cancelled":
+                raise ec.ToolCancelled()
         finally:
             session.following = False
         return
@@ -653,6 +669,10 @@ def address_in_order(kind, session, devices, conduits=()):
     error = session.write(items, "%s devices" % nva.TITLE, conduit_circuit(kind, session, conduits))
     if error:
         session.problems.append("Nothing was addressed: %s" % error)
+
+
+def session_title(kind):
+    return TITLES[kind]
 
 
 def finish_session(kind, session):
@@ -701,6 +721,9 @@ def reroute_new(kind, cfg):
                                     % ", ".join(str(ec.eid_int(el.Id)) for el in kept))
             address_in_order(kind, session, [el for el in connected if ec.pick_key(el) not in kept_keys], created)
             finish_session(kind, session)
+    except ec.ToolCancelled:
+        drop_run(group)             # cancelled from a progress bar: undo the whole run
+        return
     except Exception as ex:
         session.problems.append("Stopped by an unexpected error: %s" % ex)
     finally:
@@ -745,6 +768,9 @@ def add_to_circuit(kind, cfg, numbering=None):
     result = None
     try:
         result = build_insert(doc, cfg, title, kind, insert, new, session, members)
+    except ec.ToolCancelled:
+        result = None               # cancelled from a progress bar: the finally undoes the whole run
+        return
     except Exception as ex:
         ec.alert("Stopped by an unexpected error, so nothing was changed:\n\n%s" % ex, title=title)
         result = None
@@ -859,12 +885,15 @@ def build_insert(doc, cfg, title, kind, insert, new, session, members):
     skipped = [e for e in new if ec.pick_key(e) not in set(ec.pick_key(c) for c in connected)]
     kept = 0
     if circuit_value and created:
-        def work():
-            for c in created:
-                p = nva.nv.get_param(c, "Notification Circuit")
-                if p is not None and not p.IsReadOnly:
-                    p.Set(circuit_value)
-        if ec.commit(Transaction(doc, "%s: Notification Circuit on the new conduit" % title), work) is None:
+        def one(c):
+            p = nva.nv.get_param(c, "Notification Circuit")
+            if p is not None and not p.IsReadOnly:
+                p.Set(circuit_value)
+        done = ec.change_in_batches(doc, created, one, title, "conduit circuit", size=10,
+                                    name="%s: Notification Circuit on the new conduit" % title)
+        if done.cancelled:
+            raise ec.ToolCancelled()
+        if done.ok:
             kept = len(created)
     if session is not None:
         session.runs.append("Conduit: %d link(s), %d conduit segment(s) through the new device(s)%s"

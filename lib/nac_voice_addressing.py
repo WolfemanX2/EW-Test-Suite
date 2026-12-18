@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-# nac_voice_addressing module - version v16
+# nac_voice_addressing module - version v17
 # Change log (last change first):
+#   v17 - Project rule (progress bar, max 10 at a time) - Auto Circuit NAC v14 / Voice v14: write() saves a
+#         downstream run 10 devices / conduits per transaction under a progress bar (ew_common.change_in_batches,
+#         still one Undo); a single picked device saves as before; cancelling from the bar ends the tool
+#         (ec.ToolCancelled) and the run is undone.
 #   v16 - Auto Circuit - NAC v13 / Voice v13: device-type question is a sub-menu (cancel skips the device, no check)
 #   v15 - Auto Circuit - SLC / NAC / Voice: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel
 #         <tool>?' (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string /
@@ -10,9 +14,6 @@
 #   v13 - Auto Circuit - NAC v8 / Voice v8: picking a device marks it - the devices addressed this run are selected
 #         with all of their tags (mark) - and the device just addressed picked again (directly or by its tag) is not
 #         addressed twice (same_as_last, ew_common.pick_key).
-#   v12 - Code audit (Auto Circuit - SLC v4 / NAC v5 / Voice v5): its message boxes are ec.alert, pyRevit's box
-#         without the warning icon and its sound; Address NAC / Voice - Config's window (nac_voice_config_editor) is
-#         loaded only for Shift+Click, so a normal click starts faster.
 """Address NAC and Address Voice: the shared addressing session (split from Address NAC / Voice v7).
 
 NAC Address = N#-#.#  (power supply - circuit . device order), NAC Circuit = N#-#
@@ -41,6 +42,9 @@ AMP_TOLERANCE = 1e-6
 
 
 # ---------- Devices and tags ----------
+WRITE_BATCH = 10       # devices / conduits saved per transaction on a downstream run (light work)
+
+
 def all_devices():
     return nv.all_devices(doc)
 
@@ -383,20 +387,30 @@ class Session(object):
                 if old:
                     touched.add((kind, old[0], old[1]))
 
-        def work():
-            for p, text in conduits:
-                p.Set(text)
-            for (_el, _key, targets), assigned in zip(items, numbers):
-                for kind, number in assigned.items():
-                    addr_p, circ_p = targets[kind]
-                    addr_p.Set(self.address(kind, number))
-                    if circ_p is not None:
-                        circ_p.Set(self.circuit(kind))
+        actions = [("conduit", p, text) for p, text in conduits]
+        actions += [("device", targets, assigned) for (_el, _key, targets), assigned in zip(items, numbers)]
+
+        def do(action):
+            if action[0] == "conduit":
+                action[1].Set(action[2])
+                return
+            for kind, number in action[2].items():
+                addr_p, circ_p = action[1][kind]
+                addr_p.Set(self.address(kind, number))
+                if circ_p is not None:
+                    circ_p.Set(self.circuit(kind))
 
         # The counters only move on if Revit really kept the change.
-        error = ec.commit(Transaction(doc, name), work)
-        if error:
-            return error
+        if len(actions) == 1:                   # one picked device: saved as it is picked, no progress bar
+            error = ec.commit(Transaction(doc, name), lambda: do(actions[0]))
+            if error:
+                return error
+        else:
+            done = ec.change_in_batches(doc, actions, do, TITLE, "saving addresses", size=WRITE_BATCH, name=name)
+            if done.cancelled:
+                raise ec.ToolCancelled()
+            if not done.ok:
+                return done.error
 
         for kind in nexts:
             self.state[kind]["next"] = nexts[kind]
@@ -830,7 +844,7 @@ class Session(object):
     # ---- End of line ----
     def set_eol(self):
         """The EOL and the circuit totals on every circuit given or losing a device this run (nac_voice_eol)."""
-        lines, problems = eol.update(doc, self.touched, "%s: EOL and circuit totals" % TITLE)
+        lines, problems = eol.update(doc, self.touched, "%s: EOL and circuit totals" % TITLE, TITLE)
         self.eol_lines.extend(lines)
         self.problems.extend(problems)
 
@@ -858,4 +872,7 @@ def main(kind, shift_clicked=False):
         import nac_voice_config_editor  # Address NAC / Voice - Config: loaded only for Shift+Click
         nac_voice_config_editor.show_editor(doc)
     else:
-        Session(kind).run()
+        try:
+            Session(kind).run()
+        except ec.ToolCancelled:
+            pass                        # cancelled from a progress bar: that save was rolled back

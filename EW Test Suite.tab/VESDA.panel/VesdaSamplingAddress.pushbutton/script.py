@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v26
+# VESDA Sampling Address script - version v27
+# v27 - detectors are read one at a time (was 5); ADDRESS is written 10 elements per transaction under a progress bar
+#      (one Undo), cancelling undoes it; tagging 10 per transaction
 # v26 - optimization check: addresses are worked out 5 detectors at a time under a progress bar (memory let go
 #       between batches); the 1/2" check only looks at pipe-type elements
 # v25 - reading pipe types and checking fitting types go 5 detectors at a time under a progress bar
@@ -37,7 +39,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v26"
+__title__ = "VESDA\nSampling Address v27"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
            "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"
@@ -102,10 +104,10 @@ def main():
     if types is None:
         return
 
-    # 5 detectors at a time under a progress bar; each batch's model reads are let go before the next
+    # one detector at a time under a progress bar (heavy); each detector's model reads are let go before the next
     done = ec.run_in_batches(with_pipe, lambda device: (vpl.address_plan(doc, device, allowed, types),
                                                         vpl.pipe_addresses(doc, device, allowed)),
-                             TITLE, "reading detector", cache=ct.link_cache)
+                             TITLE, "reading detector", size=vpl.DETECTOR_BATCH, cache=ct.link_cache)
     if done is None:
         return
     plan, pipes = [], []
@@ -120,22 +122,21 @@ def main():
     result = {"changed": [], "same": [], "skipped": [], "no_port": []}
     piped = {"changed": [], "same": [], "skipped": [], "no_port": []}
 
-    def work():
-        for run, el, address in plan:
-            if address is None:
-                result["no_port"].append(el)
-                continue
-            result[vps.set_address(el, address)].append(el)
-        for el, address in pipes:
-            if address is None:
-                piped["no_port"].append(el)
-                continue
-            piped[vps.set_address(el, address)].append(el)
+    # ADDRESS written 10 elements per transaction under a progress bar (one Undo); cancel undoes it all
+    jobs = [(result, el, address) for _run, el, address in plan] + [(piped, el, address) for el, address in pipes]
 
-    error = ec.commit(Transaction(doc, TITLE), work)
-    if error:
-        ec.alert(error, title=TITLE)
+    def write(job):
+        into, el, address = job
+        return (into, el, "no_port" if address is None else vps.set_address(el, address))
+
+    done = ec.change_in_batches(doc, jobs, write, TITLE, "writing ADDRESS", size=10)
+    if done.cancelled:
         return
+    if not done.ok:
+        ec.alert(done.error, title=TITLE)
+        return
+    for into, el, what in done.results:
+        into[what].append(el)
 
     vpl.select_with_tags(doc, uidoc, with_pipe + [el for _, el, _ in plan])
     lines = ["%d sampling point%s on %d detector%s:" % (len(plan), "" if len(plan) == 1 else "s",

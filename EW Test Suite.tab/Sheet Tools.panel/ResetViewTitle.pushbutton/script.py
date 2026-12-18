@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-# Reset View Title script - version v1
+# Reset View Title script - version v2
+# v2 - titles are reset 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v1 - new: put view titles back as Revit does when a view is first placed - at the view's left edge, the title line
 #      as wide as the view on the sheet
-__title__ = "Reset\nView Title v1"
+__title__ = "Reset\nView Title v2"
 __doc__ = ("Puts view titles back the way Revit places them when a view is first dropped on a sheet: the title starts "
            "at the left edge of the view and its line is stretched to the view's full width on the sheet. The "
            "title's height below the view is kept.\n\n"
@@ -51,15 +52,17 @@ def main():
         return
     failed = []
 
-    def work():
-        for vp in vps:
-            reason = sp.reset_title(vp)
-            if reason:
-                failed.append("%s: %s" % (sp.label(doc, vp), reason))
+    def one(vp):
+        reason = sp.reset_title(vp)
+        if reason:
+            failed.append("%s: %s" % (sp.label(doc, vp), reason))
 
-    error = ec.commit(Transaction(doc, TITLE), work)
-    if error:
-        ec.alert("Nothing was changed:\n%s" % error, title=TITLE)
+    # 10 titles per transaction under a progress bar, one Undo; cancelling undoes it all
+    done = ec.change_in_batches(doc, vps, one, TITLE, "resetting title", size=10)
+    if done.cancelled:
+        return
+    if not done.ok:
+        ec.alert("Nothing was changed:\n%s" % done.error, title=TITLE)
         return
     if failed:
         ec.alert("Reset %d title(s).\n\nCould not reset:\n%s" % (len(vps) - len(failed), "\n".join(failed)),

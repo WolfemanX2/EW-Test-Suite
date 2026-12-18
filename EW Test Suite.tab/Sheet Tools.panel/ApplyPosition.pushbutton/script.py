@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-# Apply Position script - version v5
+# Apply Position script - version v6
+# v6 - views are moved 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v4 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v3 - a position that holds a view title spot also moves the title there (lib/sheet_positions v4)
 # v2 - one click picks a viewport and moves on (no Finish); asks whether to apply the position Once or Remember it
 # v1 - new: move viewports onto a saved position and keep them assigned to it
-__title__ = "Apply\nPosition v5"
+__title__ = "Apply\nPosition v6"
 __doc__ = ("Moves views on sheets onto a position saved with Save Position.\n\n"
            "Pick a viewport (one click), or select viewports, views or sheets in the Project Browser first to do "
            "several (a sheet stands for the views on it; with more than one view per sheet you tick which, the "
@@ -95,20 +96,25 @@ def main():
 
     failed, unassigned = [], []
 
-    def work():
-        for vp in vps:
-            reason = sp.move_to(doc, vp, position)
-            if reason:
-                failed.append("%s: %s" % (sp.label(doc, vp), reason))
-            elif remember:
-                data["assigned"][vp.UniqueId] = name
-            elif data["assigned"].pop(vp.UniqueId, None) is not None:
-                unassigned.append(sp.label(doc, vp))
-        sp.save(doc, data)
+    def one(vp):
+        if vp is None:                      # last: the positions and assignments saved with the model
+            sp.save(doc, data)
+            return
+        reason = sp.move_to(doc, vp, position)
+        if reason:
+            failed.append("%s: %s" % (sp.label(doc, vp), reason))
+        elif remember:
+            data["assigned"][vp.UniqueId] = name
+        elif data["assigned"].pop(vp.UniqueId, None) is not None:
+            unassigned.append(sp.label(doc, vp))
 
-    error = ec.commit(Transaction(doc, "%s - %s" % (TITLE, name)), work)
-    if error:
-        ec.alert("Nothing was moved:\n%s" % error, title=TITLE)
+    # 10 views per transaction under a progress bar, one Undo; cancelling undoes it all
+    done = ec.change_in_batches(doc, list(vps) + [None], one, TITLE, "moving view", size=10,
+                                name="%s - %s" % (TITLE, name))
+    if done.cancelled:
+        return
+    if not done.ok:
+        ec.alert("Nothing was moved:\n%s" % done.error, title=TITLE)
         return
 
     msg = "Moved %d view(s) to '%s'%s." % (len(vps) - len(failed), name, "" if remember else " (once)")

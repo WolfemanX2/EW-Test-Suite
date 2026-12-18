@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Family Export script - version v5
+# Family Export script - version v6
+# v6 - with types: each type's values are read 10 at a time under a progress bar (Cancel asks Cancel Family Export?)
 # v4 - headers: Family Name, Has Types ("Yes (count)" when the family has more than one type, else "No") and
 #      Instances in Project (legend and non-legend instances combined); the types export adds Type and the
 #      type parameters after them
@@ -9,7 +10,7 @@
 #      included), how many of those are in legends, then the value of every type parameter
 # v1 - pick a category (like Family Placer / Family Audit) and save its loaded family names to a CSV file,
 #      one family name per row
-__title__ = "Family\nExport v5"
+__title__ = "Family\nExport v6"
 __doc__ = ("Saves the loaded families of a chosen category to a CSV file. Choose family names only (one row per "
            "family) or families and types (one row per type, with the value of every type parameter). Both "
            "list the family name, whether it has types (and how many) and its instances in the project, "
@@ -97,15 +98,18 @@ def main():
             rows.append([fam, has_types(fams[fam]), placed])
         types = sum(len(fams[fam]) for fam in names)
     else:
+        # each type's parameter values read 10 types at a time under a progress bar
+        jobs = [(fam, symbol) for fam in names for symbol in fams[fam]]
+        read = ec.run_in_batches(jobs, lambda job: type_values(job[1]), TITLE, "reading type", size=10)
+        if read is None:
+            return
         found, params = [], set()
-        for fam in names:
-            for symbol in fams[fam]:
-                values = type_values(symbol)
-                params.update(values)
-                placed, legend = counts.get(eid_int(symbol.Id), [0, 0])
-                total += placed
-                in_legends += legend
-                found.append((fam, type_name(symbol), placed, legend, values))
+        for (fam, symbol), values in zip(jobs, read):
+            params.update(values)
+            placed, legend = counts.get(eid_int(symbol.Id), [0, 0])
+            total += placed
+            in_legends += legend
+            found.append((fam, type_name(symbol), placed, legend, values))
         params = sorted(params, key=natural)
         header = [u"Family Name", u"Has Types", u"Instances in Project", u"Type"] + params
         rows = [[fam, has_types(fams[fam]), placed, typ] + [values.get(p, u"") for p in params]

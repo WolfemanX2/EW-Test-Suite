@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# text_styles module - version v1
+# text_styles module - version v2
 # Change log (last change first):
+#   v2 - Project rule (progress bar, max 10 at a time) - Text Style Audit v2: merge, delete_styles, replace_font,
+#        _move_and_delete and _move_uses take run(items, fn, label) - the tool moves notes / schedule settings and
+#        deletes styles 10 per transaction under a progress bar; without it everything runs at once as before.
 #   v1 - Text Style Audit v1: new - TextStyle, read_styles, names / order / plan for the audit, and editing
 #        (create, duplicate, set_look, rename, delete with notes and schedules moved, merge, replace_font).
 """Text styles (text note types) for the Template Cleanup tools. Check here before a cleanup tool reads text styles
@@ -376,26 +379,33 @@ def rename_style(doc, style, new_name, result=None):
     return result
 
 
-def _move_uses(doc, style, target_id, notes, schedules, result):
+def _direct(items, fn, label):
+    """The default run(items, fn, label): every item at once, inside the caller's transaction."""
+    return [fn(item) for item in items]
+
+
+def _move_uses(doc, style, target_id, notes, schedules, result, run=None):
     """Moves the style's text notes and schedule text onto target_id (ElementId). True when nothing was left on
-    it."""
-    stuck, first_error = 0, u""
-    for tn in notes.pop(style.type_id, []):
+    it. run(items, fn, label): how they are worked through (default: all at once in the caller's transaction;
+    Text Style Audit: 10 per transaction under a progress bar)."""
+    def move(job):
+        kind, el, prop = job
         try:
-            tn.ChangeTypeId(target_id)
-            result["moved"] += 1
+            if kind == "note":
+                el.ChangeTypeId(target_id)
+            else:
+                setattr(el, prop, target_id)
+            return None
         except Exception as ex:
-            stuck += 1
-            first_error = first_error or u"%s" % ex
-    for vs, prop in schedules.pop(style.type_id, []):
-        try:
-            setattr(vs, prop, target_id)
-        except Exception as ex:
-            stuck += 1
-            first_error = first_error or u"%s" % ex
+            return u"%s" % ex
+    jobs = [("note", tn, None) for tn in notes.pop(style.type_id, [])]
+    jobs += [("schedule", vs, prop) for vs, prop in schedules.pop(style.type_id, [])]
+    errors = (run or _direct)(jobs, move, "moving text notes")
+    stuck = [e for e in errors if e is not None]
+    result["moved"] += sum(1 for (kind, _el, _p), e in zip(jobs, errors) if e is None and kind == "note")
     if stuck:
         result["problems"].append(u"'%s': %d text note(s) or schedule setting(s) couldn't be moved, so the style "
-                                  u"was kept. %s" % (style.name, stuck, first_error))
+                                  u"was kept. %s" % (style.name, len(stuck), stuck[0]))
     return not stuck
 
 
@@ -419,11 +429,13 @@ def _delete(doc, style, note_ids, result):
         result["problems"].append(u"'%s' couldn't be deleted: %s" % (style.name, ex))
 
 
-def _move_and_delete(doc, styles, target, result):
+def _move_and_delete(doc, styles, target, result, run=None):
     """Moves each style's notes and schedule text onto target (a TextStyle; None: don't move any), makes target the
-    default text style when a deleted one was, then deletes the styles left unused."""
+    default text style when a deleted one was, then deletes the styles left unused. run: as for _move_uses (the
+    deletes go through it too)."""
     from Autodesk.Revit.DB import ElementTypeGroup
     from ew_common import element_id, eid_int
+    run = run or _direct
     notes, schedules = notes_by_type(doc), schedule_uses(doc)
     note_ids = set(eid_int(n.Id) for group in notes.values() for n in group)
     target_id = element_id(target.type_id) if target is not None else None
@@ -431,50 +443,56 @@ def _move_and_delete(doc, styles, target, result):
         default_id = eid_int(doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType))
     except Exception:
         default_id = None
+    unused = []
     for s in styles:
         if notes.get(s.type_id) or schedules.get(s.type_id):
             if target_id is None:
                 result["problems"].append(u"'%s' is still used, so it was kept." % s.name)
                 continue
-            if not _move_uses(doc, s, target_id, notes, schedules, result):
+            if not _move_uses(doc, s, target_id, notes, schedules, result, run):
                 continue
+        unused.append(s)
+
+    def delete(s):
         if s.type_id == default_id and target_id is not None:
             try:
                 doc.SetDefaultElementTypeId(ElementTypeGroup.TextNoteType, target_id)
             except Exception:
                 pass
         _delete(doc, s, note_ids, result)
+    if unused:
+        run(unused, delete, "deleting styles")
 
 
-def delete_styles(doc, styles, replacement):
+def delete_styles(doc, styles, replacement, run=None):
     """Deletes the styles. Their text notes and schedule text move to replacement (a TextStyle) first; with
-    replacement None only unused styles are deleted."""
+    replacement None only unused styles are deleted. run: as for _move_uses (given, call it outside a
+    transaction)."""
     result = _result()
     if replacement is not None and _type(doc, replacement) is None:
         result["problems"].append(u"'%s' is no longer in the project." % replacement.name)
         return result
-    _move_and_delete(doc, styles, replacement, result)
+    _move_and_delete(doc, styles, replacement, result, run)
     return result
 
 
-def merge(doc, keeper, others, new_name):
+def merge(doc, keeper, others, new_name, run=None):
     """Merges others (TextStyles) into keeper: their notes and schedule text move onto keeper, they are deleted,
-    and keeper is renamed new_name (None or its own name: not renamed)."""
+    and keeper is renamed new_name (None or its own name: not renamed). run: as for _move_uses."""
     result = _result()
     if _type(doc, keeper) is None:
         result["problems"].append(u"'%s' is no longer in the project." % keeper.name)
         return result
-    _move_and_delete(doc, others, keeper, result)
+    _move_and_delete(doc, others, keeper, result, run)
     if new_name:
-        rename_style(doc, keeper, new_name, result)
+        (run or _direct)([keeper], lambda k: rename_style(doc, k, new_name, result), "renaming style")
     return result
 
 
-def replace_font(doc, styles, font):
-    """Sets font on every style given."""
+def replace_font(doc, styles, font, run=None):
+    """Sets font on every style given. run: as for _move_uses."""
     result = _result()
-    for s in styles:
-        r = set_look(doc, s, {"font": font})
+    for r in (run or _direct)(styles, lambda s: set_look(doc, s, {"font": font}), "replacing font"):
         result["problems"].extend(r["problems"])
         if not r["problems"]:
             result["moved"] += 1

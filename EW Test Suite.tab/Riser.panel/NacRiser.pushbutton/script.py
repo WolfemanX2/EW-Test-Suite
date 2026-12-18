@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# NAC Riser script - version v38
-__title__ = "NAC\nRiser v38"
+# NAC Riser script - version v39
+# v39 - each circuit's one-line is drawn in its own transaction under a progress bar (still one Undo); cancelling
+#      from the bar undoes the riser
+__title__ = "NAC\nRiser v39"
 __doc__ = ("Devices created in an earlier phase than the view's (from a drafting view - Update - the Current phase set in Riser - Config, or you are asked, with a switch to keep your choice as that default) - you are asked whether to draw everything shown for them halftone (symbols, keynotes, callouts and leaders, address text, Panel # text, stacked symbols).\n\n"
            "Draws a one-line NAC riser diagram in a new drafting view named "
            "<LEVEL> - NAC RISER - <PANEL #> (the power supply's level and its Panel # parameter, in capitals). "

@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - SLC script - version v14
+# Auto Circuit - SLC script - version v15
+# v15 - progress bars on multi-element work: automatic addressing, conduit links, saving NAC / Voice addresses and
+#      EOL totals (10 per transaction), tagging (10 per transaction); cancelling from a progress bar undoes the whole
+#      run
 # v14 - cancel check reads "Cancel <tool>?" (Yes, Cancel / No, Continue), only where cancelling ends the tool
 # v11 - asks whether to tag the devices addressed (tag set in Auto Circuit Config > Device Tags; devices
 #      that already have it in the view are skipped)
-__title__ = "Auto Circuit\nSLC v14"
+__title__ = "Auto Circuit\nSLC v15"
 __doc__ = ("SLC addresses (N#L#M000 / N#L#D000), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"

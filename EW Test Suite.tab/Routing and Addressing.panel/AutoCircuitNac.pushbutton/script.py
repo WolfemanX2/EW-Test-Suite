@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - NAC script - version v13
+# Auto Circuit - NAC script - version v14
+# v14 - progress bars on multi-element work: automatic addressing, conduit links, saving NAC / Voice addresses and
+#      EOL totals (10 per transaction), tagging (10 per transaction); cancelling from a progress bar undoes the whole
+#      run
 # v13 - cancel check reads "Cancel <tool>?" (Yes, Cancel / No, Continue), only where cancelling ends the tool
 # v10 - asks whether to tag the devices addressed (tag set in Auto Circuit Config > Device Tags; devices
 #      that already have it in the view are skipped)
-__title__ = "Auto Circuit\nNAC v13"
+__title__ = "Auto Circuit\nNAC v14"
 __doc__ = ("NAC addresses and circuits (N#-#.# / N#-#), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"

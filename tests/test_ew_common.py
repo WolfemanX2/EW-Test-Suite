@@ -284,5 +284,65 @@ class RunInBatches(unittest.TestCase):
             self.Bar.cancel_at = None
 
 
+    def test_never_more_than_ten(self):
+        seen = []
+
+        class Cache(object):
+            def __enter__(self):
+                seen.append(0)
+                return self
+
+            def __exit__(self, *args):
+                return False
+        ec.run_in_batches(range(25), lambda n: n, "Tool", "reading", size=50, cache=Cache)
+        self.assertEqual(len(seen), 3)                         # 10 + 10 + 5
+
+
+class ChangeInBatches(RunInBatches):
+    """Changes: a transaction per batch (at most 10), all in one group (one Undo); cancel / error undo it all."""
+    def setUp(self):
+        RunInBatches.setUp(self)
+        revit_stand_ins.Scenario.mode = "ok"
+        revit_stand_ins.Scenario.names = []
+
+    def tearDown(self):
+        RunInBatches.tearDown(self)
+        revit_stand_ins.Scenario.mode = "ok"
+
+    def test_batches_in_one_group(self):
+        made = []
+        res = ec.change_in_batches(None, range(23), lambda n: made.append(n) or n * 2, "Tool", "moving")
+        self.assertTrue(res.ok)
+        self.assertEqual(res.results, [n * 2 for n in range(23)])
+        names = revit_stand_ins.Scenario.names
+        self.assertEqual(names, ["Tool", "Tool 1-10", "Tool 11-20", "Tool 21-23"])   # group, then 3 batches
+        self.assertEqual(self.bars[-1].title, "Tool: moving 21-23 of 23")
+
+    def test_size_is_capped_and_can_be_smaller(self):
+        ec.change_in_batches(None, range(5), lambda n: n, "Tool", "x", size=2)
+        self.assertEqual(revit_stand_ins.Scenario.names[1:], ["Tool 1-2", "Tool 3-4", "Tool 5-5"])
+
+    def test_cancel_undoes_everything(self):
+        self.Bar.cancel_at = 10
+        real = ec.confirm_cancel
+        try:
+            ec.confirm_cancel = lambda tool=None: True
+            res = ec.change_in_batches(None, range(30), lambda n: n, "Tool", "x")
+            self.assertFalse(res.ok)
+            self.assertTrue(res.cancelled)
+        finally:
+            ec.confirm_cancel = real
+            self.Bar.cancel_at = None
+
+    def test_error_undoes_everything(self):
+        def work(n):
+            if n == 14:
+                raise Exception("boom")
+            return n
+        res = ec.change_in_batches(None, range(30), work, "Tool", "x")
+        self.assertFalse(res.ok)
+        self.assertIn("boom", res.error)
+
+
 if __name__ == "__main__":
     unittest.main()

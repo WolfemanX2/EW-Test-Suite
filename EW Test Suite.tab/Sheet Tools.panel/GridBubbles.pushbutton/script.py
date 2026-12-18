@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Grid Bubbles script - version v7
+# Grid Bubbles script - version v8
+# v8 - grids are adjusted 5 views per transaction and view titles fitted 10 per transaction, under progress bars (one
+#      Undo); cancelling undoes it all
 # v7 - cancel check reads "Cancel Grid Bubbles?" (Yes, Cancel / No, Continue)
 # v5 - the per-side distance window now comes from lib/side_distances.py (shared with Apply Annotation Crop)
 # v4 - levels seen in the view (sections, elevations) are done like grids; after the sides, choose the same distance
@@ -10,7 +12,7 @@
 #      every grid seen in the view is done (v1 wrongly skipped grids near the crop edge); one click picks the view
 #      and moves straight on (no Finish)
 # v1 - new: grid bubbles on chosen sides of views placed on sheets, grid ends an optional sheet distance inside the crop
-__title__ = "Grid\nBubbles v7"
+__title__ = "Grid\nBubbles v8"
 __doc__ = ("Sets which sides of a view show grid and level bubbles, and where their ends go.\n\n"
            "Select one or more viewports on a sheet (or views / sheets in the Project Browser), or pick one when "
            "asked (one click; preselect to do several); with nothing selected in a plan, section or elevation, that "
@@ -139,16 +141,21 @@ def main():
 
     reports = []
 
-    def work():
-        for view, name, _vp in views:
-            reports.append((name, gb.adjust(doc, view, sides, mode, distance)))
+    def one(job):
+        view, name, _vp = job
+        reports.append((name, gb.adjust(doc, view, sides, mode, distance)))
 
     group = TransactionGroup(doc, TITLE)
     group.Start()
     try:
-        error = ec.commit(Transaction(doc, TITLE), work)
-        if error:
-            ec.alert("Nothing was changed:\n%s" % error, title=TITLE)
+        # a few views per transaction (every grid and level in each) under a progress bar; cancel undoes it all
+        done = ec.change_in_batches(doc, views, one, TITLE, "adjusting grids", size=GRID_VIEW_BATCH)
+        if done.cancelled:
+            group.RollBack()
+            return
+        if not done.ok:
+            group.RollBack()
+            ec.alert("Nothing was changed:\n%s" % done.error, title=TITLE)
             return
         lines = []
         for name, rep in reports:
@@ -160,13 +167,20 @@ def main():
                 lines.append("    skipped %s - %s" % (grid, reason))
         summary = "Bubbles on: %s\n\n%s" % (", ".join(s for s in gb.SIDES if s in sides) or "no sides",
                                              "\n".join(lines))
-        title_lines = fit_titles(views, reports)
+        try:
+            title_lines = fit_titles(views, reports)
+        except ec.ToolCancelled:
+            group.RollBack()            # cancelled from the progress bar: undo the grids too
+            return
         if title_lines:
             summary += "\n\nView titles:\n" + "\n".join(title_lines)
         ec.alert(summary, title=TITLE)
     finally:
         if group.HasStarted() and not group.HasEnded():
             group.Assimilate()
+
+
+GRID_VIEW_BATCH = 5    # views per transaction: each view adjusts every grid and level in it
 
 
 def fit_titles(views, reports):
@@ -199,15 +213,18 @@ def fit_titles(views, reports):
 
     out = []
 
-    def work():
-        doc.Regenerate()                # the viewport box and title follow the new grid ends
-        for view, name, vp, rep in placed:
-            reason = gb.fit_title(doc, vp, view, rep["ends"], match_width, gap)
-            out.append("%s: %s" % (name, "adjusted" if reason is None else "not adjusted - " + reason))
+    def one(job):
+        view, name, vp, rep = job
+        reason = gb.fit_title(doc, vp, view, rep["ends"], match_width, gap)
+        out.append("%s: %s" % (name, "adjusted" if reason is None else "not adjusted - " + reason))
 
-    error = ec.commit(Transaction(doc, "%s - view titles" % TITLE), work)
-    if error:
-        return ["not adjusted - " + error]
+    # the grid changes are committed (and so regenerated) already: the viewport box and title follow the new ends
+    done = ec.change_in_batches(doc, placed, one, TITLE, "fitting view title", size=10,
+                                name="%s - view titles" % TITLE)
+    if done.cancelled:
+        raise ec.ToolCancelled()
+    if not done.ok:
+        return ["not adjusted - " + done.error]
     return out
 
 main()

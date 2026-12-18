@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Family Placer script - version v11
+# Family Placer script - version v12
+# v12 - families are placed 5 per transaction, then moved apart (Avoid Overlap) and labelled 10 per transaction, each
+#      under a progress bar; still one Undo, and cancelling undoes it all
 # v11 - the family table now comes from lib/family_table.py (shared with Parameter Manager); works the same
 # v10 - fix: "cannot import name Keyboard" on start (lib/ew_common.py now loads WPF's PresentationCore itself)
 # v8 - fix: "No module named Data" on start - System.Data is now referenced before it is imported
@@ -15,7 +17,7 @@
 # v4 - loaded families by category now come from lib/family_qaqc.py (shared with Family Audit)
 # v3 - model families placed 5.5 ft above the level; type name labels removed (family names only)
 # v2 - text labels: family name to the left of each row, type name above each instance
-__title__ = "Family\nPlacer v11"
+__title__ = "Family\nPlacer v12"
 __doc__ = ("Places one of every loaded type of a chosen category in a grid, like a table: each row is a family "
            "and each column is one of that family's types. Pick the category, then the families to include from a table that shows the instances placed in the project (legends included) and sorts by clicking a column header - rows are placed in the table's order. Then the "
            "spacing - a set distance (6 ft by default) or Avoid Overlap, which sizes each column and row to the "
@@ -27,7 +29,7 @@ import ew_common as ec      # popups that confirm before cancelling (lib/ew_comm
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
     XYZ, FilteredElementCollector, FamilySymbol, FamilyPlacementType, ViewPlan,
-    Transaction, SubTransaction, ElementTransformUtils, LocationPoint, ViewType, BuiltInCategory, Transform,
+    Transaction, TransactionGroup, SubTransaction, ElementTransformUtils, LocationPoint, ViewType, BuiltInCategory, Transform,
     CopyPasteOptions, ElementId, BuiltInParameter, ElementTypeGroup, TextNote, TextNoteType, TextNoteOptions,
     HorizontalTextAlignment, VerticalTextAlignment
 )
@@ -54,6 +56,9 @@ doc = revit.doc
 uidoc = revit.uidoc
 
 PLAIN = (FamilyPlacementType.OneLevelBased, FamilyPlacementType.TwoLevelsBased)
+
+
+PLACE_BATCH = 5        # families placed per transaction (each may activate its type and regenerate)
 
 
 # ---------- Picking families ----------
@@ -195,9 +200,10 @@ def extents(inst, base, view, right, down):
 
 
 def fit_grid(cells, rows, cols, origin, view, right, down, gap):
-    """Moves the placed elements ({(row, col): (element, base point)}) so no two overlap: each column is as wide as its widest
-    element and each row as tall as its tallest, with gap between them; elements sit at the top-left of their cell.
-    Returns the distance from the grid's top to each row's middle, for the row labels."""
+    """Where the placed elements ({(row, col): (element, base point)}) move so no two overlap: each column is as wide
+    as its widest element and each row as tall as its tallest, with gap between them; elements sit at the top-left
+    of their cell. Returns ([(element, move vector)], the distance from the grid's top to each row's middle, for the
+    row labels) - the moves are made by the caller, a few at a time."""
     size = dict((key, extents(inst, base, view, right, down)) for key, (inst, base) in cells.items())
     widths = [max([size[k][1] - size[k][0] for k in size if k[1] == c] or [0.0]) for c in range(cols)]
     heights = [max([size[k][3] - size[k][2] for k in size if k[0] == r] or [0.0]) for r in range(rows)]
@@ -209,7 +215,8 @@ def fit_grid(cells, rows, cols, origin, view, right, down, gap):
     for h in heights:
         row_start.append(y)
         y += h + gap
-    for (r, c), (inst, now) in cells.items():
+    moves = []
+    for (r, c), (inst, now) in sorted(cells.items()):
         left, _, top, _ = size[(r, c)]
         # where the insertion point goes, in the grid's (right, down) terms, against where it is now
         want_x, want_y = col_start[c] - left, row_start[r] - top
@@ -217,8 +224,8 @@ def fit_grid(cells, rows, cols, origin, view, right, down, gap):
         have_y = (now - origin).DotProduct(down)
         move = right.Multiply(want_x - have_x) + down.Multiply(want_y - have_y)
         if move.GetLength() > 1e-6:
-            ElementTransformUtils.MoveElement(doc, inst.Id, move)
-    return [row_start[r] + heights[r] / 2.0 for r in range(rows)]
+            moves.append((inst, move))
+    return moves, [row_start[r] + heights[r] / 2.0 for r in range(rows)]
 
 
 # ---------- Placing ----------
@@ -350,46 +357,63 @@ def main():
     no_offset = []
     cells = {}
 
-    def work():
-        for row, fam_name in enumerate(names):
-            for col, sym in enumerate(fams[fam_name]):
-                pt = origin + right.Multiply(col * spacing) + down.Multiply(row * spacing)
-                st = SubTransaction(doc)
-                st.Start()
-                try:
-                    if not sym.IsActive:
-                        sym.Activate()
-                        doc.Regenerate()
-                    inst = place(sym, pt, level, level_ref, view, kind, seed)
-                    if kind == "plan" and sym.Family.FamilyPlacementType != FamilyPlacementType.ViewBased \
-                            and not set_offset(inst, OFFSET):
-                        no_offset.append("%s : %s" % (fam_name, type_name(sym)))
-                    st.Commit()
-                    placed.Add(inst.Id)
-                    cells[(row, col)] = (inst, pt)
-                except Exception as ex:
-                    st.RollBack()
-                    skipped.append("%s : %s - %s" % (fam_name, type_name(sym), ex))
-                    continue
-        row_mid = [row * spacing for row in range(len(names))]
-        label_x = spacing * 0.6
-        if gap is not None and cells:
-            doc.Regenerate()
-            row_mid = fit_grid(cells, len(names), max(len(fams[n]) for n in names), origin, view,
-                               right, down, gap)
-            label_x = max(gap, 1.0)
-        for row, fam_name in enumerate(names):
-            if tid is not None:             # family name to the left of the row
-                try:
-                    row_pt = origin + down.Multiply(row_mid[row]) - right.Multiply(label_x)
-                    label(view, row_pt, fam_name, tid, HorizontalTextAlignment.Right, VerticalTextAlignment.Middle)
-                    labels[0] += 1
-                except Exception as ex:
-                    label_errors.append(str(ex))
+    jobs = [(row, col, fam_name, sym) for row, fam_name in enumerate(names) for col, sym in enumerate(fams[fam_name])]
 
-    err = commit(Transaction(doc, TITLE), work)
-    if err:
-        forms.alert("Nothing was placed: %s" % err, title=TITLE)
+    def place_one(job):
+        row, col, fam_name, sym = job
+        pt = origin + right.Multiply(col * spacing) + down.Multiply(row * spacing)
+        st = SubTransaction(doc)
+        st.Start()
+        try:
+            if not sym.IsActive:
+                sym.Activate()
+                doc.Regenerate()
+            inst = place(sym, pt, level, level_ref, view, kind, seed)
+            if kind == "plan" and sym.Family.FamilyPlacementType != FamilyPlacementType.ViewBased \
+                    and not set_offset(inst, OFFSET):
+                no_offset.append("%s : %s" % (fam_name, type_name(sym)))
+            st.Commit()
+            placed.Add(inst.Id)
+            cells[(row, col)] = (inst, pt)
+        except Exception as ex:
+            st.RollBack()
+            skipped.append("%s : %s - %s" % (fam_name, type_name(sym), ex))
+
+    def label_row(job):
+        row, fam_name = job
+        try:
+            row_pt = origin + down.Multiply(row_mid[0][row]) - right.Multiply(label_x[0])
+            label(view, row_pt, fam_name, tid, HorizontalTextAlignment.Right, VerticalTextAlignment.Middle)
+            labels[0] += 1
+        except Exception as ex:
+            label_errors.append(str(ex))
+
+    row_mid = [[row * spacing for row in range(len(names))]]
+    label_x = [spacing * 0.6]
+    # Placed PLACE_BATCH at a time, then moved apart and labelled 10 at a time, each under a progress bar; the
+    # whole run is one Undo, and cancelling from a bar undoes it all.
+    group = TransactionGroup(doc, TITLE)
+    group.Start()
+    try:
+        done = ec.change_in_batches(doc, jobs, place_one, TITLE, "placing family", size=PLACE_BATCH)
+        if done.ok and gap is not None and cells:
+            moves, row_mid[0] = fit_grid(cells, len(names), max(len(fams[n]) for n in names), origin, view,
+                                         right, down, gap)
+            label_x[0] = max(gap, 1.0)
+            done = ec.change_in_batches(doc, moves, lambda m: ElementTransformUtils.MoveElement(doc, m[0].Id, m[1]),
+                                        TITLE, "avoiding overlap", size=10)
+        if done.ok and tid is not None:     # family name to the left of each row
+            done = ec.change_in_batches(doc, list(enumerate(names)), label_row, TITLE, "adding label", size=10)
+        if not done.ok:
+            group.RollBack()
+            if not done.cancelled:
+                forms.alert("Nothing was placed: %s" % done.error, title=TITLE)
+            return
+        group.Assimilate()
+    except Exception as ex:
+        if group.HasStarted() and not group.HasEnded():
+            group.RollBack()
+        forms.alert("Nothing was placed: %s" % ex, title=TITLE)
         return
 
     if placed.Count:

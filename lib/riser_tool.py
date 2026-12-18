@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v45
+# riser_tool module - version v46
 # Change log (last change first):
+#   v46 - Project rule (progress bar, max 10 at a time) - SLC Riser v69 / NAC Riser v39 / VESDANET Riser v11: each
+#         circuit's one-line is drawn in its own transaction under a progress bar, all inside one transaction group
+#         (one Undo); cancelling from the bar undoes the riser (and a new view) - draw_riser returns None.
 #   v45 - SLC Riser v68 / NAC Riser v38 / VESDANET Riser v10: wrap-length prompt is a sub-menu (no cancel check)
 #   v44 - SLC / NAC / VESDANET Riser: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel <tool>?'
 #         (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string / pick_or_cancel /
@@ -9,9 +12,6 @@
 #         (current_phase) or asked - with a switch to keep it as the default (reference_phase, save_current_phase).
 #   v42 - SLC Riser v65 / NAC Riser v35 / VESDANET Riser v7: halftone also covers an earlier-phase device's address
 #         text, Panel # text, box and callout leaders (plan "owners", draw shade_owned).
-#   v41 - SLC Riser v64 / NAC Riser v34 / VESDANET Riser v6: devices created in a phase before the view's (or, from a
-#         drafting view, the last) phase: the user may halftone their symbols, keynotes, callouts and stacked
-#         symbols (ask_halftone, draw halftone=).
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -3550,9 +3550,13 @@ def _riser_draw(r):
     r.failed = 0
     r.end_symbol_missing = False
     r.groups, r.not_locked, r.spacing_changes = [], [], []
-    t = Transaction(doc, ("Update one-line - %s" % TITLE) if r.update is not None else
-                    ("Create %s" if r.target is None else "Add circuit to %s") % TITLE)
-    t.Start()
+    run_name_text = (("Update one-line - %s" % TITLE) if r.update is not None else
+                     ("Create %s" if r.target is None else "Add circuit to %s") % TITLE)
+    # One Undo: the setup and then each circuit (its own transaction, under a progress bar) inside one group
+    tg = TransactionGroup(doc, run_name_text)
+    tg.Start()
+    open_t = {"t": Transaction(doc, "%s - setup" % run_name_text)}
+    open_t["t"].Start()
     try:
         if r.update is not None:
             if r.update.group is not None:
@@ -3696,7 +3700,14 @@ def _riser_draw(r):
                 pass
             doc.Regenerate()
 
-        for i, (row, origin, lock) in enumerate(zip(r.rows, r.origins, r.lock_refs), start=1):
+        open_t["t"].Commit()
+        open_t["t"] = None
+
+        def draw_one(job):
+            """One circuit: drawn, grouped, room made on the panel and locked - in its own transaction."""
+            i, (row, origin, lock) = job
+            open_t["t"] = Transaction(doc, "%s - circuit %d" % (run_name_text, i))
+            open_t["t"].Start()
             if lock is not None and r.spacing_changes:
                 # An earlier circuit raised a Loop Spacing: read this one's place on the panel again.
                 for c, y in panel_exit_points(r.view, r.panel_inst, r.panel_refs)[2]:
@@ -3777,10 +3788,22 @@ def _riser_draw(r):
                                       PANEL_FAMILY, why))
                         r.not_locked.append("%s: %s The one-line is drawn in line with it; only the lock is "
                                           "missing." % (gname, why))
-        t.Commit()
+            open_t["t"].Commit()
+            open_t["t"] = None
+            return True
+
+        jobs = list(enumerate(zip(r.rows, r.origins, r.lock_refs), start=1))
+        if ec.with_progress(jobs, draw_one, TITLE, "drawing circuit") == "cancelled":
+            tg.RollBack()
+            r.undo_view()
+            return None             # cancelled by the user (Update Panel then undoes the whole panel)
+        tg.Assimilate()
     except Exception as ex:
-        if t.HasStarted() and not t.HasEnded():
+        t = open_t.get("t")
+        if t is not None and t.HasStarted() and not t.HasEnded():
             t.RollBack()
+        if tg.HasStarted() and not tg.HasEnded():
+            tg.RollBack()
         r.undo_view()
         return stop_with("The riser could not be created:\n%s" % ex)
 
