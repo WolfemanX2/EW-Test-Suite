@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# vesdanet_riser module - version v5
+# vesdanet_riser module - version v6
 # Change log (last change first):
+#   v6 - Code audit (VESDANET Riser v12): unused stack_role setting removed (stacks() and the table's Role decide).
 #   v5 - VESDANET Riser v5: stack_gap_in 0 - the power supply symbol sits on the detector symbol.
 #   v4 - VESDANET Riser v4: the table's Role decides - Detectors are drawn on the line, Power Supplies under or
 #        next to a detector are stacked above it; no SLC address is read (no address text, no callouts).
@@ -9,8 +10,6 @@
 #   v2 - VESDANET Riser v2: devices are the types listed in VESDANET Riser's table (not those with an SLC address);
 #        order is by connection only - a split is taken shortest branch first - and every circuit is VN1 (loop 1);
 #        an SLC address is only written under its device. The table starts empty (no copy of SLC Riser's).
-#   v1 - VESDANET Riser v1: new - SLC Riser under its own name (VESDANET RISER in the view name, VESDANET RETURN at
-#        the end of each one-line) with its own symbol table and drawing settings.
 """VESDANET Riser: works like SLC Riser (the NEX2-DETAIL-RISER panel detail, symbols, keynotes, Update Panel),
 with its own name, view name (LEVEL 1 - VESDANET RISER - FACU-01), line end (VESDANET RETURN) and files - and no
 SLC address is read at all:
@@ -130,7 +129,6 @@ class VesdanetKind(sr.LoopKind):
     address_label = "VESDANET Riser detector type"
     address_phrase = "a type listed as a Detector in the VESDANET Riser table"
     no_address_hint = "are not types listed as Detectors in the VESDANET Riser table (Riser - Config)"
-    stack_role = POWER_SUPPLY           # power supplies under / next to a detector: drawn above it (riser_tool)
     shortest_branch_first = True        # a split: fewest devices beyond it first (riser_layout.flat_rows)
     report_unaddressed = False          # other devices on the conduit are simply passed
     stack_nearby = True

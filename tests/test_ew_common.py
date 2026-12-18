@@ -344,5 +344,42 @@ class ChangeInBatches(RunInBatches):
         self.assertIn("boom", res.error)
 
 
+class InOneChange(ChangeInBatches):
+    """Several lists batched through run(), all in one group: done / cancelled / error, everything undone if not done."""
+    def test_steps_run_several_lists(self):
+        out = []
+
+        def steps(run):
+            out.extend(run(range(12), lambda n: n + 1, "first"))
+            out.extend(run(range(3), lambda n: -n, "second"))
+        self.assertIsNone(ec.in_one_change(None, "Tool - Thing", steps, "Tool"))
+        self.assertEqual(out, list(range(1, 13)) + [0, -1, -2])
+        names = revit_stand_ins.Scenario.names
+        self.assertEqual(names[0], "Tool - Thing")                  # the outer group names the Undo
+
+    def test_error_and_cancel(self):
+        def boom(run):
+            run(range(5), lambda n: 1 / 0 if n == 3 else n, "x")
+        self.assertIn("division", ec.in_one_change(None, "T", boom, "Tool"))
+        self.Bar.cancel_at = 10
+        real = ec.confirm_cancel
+        try:
+            ec.confirm_cancel = lambda tool=None: True
+            self.assertEqual(ec.in_one_change(None, "T", lambda run: run(range(30), lambda n: n, "x"), "Tool"),
+                             "cancelled")
+        finally:
+            ec.confirm_cancel = real
+            self.Bar.cancel_at = None
+
+    def test_roll_back_is_safe(self):
+        ec.roll_back(None)
+        t = revit_stand_ins.FakeTransaction(None, "t")
+        ec.roll_back(t)                                             # never started: left alone
+        self.assertEqual(t.status, revit_stand_ins.TransactionStatus.Uninitialized)
+        t.Start()
+        ec.roll_back(t)
+        self.assertEqual(t.status, revit_stand_ins.TransactionStatus.RolledBack)
+
+
 if __name__ == "__main__":
     unittest.main()

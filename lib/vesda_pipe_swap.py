@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v24
+# vesda_pipe_swap module - version v25
 # Change log (last change first):
+#   v25 - Code audit (VESDA Pipe Swap v23): Plan.apply remembers pick_part's answer per fitting kind, size and
+#         current type - a run's Routing Preferences were read again for every fitting.
 #   v24 - Project rule (progress bar, max 10 at a time) - VESDA Pipe Swap v22: Plan.apply takes run(items, fn,
 #         label) and works through each step (pipe types, sizes, fittings, sampling points, ADDRESS, rejoining)
 #         with it - the tool runs it 10 elements per transaction under a progress bar, inside one group.
@@ -12,7 +14,6 @@
 #   v21 - VESDA Tools - Config v14: Aspire Fitting Types Elbow (was Elbow 90 / 45; the angle comes from the
 #         Angle parameter) and N/A (left out of the export); blank = not set yet (the tools ask); a type's blank
 #         falls back to its family; AddressTypes.set / undefined, remember_type, shared_families.
-#   v20 - VESDA Sampling Address v15 / VESDA Pipe Swap v15: pipe_address back to "<Panel #>: PORT <n>".
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -787,6 +788,7 @@ class Plan(object):
         # 2. Fittings: the new type's part for the same kind and size, from the fitting's own family (Revit won't
         #    change an MEP fitting to another family).
         number = port_number(target_type)
+        parts = {}      # (kind, size, current type) -> pick_part's answer: Routing Preferences read once per kind
 
         def refit(f):
             kind = part_type(f)
@@ -794,7 +796,16 @@ class Plan(object):
                 self.other_kind += 1
                 return
             size = _fitting_size(f)
-            sym, others = pick_part(doc, f, target_type, kind, size, number, self.sampling_lower)
+            try:
+                key = (kind, None if size is None else round(size, 6), ec.eid(f.Symbol))
+            except Exception:
+                key = None
+            if key is not None and key in parts:
+                sym, others = parts[key]
+            else:
+                sym, others = pick_part(doc, f, target_type, kind, size, number, self.sampling_lower)
+                if key is not None:
+                    parts[key] = (sym, others)
             if sym is None:
                 if others:
                     label = "%s (%s): Routing Preferences use %s" % (KIND_NAMES.get(kind, "fitting"), family_name(f),

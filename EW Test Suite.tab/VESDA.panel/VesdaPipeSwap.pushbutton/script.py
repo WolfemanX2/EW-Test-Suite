@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v22
+# VESDA Pipe Swap script - version v23
+# v23 - code audit: each fitting kind / size / type's replacement is worked out once per swap (Routing Preferences
+#      were read for every fitting); shared ew_common.roll_back
 # v22 - each step of the swap (pipe types, sizes, fittings, sampling points, ADDRESS, rejoining) runs 10 elements per
 #      transaction under a progress bar, all one Undo; cancelling from the bar or choosing Undo rolls the whole swap
 #      back
@@ -30,7 +32,7 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v22"
+__title__ = "VESDA\nPipe Swap v23"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
@@ -47,7 +49,7 @@ __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlik
            "'P4:S0:H3' become 'P1:S0:H3' (S# and H# are not changed).")
 
 from pyrevit import revit, forms
-from Autodesk.Revit.DB import FilteredElementCollector, Transaction, TransactionGroup, ElementId
+from Autodesk.Revit.DB import FilteredElementCollector, TransactionGroup, ElementId
 from Autodesk.Revit.DB.Plumbing import PipeType
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
@@ -72,14 +74,6 @@ uidoc = revit.uidoc
 
 
 SWAP_BATCH = 10        # elements per transaction in each step of the swap
-
-
-def _roll_back(group):
-    try:
-        if group.HasStarted() and not group.HasEnded():
-            group.RollBack()
-    except Exception:
-        pass
 
 
 class _Undo(Exception):
@@ -232,10 +226,10 @@ def main():
                 raise _Undo("The swap was undone.")
         group.Assimilate()
     except ec.ToolCancelled:
-        _roll_back(group)
+        ec.roll_back(group)
         return
     except Exception as ex:                     # _Undo, or anything unexpected: nothing is kept
-        _roll_back(group)
+        ec.roll_back(group)
         ec.alert("%s" % ex, title=TITLE)
         return
 

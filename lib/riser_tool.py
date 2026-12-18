@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v46
+# riser_tool module - version v47
 # Change log (last change first):
+#   v47 - Code audit (SLC Riser v69 / NAC Riser v39 / VESDANET Riser v12): nearby_devices reads each device type's
+#         'Family : Type' once (it read it for every Fire Alarm Device in the model) and skips drawn devices first.
 #   v46 - Project rule (progress bar, max 10 at a time) - SLC Riser v69 / NAC Riser v39 / VESDANET Riser v11: each
 #         circuit's one-line is drawn in its own transaction under a progress bar, all inside one transaction group
 #         (one Undo); cancelling from the bar undoes the riser (and a new view) - draw_riser returns None.
@@ -10,8 +12,6 @@
 #         until_answered (the layout review window too).
 #   v43 - SLC Riser v66 / NAC Riser v36 / VESDANET Riser v8: from a drafting view the current phase is Riser - Config's
 #         (current_phase) or asked - with a switch to keep it as the default (reference_phase, save_current_phase).
-#   v42 - SLC Riser v65 / NAC Riser v35 / VESDANET Riser v7: halftone also covers an earlier-phase device's address
-#         text, Panel # text, box and callout leaders (plan "owners", draw shade_owned).
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -1343,10 +1343,16 @@ def nearby_devices(r, table, available):
     drawn.add(sr.eid_int(r.root.Id))
     found = {}      # host symbol id -> [(top z, device)]
     side = STACK_SIDE_FT
+    stacks_type = {}    # type id -> whether the kind stacks it: each type's 'Family : Type' is read once
     for cat in sr.DEVICE_CATEGORIES:
         for el in FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType().ToElements():
-            key = sr.family_key(doc, el)
-            if sr.eid_int(el.Id) in drawn or key not in table or not KIND.stacks(table[key]):
+            if sr.eid_int(el.Id) in drawn:
+                continue
+            tid = sr.eid_int(el.GetTypeId())
+            if tid not in stacks_type:
+                key = sr.family_key(doc, el)
+                stacks_type[tid] = key in table and bool(KIND.stacks(table[key]))
+            if not stacks_type[tid]:
                 continue
             bb = el.get_BoundingBox(None)
             if bb is None:

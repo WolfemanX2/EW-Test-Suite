@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v15
+# Line Audit script - version v16
+# v16 - code audit: view, work-plane and start-point helpers shared with Text Style Audit (lib/audit_views.py),
+#      batched changes through ew_common.in_one_change; unused imports removed
 # v15 - merge, delete, duplicate and edit of several styles, and placing the lines, run 10 elements per transaction
 #      under a progress bar (still one change); cancelling from a bar undoes that change and the window stays open
 # v14 - the color picker is now the shared one in lib/ew_common.py (also used by Text Style Audit); no change in use
@@ -37,7 +39,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v15"
+__title__ = "Line\nAudit v16"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "
@@ -68,20 +70,19 @@ from System.Windows.Media import SolidColorBrush, Color as MediaColor
 
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
-    XYZ, Line, Plane, SketchPlane, Transaction, TransactionGroup, FilteredElementCollector, View, ViewDrafting,
-    ViewFamily, ViewFamilyType, ViewType, ElementTypeGroup, ElementId, TextNote, TextNoteType, TextNoteOptions,
-    HorizontalTextAlignment, VerticalTextAlignment
+    XYZ, Line, Transaction, TransactionGroup, FilteredElementCollector, ViewType, ElementTypeGroup, ElementId,
+    TextNote, TextNoteType, TextNoteOptions, HorizontalTextAlignment, VerticalTextAlignment
 )
-from Autodesk.Revit.UI.Selection import ObjectSnapTypes
-from Autodesk.Revit.Exceptions import OperationCanceledException
 
 import ew_common as ec                      # lib/ew_common.py
+import audit_views as av                    # lib/audit_views.py (drafting view, work plane, start point)
 import line_styles as ls                    # lib/line_styles.py
 import line_patterns as lpat                # lib/line_patterns.py
 import config_store as cs                   # lib/config_store.py
 
 TITLE = "Line Audit"
 VIEW_NAME = "Line Audit"
+PICK_PROMPT = "Line Audit: pick the top-left start point for the lines"
 SETTINGS_FILE = "line_audit.json"           # %APPDATA%\pyRevit\EWTestSuite\ - last spacing, length, choices
 DEFAULT_SPACING = 0.25 / 12.0               # feet on paper (1/4")
 DEFAULT_LENGTH = 2.0 / 12.0                 # feet on paper (2")
@@ -90,7 +91,6 @@ MAX_PAPER = 2.0                             # feet on paper - anything longer wa
 DETAIL_VIEW_TYPES = (ViewType.FloorPlan, ViewType.CeilingPlan, ViewType.AreaPlan, ViewType.EngineeringPlan,
                      ViewType.Section, ViewType.Elevation, ViewType.Detail, ViewType.DraftingView,
                      ViewType.Legend, ViewType.DrawingSheet)
-NEEDS_WORK_PLANE = (ViewType.Section, ViewType.Elevation, ViewType.Detail)
 
 doc = revit.doc
 uidoc = revit.uidoc
@@ -126,46 +126,6 @@ def takes_detail_lines(view):
         return view is not None and not view.IsTemplate and view.ViewType in DETAIL_VIEW_TYPES
     except Exception:
         return False
-
-
-def view_scale(view):
-    try:
-        return max(1, int(view.Scale))
-    except Exception:
-        return 1        # sheets
-
-
-def unique_view_name(base):
-    taken = set((v.Name or "").lower() for v in FilteredElementCollector(doc).OfClass(View))
-    name, i = base, 2
-    while name.lower() in taken:
-        name = "%s %d" % (base, i)
-        i += 1
-    return name
-
-
-def new_drafting_view():
-    vft = None
-    for t in FilteredElementCollector(doc).OfClass(ViewFamilyType):
-        if t.ViewFamily == ViewFamily.Drafting:
-            vft = t
-            break
-    if vft is None:
-        raise Exception("this project has no drafting view type")
-    view = ViewDrafting.Create(doc, vft.Id)
-    view.Name = unique_view_name(VIEW_NAME)
-    return view
-
-
-def ensure_work_plane(view):
-    """Sections and elevations need a work plane to pick a point; give the view one on its own plane (part of the
-    tool's Undo). None when done or not needed, otherwise the reason it failed."""
-    if view.ViewType not in NEEDS_WORK_PLANE or view.SketchPlane is not None:
-        return None
-
-    def work():
-        view.SketchPlane = SketchPlane.Create(doc, Plane.CreateByNormalAndOrigin(view.ViewDirection, view.Origin))
-    return ec.commit(Transaction(doc, "Line Audit - work plane"), work)
 
 
 # ---------- Text ----------
@@ -835,7 +795,7 @@ class LineAuditWindow(forms.WPFWindow):
         """steps(run) changes many elements through run(items, fn, label): 10 per transaction under a progress bar,
         all in one transaction group (one change, one Undo). Cancelling from a bar undoes this change (the window
         stays open). The error text (shown), "cancelled", or None."""
-        err = batched(name, steps, title)
+        err = ec.in_one_change(doc, "Line Audit - " + name, steps, title)
         if err and err != "cancelled":
             ec.alert("Nothing was changed: %s" % err, title=title)
         return err
@@ -1388,7 +1348,7 @@ def place(view, origin, styles, grouped, spacing, length, run=None):
     run(items, fn, label): how the drawing is worked through (batched: 10 per transaction under a progress bar);
     without it everything is drawn at once inside the caller's transaction."""
     run = run or (lambda items, fn, label: [fn(i) for i in items])
-    scale = view_scale(view)
+    scale = av.view_scale(view)
     right, up = view.RightDirection, view.UpDirection
     if view.ViewType == ViewType.DraftingView or view.ViewType == ViewType.DrawingSheet:
         right, up = XYZ.BasisX, XYZ.BasisY
@@ -1420,16 +1380,6 @@ def place(view, origin, styles, grouped, spacing, length, run=None):
     return ok, skipped
 
 
-def pick_start(view):
-    """The top-left start point picked in the active view; None if cancelled. Raises if Revit can't pick there."""
-    try:
-        return uidoc.Selection.PickPoint(ObjectSnapTypes.Endpoints | ObjectSnapTypes.Intersections |
-                                         ObjectSnapTypes.Nearest,
-                                         "Line Audit: pick the top-left start point for the lines")
-    except OperationCanceledException:
-        return None
-
-
 def summary(view, placed, skipped):
     msg = "Placed %d line style%s in '%s'." % (len(placed), "" if len(placed) == 1 else "s", view.Name)
     if skipped:
@@ -1448,40 +1398,6 @@ def ask_pick_again():
                     title=TITLE, options=[ec.CANCEL_TOOL, ec.GO_BACK]) == ec.GO_BACK
 
 
-def batched(name, steps, title):
-    """steps(run) inside one transaction group named 'Line Audit - <name>': run(items, fn, label) works through
-    items 10 per transaction under a progress bar and returns fn's results. None when done, "cancelled" (all of it
-    rolled back) or the error (all of it rolled back)."""
-    group = TransactionGroup(doc, "Line Audit - " + name)
-
-    def run(items, fn, label):
-        done = ec.change_in_batches(doc, items, fn, title, label, size=10)
-        if done.cancelled:
-            raise ec.ToolCancelled()
-        if not done.ok:
-            raise Exception(done.error)
-        return done.results
-    try:
-        group.Start()
-        steps(run)
-        group.Assimilate()
-        return None
-    except ec.ToolCancelled:
-        _roll_back(group)
-        return "cancelled"
-    except Exception as ex:
-        _roll_back(group)
-        return str(ex)
-
-
-def _roll_back(group):
-    try:
-        if group.HasStarted() and not group.HasEnded():
-            group.RollBack()
-    except Exception:
-        pass
-
-
 def run_place(window, settings, active):
     """Places the ticked styles inside the tool's transaction group. Returns (view, placed, skipped) or None."""
     picked, grouped, spacing, length, target = window.result
@@ -1491,11 +1407,11 @@ def run_place(window, settings, active):
     else:
         view = active
         holder["view"] = view
-        ensure_work_plane(view)             # if it fails, picking says why
+        av.ensure_work_plane(doc, view, TITLE)             # if it fails, picking says why
         origin = None
         while origin is None:
             try:
-                origin = pick_start(view)
+                origin = av.pick_start(uidoc, PICK_PROMPT)
             except Exception as ex:
                 ec.alert("Couldn't pick a point in '%s':\n%s\n\nYour changes to line styles are still saved." %
                          (view.Name, ex), title=TITLE)
@@ -1505,11 +1421,12 @@ def run_place(window, settings, active):
 
     def steps(run):
         if target == "new":
-            holder["view"] = run([0], lambda _: new_drafting_view(), "making the drafting view")[0]
+            holder["view"] = run([0], lambda _: av.new_drafting_view(doc, VIEW_NAME),
+                                 "making the drafting view")[0]
         holder["result"] = place(holder["view"], origin, picked, grouped, spacing, length, run)
 
     # 10 lines per transaction under a progress bar, one change; cancelling undoes the placing (and a new view)
-    err = batched("Place Lines", steps, TITLE)
+    err = ec.in_one_change(doc, "Line Audit - Place Lines", steps, TITLE)
     if err:
         if err != "cancelled":
             ec.alert("Nothing was placed: %s\n\nYour changes to line styles are still saved." % err, title=TITLE)

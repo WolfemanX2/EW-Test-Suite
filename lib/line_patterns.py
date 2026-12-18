@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# line_patterns module - version v2
+# line_patterns module - version v3
 # Change log (last change first):
+#   v3 - Code audit (Line Audit v16): duplicate_pattern removed - Line Audit duplicates with create_pattern (it
+#        reads the segments itself, also for several patterns at once).
 #   v2 - Line Audit v12: pattern_uses (how many line / object style settings use each pattern); delete_patterns
 #        takes replacement None for patterns nothing uses (no switching).
 #   v1 - Line Audit v11: new - line pattern editing for the Line Patterns tab: segment rules and typed lengths,
@@ -20,7 +22,6 @@ check_pattern_name(name, patterns, exempt)   why a pattern can't be called name,
 Changing the project (each inside a transaction; each returns {'changed', 'deleted', 'problems'}):
 create_pattern(doc, name, segs)
 edit_pattern(doc, pattern, name, segs)       name None = keep, segs None = keep
-duplicate_pattern(doc, pattern, name)
 pattern_uses(doc)                         {pattern id number: line / object style settings using it}
 delete_patterns(doc, patterns, replacement)  uses switch to replacement (a LinePattern; Solid allowed) first;
                                              None when nothing uses them
@@ -143,11 +144,6 @@ def edit_pattern(doc, pattern, name=None, segs=None):
             result["problems"].append(u"Couldn't rename '%s' to '%s': %s" % (pattern.name, name, ex))
     result["changed"] += 1
     return result
-
-
-def duplicate_pattern(doc, pattern, name):
-    """A copy of pattern called name (Solid has no segments: the copy starts from DEFAULT_SEGMENTS)."""
-    return create_pattern(doc, name, pattern.segments or DEFAULT_SEGMENTS)
 
 
 def _categories(doc):

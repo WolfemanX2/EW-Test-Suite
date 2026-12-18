@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v23
+# ew_common module - version v24
 # Change log (last change first):
+#   v24 - Code audit (Line Audit v16 / Text Style Audit v3 / VESDA Pipe Swap v23): in_one_change (steps that batch
+#         several lists through change_in_batches, all one Undo) and roll_back - each tool had its own copy.
 #   v23 - Project rule (progress bar, no more than 10 elements at a time) - Ceiling Grid Center v4 and the other
 #         tools: change_in_batches (a change made a batch at a time, each batch its own transaction inside one
 #         transaction group = one Undo, under a cancellable progress bar); MAX_BATCH = 10 caps every batch size;
@@ -11,8 +13,6 @@
 #         view's own 2D coordinates, leaders left out (moved here from lib/duplicate_tags.py, now shared).
 #   v20 - Auto-Aspire v27: run_in_batches - work through many items a few at a time (5) under a cancellable pyRevit
 #         progress bar, with a fresh cache per batch and memory let go between batches (Revit stays responsive).
-#   v19 - VESDA Tools - Config / Auto Circuit Config: header_sort (click a column header to sort by it, again to
-#         reverse) and sort_grouped (families sorted by a column, each with its types under it).
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -44,6 +44,8 @@ run_in_batches       work through many items a few at a time (5, never more than
                      progress bar - for reading / checking elements
 with_progress        step(item) one at a time under a progress bar, for jobs that save per element and may ask questions
 ToolCancelled        raised when the user cancels the whole tool from a progress bar mid-job; the tool undoes its run
+in_one_change        steps(run) in one transaction group: run(items, fn, label) batches each list (one Undo)
+roll_back            roll back a transaction or group that is still open
 change_in_batches    the same for changing the model: each batch its own transaction, all in one transaction group
                      (one Undo); cancel or an error rolls the whole change back
 commit               run a change in a transaction; None if Revit kept it, otherwise the reason it didn't
@@ -802,6 +804,43 @@ def with_progress(items, step, tool, label):
     return "done"
 
 
+def roll_back(t):
+    """Roll back a transaction or transaction group if it is still open (never raises)."""
+    try:
+        if t is not None and t.HasStarted() and not t.HasEnded():
+            t.RollBack()
+    except Exception:
+        pass
+
+
+def in_one_change(doc, name, steps, tool, size=MAX_BATCH):
+    """steps(run) inside one transaction group named name (one Undo): run(items, fn, label) changes the items
+    size at a time (never more than MAX_BATCH) under a progress bar and returns fn's results, so one change can work
+    through several lists. None when done; "cancelled" (the user cancelled from a bar) or the error text - either
+    way everything steps did is rolled back."""
+    from Autodesk.Revit.DB import TransactionGroup
+    group = TransactionGroup(doc, name)
+
+    def run(items, fn, label):
+        done = change_in_batches(doc, items, fn, tool, label, size=size)
+        if done.cancelled:
+            raise ToolCancelled()
+        if not done.ok:
+            raise Exception(done.error)
+        return done.results
+    try:
+        group.Start()
+        steps(run)
+        group.Assimilate()
+        return None
+    except ToolCancelled:
+        roll_back(group)
+        return "cancelled"
+    except Exception as ex:
+        roll_back(group)
+        return str(ex)
+
+
 class BatchResult(object):
     """What change_in_batches returns: results (in item order) when done; cancelled when the user cancelled the
     tool; error when a batch failed. Nothing was changed unless ok."""
@@ -828,11 +867,7 @@ def change_in_batches(doc, items, work, tool, label, size=MAX_BATCH, quiet=None,
     group = TransactionGroup(doc, name or tool)
 
     def undo_all():
-        try:
-            if group.HasStarted() and not group.HasEnded():
-                group.RollBack()
-        except Exception:
-            pass
+        roll_back(group)
 
     try:
         group.Start()
