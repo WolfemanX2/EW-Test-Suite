@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Ceiling Grid Center script - version v4
+# Ceiling Grid Center script - version v5
+# v5 - medium load: families are measured and moved 5 at a time (measuring was 1, moving 10)
 # v4 - families are measured one at a time under a progress bar (each in its own rolled-back transaction) and moved
 #      10 per transaction under a progress bar (one Undo); cancelling ends the tool and undoes the moves
 # v3 - Find Grid Automatically measures the linked grid lines on both sides of each family (temporary dimensions,
@@ -11,7 +12,7 @@
 #      ceiling whose pattern can't be used says why in the summary
 # v1 - new: moves selected families to the center of the linked ceiling tile they sit in; the grid is read from the
 #      linked ceiling's pattern and hatch lines, or from two tile corners the user picks; review list before moving
-__title__ = "Ceiling Grid\nCenter v4"
+__title__ = "Ceiling Grid\nCenter v5"
 __doc__ = ("Moves selected families to the center of the ceiling tile they sit in, on a ceiling grid from a linked "
            "model.\n\n"
            "Select the families first, or choose Select Single Instance / Select Multiple Instances (an element or "
@@ -122,8 +123,8 @@ class _Scratch(object):
 
 
 def read_auto(view, groups):
-    """Measure the grid lines around each family (dimensions made and thrown away again), one family at a time
-    under a progress bar - measuring is heavy until a ceiling's grid is placed. {element id: (x, y) tile center}
+    """Measure the grid lines around each family (dimensions made and thrown away again), BATCH_SIZE families at a
+    time under a progress bar. {element id: (x, y) tile center}
     for the families measured, or None when the tool is cancelled. Each ceiling's reader is kept on lc.reader."""
     jobs = [(lc, el) for lc, elements in groups for el in elements]
 
@@ -137,7 +138,7 @@ def read_auto(view, groups):
         except Exception:
             return ec.eid_int(el.Id), None
 
-    done = ec.run_in_batches(jobs, measure, TITLE, "measuring grid at family", size=MEASURE_BATCH, cache=_Scratch)
+    done = ec.run_in_batches(jobs, measure, TITLE, "measuring grid at family", size=BATCH_SIZE, cache=_Scratch)
     if done is None:
         return None
     return dict((i, found) for i, found in done if found is not None)
@@ -182,7 +183,7 @@ def pick_corners(lc, elements, reason):
         return True
 
 
-MEASURE_BATCH = 1      # families measured per batch (each can take many temporary dimensions)
+BATCH_SIZE = 5         # medium load: families measured / moved per batch
 
 
 class Move(object):
@@ -283,10 +284,10 @@ def main():
     pinned = [m for m in picked if m.el.Pinned]
     todo = [m for m in picked if not m.el.Pinned]
 
-    # 10 families per transaction under a progress bar, one Undo; cancelling undoes it all
+    # BATCH_SIZE families per transaction under a progress bar, one Undo; cancelling undoes it all
     done = ec.change_in_batches(doc, todo, lambda m: ElementTransformUtils.MoveElement(doc, m.el.Id,
                                                                                     XYZ(m.dx, m.dy, 0)),
-                                TITLE, "moving family", size=10)
+                                TITLE, "moving family", size=BATCH_SIZE)
     if done.cancelled:
         return
     if not done.ok:
