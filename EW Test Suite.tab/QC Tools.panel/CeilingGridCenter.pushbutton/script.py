@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
-# Ceiling Grid Center script - version v1
+# Ceiling Grid Center script - version v2
+# v2 - grouped grids: tiles grouped with narrow bands between them (e.g. four 2'x2' tiles in a 4'-0" square with a
+#      2" band around it) center on their own tile; picked corners are the outer corners of one tile group; a
+#      ceiling whose pattern can't be used says why in the summary
 # v1 - new: moves selected families to the center of the linked ceiling tile they sit in; the grid is read from the
 #      linked ceiling's pattern and hatch lines, or from two tile corners the user picks; review list before moving
-__title__ = "Ceiling Grid\nCenter v1"
+__title__ = "Ceiling Grid\nCenter v2"
 __doc__ = ("Moves selected families to the center of the ceiling tile they sit in, on a ceiling grid from a linked "
            "model.\n\n"
            "Select the families first, or choose Select Single Instance / Select Multiple Instances (an element or "
@@ -10,7 +13,8 @@ __doc__ = ("Moves selected families to the center of the ceiling tile they sit i
            "nearest in height), and the tile size and angle are read from that ceiling's grid pattern.\n\n"
            "Find Grid Automatically measures the ceiling's own grid lines (run it from a reflected ceiling plan "
            "where the linked grid shows). If a ceiling's lines can't be measured, or you choose Pick Tile Corners, "
-           "you pick two opposite corners of any one tile in that ceiling, once per ceiling.\n\n"
+           "you pick two opposite corners of any one tile in that ceiling, once per ceiling. On grouped grids (tiles in "
+           "groups with a narrow band between groups) pick the outer corners of one whole group instead.\n\n"
            "Each family moves in plan only to the center of the tile it is already in (height and rotation stay "
            "the same). A review list shows every move before anything changes. One Undo.")
 
@@ -110,32 +114,38 @@ def read_auto(view, groups):
 
 
 def pick_corners(lc, elements, reason):
-    """Two opposite tile corners picked by the user: lc.grid located, or left as is when skipped.
-    False when the tool is cancelled."""
-    angle, wu, wv = lc.axes
+    """Two opposite corners of one tile group (one tile on a plain grid) picked by the user: lc.grid located, or
+    left as is when skipped. False when the tool is cancelled."""
+    angle, pu, pv = lc.axes
+    shape = cg.TileGrid(angle, pu, pv)
+    grouped = shape.grouped
+    what = "tile group (outer corners of the tiles, inside the gap)" if grouped else "tile"
+    size = "%s x %s" % (fmt(pu.group_width), fmt(pv.group_width))
     while True:
         select(ec.with_tags(doc, elements, doc.ActiveView))
         answer = ec.choose([CORNERS, SKIP_CEILING],
-                           message="%s%s (%s tiles, %d famil%s highlighted): pick two opposite corners of one tile?"
-                           % (reason, lc.name, cg.TileGrid(angle, wu, wv).size_text(fmt), len(elements),
-                              "y" if len(elements) == 1 else "ies"), tool=TITLE)
+                           message="%s%s (%s, %d famil%s highlighted): pick two opposite corners of one %s %s?"
+                           % (reason, lc.name, shape.describe(fmt), len(elements),
+                              "y" if len(elements) == 1 else "ies", size, what), tool=TITLE)
         if not answer:
             return False
         if answer == SKIP_CEILING:
             return True
-        p1 = ec.pick_or_cancel(lambda: uidoc.Selection.PickPoint(SNAPS, "%s: pick a corner of a tile" % lc.name),
-                               TITLE)
+        word = "tile group" if grouped else "tile"
+        p1 = ec.pick_or_cancel(lambda: uidoc.Selection.PickPoint(
+            SNAPS, "%s: pick a corner of a %s" % (lc.name, word)), TITLE)
         if p1 is None:
             return False
         p2 = ec.pick_or_cancel(lambda: uidoc.Selection.PickPoint(
-            SNAPS, "%s: pick the opposite corner of the same tile" % lc.name), TITLE)
+            SNAPS, "%s: pick the opposite corner of the same %s" % (lc.name, word)), TITLE)
         if p2 is None:
             return False
-        grid, error = cg.grid_from_corners((p1.X, p1.Y), (p2.X, p2.Y), angle, wu, wv)
+        grid, error = cg.grid_from_corners((p1.X, p1.Y), (p2.X, p2.Y), angle, pu, pv)
         if error > 1.0 / 12.0:
-            again = ec.alert("The corners picked are %s apart, but a %s tile's corners are %s apart."
-                             % (fmt(((p2.X - p1.X) ** 2 + (p2.Y - p1.Y) ** 2) ** 0.5), grid.size_text(fmt),
-                                fmt((wu * wu + wv * wv) ** 0.5)), title=TITLE, options=[PICK_AGAIN, USE_ANYWAY])
+            again = ec.alert("The corners picked are %s apart, but a %s %s's corners are %s apart."
+                             % (fmt(((p2.X - p1.X) ** 2 + (p2.Y - p1.Y) ** 2) ** 0.5), size, word,
+                                fmt((pu.group_width ** 2 + pv.group_width ** 2) ** 0.5)),
+                             title=TITLE, options=[PICK_AGAIN, USE_ANYWAY])
             if again != USE_ANYWAY:
                 continue
         lc.grid = grid
@@ -248,7 +258,7 @@ def report_lines(no_ceiling, no_pattern, skipped, centered):
     if no_ceiling:
         lines.append("%d not under a linked ceiling: %s" % (len(no_ceiling), names(no_ceiling)))
     for lc, els in no_pattern:
-        lines.append("%s has no grid pattern (%d left alone)." % (lc.name, len(els)))
+        lines.append("%s: no usable grid pattern - %s (%d left alone)." % (lc.name, lc.problem or "unknown", len(els)))
     for lc, els in skipped:
         lines.append("%s skipped (%d left alone)." % (lc.name, len(els)))
     return lines
