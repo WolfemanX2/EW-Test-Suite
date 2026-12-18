@@ -1,17 +1,18 @@
 # -*- coding: utf-8 -*-
-# Sync Positions script - version v5
+# Sync Positions script - version v6
+# v6 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per sheet
 # v5 - views are moved 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v3 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v2 - a position that holds a view title spot also moves the titles there (lib/sheet_positions v4)
 # v1 - new: move every view assigned to a saved position back onto it
-__title__ = "Sync\nPositions v5"
+__title__ = "Sync\nPositions v6"
 __doc__ = ("Moves every view assigned to a saved position (with Save Position or Apply Position) back onto that "
            "position, across all sheets. Use it after a title block or a crop region changed, or after updating a "
            "position (and their titles onto its title spot, when it holds one). Tick which positions to sync; all are "
            "ticked to start with.")
 
 from pyrevit import revit, forms
-from Autodesk.Revit.DB import Transaction
 
 import ew_common as ec              # shared helpers (lib/ew_common.py)
 import sheet_positions as sp        # saved positions (lib/sheet_positions.py)
@@ -54,8 +55,10 @@ def main():
         if reason:
             failed.append("%s: %s" % (sp.label(doc, vp), reason))
 
-    # 10 views per transaction under a progress bar, one Undo; cancelling undoes it all
-    done = ec.change_in_batches(doc, targets, one, TITLE, "moving view", size=10)
+    # one batch per sheet under a progress bar (over 300 views in parts, after a warning) - one Undo; cancelling
+    # undoes it all
+    done = ec.change_in_groups(doc, ec.group_by(targets, lambda job: sp.sheet_of(doc, job[0])), one, TITLE,
+                               "moving views")
     if done.cancelled:
         return
     if not done.ok:

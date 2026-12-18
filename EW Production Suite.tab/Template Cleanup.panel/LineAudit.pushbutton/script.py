@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-# Line Audit script - version v16
+# Line Audit script - version v17
+# v17 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per style when moving lines / notes, deleting, duplicating or
+#      editing
 # v16 - code audit: view, work-plane and start-point helpers shared with Text Style Audit (lib/audit_views.py),
 #      batched changes through ew_common.in_one_change; unused imports removed
 # v15 - merge, delete, duplicate and edit of several styles, and placing the lines, run 10 elements per transaction
@@ -39,7 +42,7 @@
 #      new drafting view or the active view (asked each run). Styles are ticked in a table (Revit's built-in
 #      styles hidden unless shown); order is alphabetical or grouped by similarity (color > weight > pattern,
 #      a header and a blank row between colors). Spacing and line length are distances on paper.
-__title__ = "Line\nAudit v16"
+__title__ = "Line\nAudit v17"
 __doc__ = ("Places one detail line of each line style, one under the other and equally spaced, each labeled with "
            "the style's name - to review a template's line styles at a glance.\n\n"
            "Tick the styles to place in the table (Revit's built-in styles such as <Thin Lines> are hidden unless "

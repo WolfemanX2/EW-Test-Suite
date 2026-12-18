@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Pipe Swap script - version v23
+# VESDA Pipe Swap script - version v24
+# v24 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: each step of the swap one batch per pipe run
 # v23 - code audit: each fitting kind / size / type's replacement is worked out once per swap (Routing Preferences
 #      were read for every fitting); shared ew_common.roll_back
 # v22 - each step of the swap (pipe types, sizes, fittings, sampling points, ADDRESS, rejoining) runs 10 elements per
@@ -32,7 +34,7 @@
 # v3 - pipe ADDRESS written in full as '<Panel #>: PORT #' from the detector the run connects to ('ASD-##' if none)
 # v2 - ADDRESS renumbered to the new pipe type's number: 'PORT #' on pipes, P# of 'P#:S#:H#' on sampling points
 # v1 - new: swap a VESDA run's pipe type and its elbows / tees without touching the sampling point families
-__title__ = "VESDA\nPipe Swap v23"
+__title__ = "VESDA\nPipe Swap v24"
 __doc__ = ("Changes the pipe type of a VESDA pipe run without breaking it, unlike Revit's Change Type. Pipes get "
            "the new type and keep their size; elbows, tees (and crosses, transitions, unions, caps) are swapped for "
            "the parts set in the new type's Routing Preferences, kept in place and connected. Fittings and "
@@ -71,9 +73,6 @@ UNDO = "Undo the swap"
 
 doc = revit.doc
 uidoc = revit.uidoc
-
-
-SWAP_BATCH = 10        # elements per transaction in each step of the swap
 
 
 class _Undo(Exception):
@@ -205,9 +204,16 @@ def main():
         ec.alert("Nothing to swap: no pipes of the chosen types or fittings were found.", title=TITLE)
         return
 
+    warned = [False]
+
     def run(items, fn, label):
-        """Each step of the swap: 10 elements per transaction under a progress bar (inside the group below)."""
-        done = ec.change_in_batches(doc, items, fn, TITLE, label, size=SWAP_BATCH, quiet=vps.quiet_warning)
+        """Each step of the swap: one batch per pipe run under a progress bar (inside the group below); a run with
+        over 300 elements is done in parts (warned about once)."""
+        groups = ec.group_by(items, plan.run_label)
+        big = any(len(g) > ec.GROUP_LIMIT for _n, g in groups)
+        done = ec.change_in_groups(doc, groups, fn, TITLE, label, quiet=vps.quiet_warning,
+                                   warn=big and not warned[0])
+        warned[0] = warned[0] or big
         if done.cancelled:
             raise ec.ToolCancelled()
         if not done.ok:

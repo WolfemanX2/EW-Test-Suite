@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-# Auto Circuit - Voice script - version v14
+# Auto Circuit - Voice script - version v15
+# v15 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: addresses, EOL / circuit totals and tags one batch per circuit / loop
 # v14 - progress bars on multi-element work: automatic addressing, conduit links, saving NAC / Voice addresses and
 #      EOL totals (10 per transaction), tagging (10 per transaction); cancelling from a progress bar undoes the whole
 #      run
 # v13 - cancel check reads "Cancel <tool>?" (Yes, Cancel / No, Continue), only where cancelling ends the tool
 # v10 - asks whether to tag the devices addressed (tag set in Auto Circuit Config > Device Tags; devices
 #      that already have it in the view are skipped)
-__title__ = "Auto Circuit\nVoice v14"
+__title__ = "Auto Circuit\nVoice v15"
 __doc__ = ("Voice addresses and circuits (V#-#.# / V#-#), and the conduit between the devices.\n\n"
            "Choose what to do:\n"
            "- Readdress: Manually (in order of selection) or Automatically (in order of conduit connection).\n"

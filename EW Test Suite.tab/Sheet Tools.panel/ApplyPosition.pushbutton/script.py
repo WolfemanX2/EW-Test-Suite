@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-# Apply Position script - version v6
+# Apply Position script - version v7
+# v7 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per sheet
 # v6 - views are moved 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v4 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v3 - a position that holds a view title spot also moves the title there (lib/sheet_positions v4)
 # v2 - one click picks a viewport and moves on (no Finish); asks whether to apply the position Once or Remember it
 # v1 - new: move viewports onto a saved position and keep them assigned to it
-__title__ = "Apply\nPosition v6"
+__title__ = "Apply\nPosition v7"
 __doc__ = ("Moves views on sheets onto a position saved with Save Position.\n\n"
            "Pick a viewport (one click), or select viewports, views or sheets in the Project Browser first to do "
            "several (a sheet stands for the views on it; with more than one view per sheet you tick which, the "
@@ -16,7 +18,7 @@ __doc__ = ("Moves views on sheets onto a position saved with Save Position.\n\n"
            "If the position also holds a view title spot, the title moves there too.")
 
 from pyrevit import revit, forms
-from Autodesk.Revit.DB import Transaction, Viewport, ViewSheet
+from Autodesk.Revit.DB import Viewport, ViewSheet
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 
@@ -108,9 +110,10 @@ def main():
         elif data["assigned"].pop(vp.UniqueId, None) is not None:
             unassigned.append(sp.label(doc, vp))
 
-    # 10 views per transaction under a progress bar, one Undo; cancelling undoes it all
-    done = ec.change_in_batches(doc, list(vps) + [None], one, TITLE, "moving view", size=10,
-                                name="%s - %s" % (TITLE, name))
+    # one batch per sheet under a progress bar (a sheet with over 300 views in parts, after a warning), then the
+    # positions saved - one Undo; cancelling undoes it all
+    groups = ec.group_by(vps, lambda vp: sp.sheet_of(doc, vp)) + [("saving positions", [None])]
+    done = ec.change_in_groups(doc, groups, one, TITLE, "moving views", name="%s - %s" % (TITLE, name))
     if done.cancelled:
         return
     if not done.ok:

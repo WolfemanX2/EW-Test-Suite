@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-# Schedule Import script - version v2
+# Schedule Import script - version v3
+# v3 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per type
 # v2 - values are written 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v1 - pick a schedule and the file exported from it (CSV or Revit's tab-delimited TXT, edited in Excel), match each
 #      row to a type by its Family + Type columns, review the type parameter values that change (untick any) and
 #      write them to the model in one Undo
-__title__ = "Schedule\nImport v2"
+__title__ = "Schedule\nImport v3"
 __doc__ = ("Overwrites type parameter values from an edited schedule export. Export a schedule (with Family and "
            "Type columns) to CSV or TXT, change its values, then pick the schedule and the file: every type "
            "parameter value that differs is listed for review, then written to the model. Instance and "
@@ -13,7 +15,7 @@ __doc__ = ("Overwrites type parameter values from an edited schedule export. Exp
 import ew_common as ec              # popups that confirm before cancelling (lib/ew_common.py)
 import schedule_import as si        # reading the file and working out the changes (lib/schedule_import.py)
 from pyrevit import revit, forms
-from Autodesk.Revit.DB import FilteredElementCollector, ViewSchedule, Transaction
+from Autodesk.Revit.DB import FilteredElementCollector, ViewSchedule
 
 TITLE = "Schedule Import"
 ACTIVE = "  (active view)"
@@ -95,9 +97,9 @@ def main():
 
     failed = []
 
-    # 10 values per transaction under a progress bar, one Undo; cancelling undoes it all
-    result = ec.change_in_batches(doc, picked, lambda c: failed.extend(si.apply_changes([c])), TITLE,
-                                  "writing value", size=10)
+    # one batch per type (all its changed values) under a progress bar, one Undo; cancelling undoes it all
+    result = ec.change_in_groups(doc, ec.group_by(picked, lambda c: c.key),
+                                 lambda c: failed.extend(si.apply_changes([c])), TITLE, "writing values")
     if result.cancelled:
         return
     if not result.ok:

@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-# Save Position script - version v5
+# Save Position script - version v6
+# v6 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per sheet
 # v5 - the other views are moved 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v3 - the Center / Bottom Center / corner anchors use the view's model crop region, ignoring the annotation crop (lib/sheet_positions v6)
 # v2 - Bottom Center anchor; asks whether to save the view title's spot on the sheet with the position
 # v1 - new: save a viewport's place on its sheet as a named position (like Revit 2026's Saved Positions)
-__title__ = "Save\nPosition v5"
+__title__ = "Save\nPosition v6"
 __doc__ = ("Saves where a view sits on its sheet as a named position, so other views can be put in exactly the same "
            "place with Apply Position (like Revit 2026's Saved Positions, for Revit 2022-2025).\n\n"
            "Select one viewport (on a sheet, or the view in the Project Browser), or pick it when asked. Choose a new "
@@ -14,8 +16,8 @@ __doc__ = ("Saves where a view sits on its sheet as a named position, so other v
            "into place, save it again, and the tool offers to move every other view that uses it.\n\n"
            "Positions are measured from the sheet's title block, and are kept in the project.")
 
-from pyrevit import revit, forms
-from Autodesk.Revit.DB import Transaction, Viewport, ViewSheet
+from pyrevit import revit
+from Autodesk.Revit.DB import Viewport, ViewSheet
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 
@@ -121,9 +123,11 @@ def main():
         if reason:
             failed.append("%s: %s" % (sp.label(doc, o), reason))
 
-    # 10 views per transaction under a progress bar, one Undo; cancelling undoes it all
-    done = ec.change_in_batches(doc, [None] + (list(others) if move else []), one, TITLE, "moving view", size=10,
-                                name="%s - %s" % (TITLE, name))
+    # the position saved, then one batch per sheet under a progress bar (a sheet with over 300 views in parts,
+    # after a warning) - one Undo; cancelling undoes it all
+    groups = [("saving position", [None])] + ec.group_by(list(others) if move else [],
+                                                         lambda job: sp.sheet_of(doc, job[0]))
+    done = ec.change_in_groups(doc, groups, one, TITLE, "moving views", name="%s - %s" % (TITLE, name))
     if done.cancelled:
         return
     if not done.ok:

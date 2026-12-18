@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# device_tags module - version v3
+# device_tags module - version v4
 # Change log (last change first):
+#   v4 - Batches by group - Auto Circuit SLC v16 / NAC v15 / Voice v15, VESDA Sampling Address v28: offer() tags one
+#         batch per group_of(el) - a circuit, a detector (over 300 in parts, after a warning).
 #   v3 - Project rule (progress bar, max 10 at a time) - Auto Circuit SLC v15 / NAC / Voice, VESDA Sampling Address:
 #        offer() tags 10 devices per transaction under a progress bar (ew_common.change_in_batches, one Undo);
 #        the view's existing tags are read once (existing_tags) instead of once per device; tag_one tags one.
@@ -23,10 +25,10 @@ tag_labels         'Family : Type' labels of the tag types loaded for some eleme
 find_tag_type      the loaded tag type with a label, or None
 has_tag            True if the element already has a tag of that type in the view
 place_tags         tag elements in a view (call inside a transaction): {"placed", "already", "failed"}
-tag_one / existing_tags   tag one element / the view's tags read once (offer tags 10 per transaction)
+tag_one / existing_tags   tag one element / the view's tags read once (offer tags one batch per group_of)
 offer              the whole question -> tag -> report flow"""
 from Autodesk.Revit.DB import (BuiltInCategory, FamilySymbol, FilteredElementCollector, IndependentTag, Reference,
-                               TagOrientation, Transaction, LocationPoint, ViewType)
+                               TagOrientation, LocationPoint)
 
 import ew_common as ec        # shared helpers (lib/ew_common.py)
 
@@ -132,9 +134,6 @@ def can_tag_in(view):
         return False
 
 
-TAG_BATCH = 10         # tags placed per transaction (light work)
-
-
 def existing_tags(doc, view):
     """{tag type id (int): set of tagged element ids (int, with the families they are nested in)} in the view."""
     out = {}
@@ -198,7 +197,6 @@ def place_tags(doc, view, elements, tag_type_for):
 
 
 def _choose(doc, cat, title):
-    from pyrevit import forms
     labels = tag_labels(doc, [cat])
     if not labels:
         ec.alert("No %s tags (or multi-category tags) are loaded in this project, so nothing was tagged."
@@ -208,13 +206,13 @@ def _choose(doc, cat, title):
                                multiselect=False, button_name="Use this tag", tool=title)
 
 
-def offer(doc, uidoc, elements, labels, title, config_name, save_label=None):
+def offer(doc, uidoc, elements, labels, title, config_name, save_label=None, group_of=None):
     """Ask whether to tag the elements (addressed this run) in the active view, then tag them.
 
+    group_of(el): the batch an element is tagged in (a circuit, a detector); all in one batch without it.
     labels {element category id: saved tag label or None}; save_label(category id, label) saves a tag picked here
     back to the config (it is asked for when none is set or it isn't loaded). Returns the result of place_tags,
     or None if nothing was tagged."""
-    from pyrevit import forms
     elements = [e for e in elements if e is not None]
     if not elements:
         return None
@@ -256,9 +254,10 @@ def offer(doc, uidoc, elements, labels, title, config_name, save_label=None):
 
     tagged = existing_tags(doc, view)
     todo = _unique(elements)
-    done = ec.change_in_batches(doc, todo, lambda el: (el, tag_one(doc, view, el, types.get(category_of(el)),
-                                                                   tagged)),
-                                title, "tagging device", size=TAG_BATCH, name="%s - Tag Devices" % title)
+    groups = ec.group_by(todo, group_of) if group_of else [("devices", todo)]
+    done = ec.change_in_groups(doc, groups, lambda el: (el, tag_one(doc, view, el, types.get(category_of(el)),
+                                                                    tagged)),
+                               title, "tagging devices", name="%s - Tag Devices" % title)
     if done.cancelled:
         return None
     if not done.ok:

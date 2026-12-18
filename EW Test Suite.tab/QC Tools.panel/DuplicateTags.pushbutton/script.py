@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-# Duplicate Tags script - version v2
+# Duplicate Tags script - version v3
+# v3 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per tag family
 # v2 - duplicate tags are deleted 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v1 - new: finds elements tagged more than once with the same tag family in the active view, and deletes all but
 #      one of the tags whose heads overlap (pinned first, then the oldest or newest is kept)
-__title__ = "Duplicate\nTags v2"
+__title__ = "Duplicate\nTags v3"
 __doc__ = ("Finds and deletes duplicate, overlapping tags in the active view.\n\n"
            "An element tagged more than once with the same tag family (any type of it) whose tag heads overlap "
            "keeps one tag and the others are deleted. Leaders are ignored when checking overlap.\n\n"
@@ -13,7 +15,7 @@ __doc__ = ("Finds and deletes duplicate, overlapping tags in the active view.\n\
            "Element, room, space and area tags; tags on linked elements are included when checking the whole view.")
 
 from pyrevit import revit, forms, script
-from Autodesk.Revit.DB import Transaction, ElementId, CategoryType, ViewSheet, ViewSchedule
+from Autodesk.Revit.DB import ElementId, CategoryType, ViewSheet, ViewSchedule
 from Autodesk.Revit.UI.Selection import ObjectType
 from System.Collections.Generic import List
 
@@ -109,8 +111,10 @@ def main():
 
     doomed = [i for g in picked for i in g.delete]
 
-    # 10 tags per transaction under a progress bar, one Undo; cancelling undoes it all
-    done = ec.change_in_batches(doc, doomed, lambda i: doc.Delete(ec.element_id(i)), TITLE, "deleting tag", size=10)
+    # one batch per tag family under a progress bar (over 300 tags in parts, after a warning) - one Undo;
+    # cancelling undoes it all
+    by_family = ec.group_by([(g.family, i) for g in picked for i in g.delete], lambda job: job[0])
+    done = ec.change_in_groups(doc, by_family, lambda job: doc.Delete(ec.element_id(job[1])), TITLE, "deleting tags")
     if done.cancelled:
         return
     if not done.ok:

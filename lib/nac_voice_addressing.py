@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# nac_voice_addressing module - version v17
+# nac_voice_addressing module - version v18
 # Change log (last change first):
+#   v18 - Batches by group - Auto Circuit NAC v15 / Voice v15: a downstream run's addresses are saved as one batch
+#         for its circuit (over 300 in parts, after a 'may take longer than usual' warning).
 #   v17 - Project rule (progress bar, max 10 at a time) - Auto Circuit NAC v14 / Voice v14: write() saves a
 #         downstream run 10 devices / conduits per transaction under a progress bar (ew_common.change_in_batches,
 #         still one Undo); a single picked device saves as before; cancelling from the bar ends the tool
@@ -11,9 +13,6 @@
 #         pick_or_cancel / until_answered.
 #   v14 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: device_label offers a Remember Choice switch (REMEMBER_TEXT) and calls
 #        remember_label.
-#   v13 - Auto Circuit - NAC v8 / Voice v8: picking a device marks it - the devices addressed this run are selected
-#         with all of their tags (mark) - and the device just addressed picked again (directly or by its tag) is not
-#         addressed twice (same_as_last, ew_common.pick_key).
 """Address NAC and Address Voice: the shared addressing session (split from Address NAC / Voice v7).
 
 NAC Address = N#-#.#  (power supply - circuit . device order), NAC Circuit = N#-#
@@ -42,9 +41,6 @@ AMP_TOLERANCE = 1e-6
 
 
 # ---------- Devices and tags ----------
-WRITE_BATCH = 10       # devices / conduits saved per transaction on a downstream run (light work)
-
-
 def all_devices():
     return nv.all_devices(doc)
 
@@ -406,7 +402,9 @@ class Session(object):
             if error:
                 return error
         else:
-            done = ec.change_in_batches(doc, actions, do, TITLE, "saving addresses", size=WRITE_BATCH, name=name)
+            # one batch for the run's circuit (over 300: in parts, after a "may take longer" warning)
+            circuits = " / ".join(self.circuit(k) for k in nv.KINDS if k in self.state) or "circuit"
+            done = ec.change_in_groups(doc, [(circuits, actions)], do, TITLE, "saving addresses", name=name)
             if done.cancelled:
                 raise ec.ToolCancelled()
             if not done.ok:

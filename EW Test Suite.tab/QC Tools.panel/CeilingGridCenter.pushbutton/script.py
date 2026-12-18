@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Ceiling Grid Center script - version v9
+# Ceiling Grid Center script - version v10
+# v10 - a ceiling with over 300 families is moved in parts of 300 after a warning that processing may take longer
+#      than usual
 # v9 - batches follow the ceilings: each ceiling is measured, and its families moved, as one batch (e.g. 150 families
 #      on one ceiling, then 50 on the next) instead of a fixed 50
 # v8 - batches of 50: ceilings are measured and families moved 50 at a time (was 5)
@@ -22,7 +24,7 @@
 #      ceiling whose pattern can't be used says why in the summary
 # v1 - new: moves selected families to the center of the linked ceiling tile they sit in; the grid is read from the
 #      linked ceiling's pattern and hatch lines, or from two tile corners the user picks; review list before moving
-__title__ = "Ceiling Grid\nCenter v9"
+__title__ = "Ceiling Grid\nCenter v10"
 __doc__ = ("Moves selected families to the center of the ceiling tile they sit in, on a ceiling grid from a linked "
            "model.\n\n"
            "Select the families first, or choose Select Single Instance / Select Multiple Instances (an element or "
@@ -336,21 +338,12 @@ def main():
     todo = [m for m in picked if not m.el.Pinned]
 
     # Batches follow the ceilings: each ceiling's families are moved in one transaction (e.g. 150 on one ceiling,
-    # then 50 on the next), under a progress bar; still one Undo, and cancelling undoes it all.
-    by_ceiling, order = {}, []
-    for m in todo:
-        if m.lc.key not in by_ceiling:
-            by_ceiling[m.lc.key] = []
-            order.append(m.lc.key)
-        by_ceiling[m.lc.key].append(m)
-
-    def move_ceiling(moves):
-        for m in moves:
-            ec.check_cancel()           # a big ceiling: a Cancel click is handled while it is moved
-            ElementTransformUtils.MoveElement(doc, m.el.Id, XYZ(m.dx, m.dy, 0))
-
-    done = ec.change_in_batches(doc, [by_ceiling[k] for k in order], move_ceiling, TITLE,
-                                "moving families, ceiling", size=1)
+    # then 50 on the next; a ceiling with over 300 in parts, after a warning), under a progress bar; still one
+    # Undo, and cancelling undoes it all.
+    names = dict((m.lc.key, m.lc.name) for m in todo)
+    done = ec.change_in_groups(doc, ec.group_by(todo, lambda m: m.lc.key, label=lambda k: names[k]),
+                               lambda m: ElementTransformUtils.MoveElement(doc, m.el.Id, XYZ(m.dx, m.dy, 0)),
+                               TITLE, "moving families")
     if done.cancelled:
         return
     if not done.ok:

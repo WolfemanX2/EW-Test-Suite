@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Align Annotations script - version v4
+# Align Annotations script - version v5
+# v5 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: the layout in one batch
 # v4 - text widths are set and annotations moved 10 per transaction under progress bars (still one Undo); cancelling
 #      undoes it all
 # v3 - the typed text box width is a distance in the active view too (project units, e.g. 2'-0"), converted by the
@@ -9,7 +11,7 @@
 # v1 - new: align text notes, tags and generic annotations to each other (left / center / right / top / middle /
 #      bottom) and space them center to center in a column, a row or a grid; asks each run which one stays put;
 #      optionally gives every text note the same box width (widest, first picked, or typed)
-__title__ = "Align\nAnnotations v4"
+__title__ = "Align\nAnnotations v5"
 __doc__ = ("Lines up text notes, tags and generic annotations with each other and sets the spacing between them.\n\n"
            "Select them first, or pick them when asked (then Finish). Choose an alignment (Left, Center, Right, "
            "Top, Middle, Bottom, or none), then the spacing: a vertical stack, a horizontal row, a grid (both), "
@@ -24,7 +26,7 @@ __doc__ = ("Lines up text notes, tags and generic annotations with each other an
            "are. One Undo.")
 
 from pyrevit import revit, script
-from Autodesk.Revit.DB import Transaction, TransactionGroup, TextNote, ViewSchedule
+from Autodesk.Revit.DB import TransactionGroup, TextNote, ViewSchedule
 from Autodesk.Revit.UI.Selection import ObjectType
 
 import ew_common as ec              # shared helpers (lib/ew_common.py)
@@ -209,8 +211,8 @@ def run(view, els, notes, width_mode, typed_width, align, spacing, h, v, columns
     sized = 0
     width = aa.target_width([n.Width for n in notes], width_mode, typed_width)
     if width is not None:
-        done = ec.change_in_batches(doc, notes, lambda n: aa.set_width(n, width), TITLE, "setting text width",
-                                    size=10, name="%s - text widths" % TITLE)
+        done = ec.change_in_groups(doc, [("text widths", notes)], lambda n: aa.set_width(n, width), TITLE,
+                                   "setting text widths", name="%s - text widths" % TITLE)      # one batch
         if done.cancelled:
             raise ec.ToolCancelled()
         if not done.ok:
@@ -237,9 +239,9 @@ def run(view, els, notes, width_mode, typed_width, align, spacing, h, v, columns
         except Exception as ex:
             failed.append("%s [%d]: %s" % (el.Name, ec.eid_int(el.Id), ex))
 
-    # 10 annotations per transaction under a progress bar (inside the tool's group: one Undo)
+    # the layout moves as one batch under a progress bar (inside the tool's group: one Undo)
     jobs = [(el, m) for el, m in zip(work_on, moves) if abs(m[0]) >= 1e-9 or abs(m[1]) >= 1e-9]
-    done = ec.change_in_batches(doc, jobs, one, TITLE, "moving annotation", size=10)
+    done = ec.change_in_groups(doc, [("layout", jobs)], one, TITLE, "moving annotations")
     if done.cancelled:
         raise ec.ToolCancelled()
     if not done.ok:

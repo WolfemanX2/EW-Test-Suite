@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-# Text Style Audit script - version v3
+# Text Style Audit script - version v4
+# v4 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per style when moving lines / notes, deleting, duplicating or
+#      editing
 # v3 - code audit: view, work-plane and start-point helpers shared with Line Audit (lib/audit_views.py), batched
 #      changes through ew_common.in_one_change; unused imports and PREVIEW_TEXT removed
 # v2 - merge, delete, replace font, duplicate and edit of several styles, and placing the notes, run 10 elements per
@@ -10,7 +13,7 @@
 #      Line Audit: a table of text styles with a filter, tick boxes, a preview, sorting by clicking a column header
 #      (remembered; Font and Size add a header and a gap between groups), New Style / Duplicate / Edit / Delete /
 #      Merge Selected, a Fonts tab (Replace Selected), and Place / Save and Close / Close in one Undo.
-__title__ = "Text Style\nAudit v3"
+__title__ = "Text Style\nAudit v4"
 __doc__ = ("Places one text note of each text style, one under the other and equally spaced, each reading the "
            "style's name in that style - to review a template's text styles at a glance.\n\n"
            "Tick the styles to place in the table and click a column header to sort it: notes are placed in the "

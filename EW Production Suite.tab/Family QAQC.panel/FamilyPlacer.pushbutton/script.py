@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-# Family Placer script - version v12
+# Family Placer script - version v13
+# v13 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per family row (placing and moving apart), labels in one
+#      batch
 # v12 - families are placed 5 per transaction, then moved apart (Avoid Overlap) and labelled 10 per transaction, each
 #      under a progress bar; still one Undo, and cancelling undoes it all
 # v11 - the family table now comes from lib/family_table.py (shared with Parameter Manager); works the same
@@ -17,7 +20,7 @@
 # v4 - loaded families by category now come from lib/family_qaqc.py (shared with Family Audit)
 # v3 - model families placed 5.5 ft above the level; type name labels removed (family names only)
 # v2 - text labels: family name to the left of each row, type name above each instance
-__title__ = "Family\nPlacer v12"
+__title__ = "Family\nPlacer v13"
 __doc__ = ("Places one of every loaded type of a chosen category in a grid, like a table: each row is a family "
            "and each column is one of that family's types. Pick the category, then the families to include from a table that shows the instances placed in the project (legends included) and sorts by clicking a column header - rows are placed in the table's order. Then the "
            "spacing - a set distance (6 ft by default) or Avoid Overlap, which sizes each column and row to the "
@@ -28,18 +31,16 @@ import re
 import ew_common as ec      # popups that confirm before cancelling (lib/ew_common.py)
 from pyrevit import revit, forms
 from Autodesk.Revit.DB import (
-    XYZ, FilteredElementCollector, FamilySymbol, FamilyPlacementType, ViewPlan,
-    Transaction, TransactionGroup, SubTransaction, ElementTransformUtils, LocationPoint, ViewType, BuiltInCategory, Transform,
-    CopyPasteOptions, ElementId, BuiltInParameter, ElementTypeGroup, TextNote, TextNoteType, TextNoteOptions,
-    HorizontalTextAlignment, VerticalTextAlignment
+    XYZ, FilteredElementCollector, FamilyPlacementType, ViewPlan, TransactionGroup, SubTransaction,
+    ElementTransformUtils, ViewType, BuiltInCategory, Transform, CopyPasteOptions, ElementId, BuiltInParameter,
+    ElementTypeGroup, TextNote, TextNoteType, TextNoteOptions, HorizontalTextAlignment, VerticalTextAlignment
 )
 from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI.Selection import ObjectSnapTypes
 from Autodesk.Revit.Exceptions import OperationCanceledException
 from System.Collections.Generic import List
 import family_table                         # the family table (lib/family_table.py)
-from ew_common import type_name, commit     # shared helpers (lib/ew_common.py)
-from ew_common import eid_int
+from ew_common import type_name, eid_int    # shared helpers (lib/ew_common.py)
 from family_qaqc import natural, loaded_by_category, instance_counts     # lib/family_qaqc.py
 
 TITLE = "Family Placer"
@@ -56,9 +57,6 @@ doc = revit.doc
 uidoc = revit.uidoc
 
 PLAIN = (FamilyPlacementType.OneLevelBased, FamilyPlacementType.TwoLevelsBased)
-
-
-PLACE_BATCH = 5        # families placed per transaction (each may activate its type and regenerate)
 
 
 # ---------- Picking families ----------
@@ -390,20 +388,24 @@ def main():
 
     row_mid = [[row * spacing for row in range(len(names))]]
     label_x = [spacing * 0.6]
-    # Placed PLACE_BATCH at a time, then moved apart and labelled 10 at a time, each under a progress bar; the
-    # whole run is one Undo, and cancelling from a bar undoes it all.
+    # One batch per family (its row of types), then moved apart one batch per row and the labels in one batch,
+    # each under a progress bar (a family with over 300 types in parts, after a warning); the whole run is one
+    # Undo, and cancelling from a bar undoes it all.
     group = TransactionGroup(doc, TITLE)
     group.Start()
     try:
-        done = ec.change_in_batches(doc, jobs, place_one, TITLE, "placing family", size=PLACE_BATCH)
+        done = ec.change_in_groups(doc, ec.group_by(jobs, lambda job: job[2]), place_one, TITLE, "placing families")
         if done.ok and gap is not None and cells:
             moves, row_mid[0] = fit_grid(cells, len(names), max(len(fams[n]) for n in names), origin, view,
                                          right, down, gap)
             label_x[0] = max(gap, 1.0)
-            done = ec.change_in_batches(doc, moves, lambda m: ElementTransformUtils.MoveElement(doc, m[0].Id, m[1]),
-                                        TITLE, "avoiding overlap", size=10)
+            row_of = dict((eid_int(inst.Id), names[r]) for (r, _c), (inst, _pt) in cells.items())
+            done = ec.change_in_groups(doc, ec.group_by(moves, lambda m: row_of.get(eid_int(m[0].Id), "")),
+                                       lambda m: ElementTransformUtils.MoveElement(doc, m[0].Id, m[1]),
+                                       TITLE, "avoiding overlap", warn=False)
         if done.ok and tid is not None:     # family name to the left of each row
-            done = ec.change_in_batches(doc, list(enumerate(names)), label_row, TITLE, "adding label", size=10)
+            done = ec.change_in_groups(doc, [("labels", list(enumerate(names)))], label_row, TITLE, "adding labels",
+                                       warn=False)
         if not done.ok:
             group.RollBack()
             if not done.cancelled:

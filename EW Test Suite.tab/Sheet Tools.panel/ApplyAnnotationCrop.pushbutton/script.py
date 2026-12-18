@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-# Apply Annotation Crop script - version v4
+# Apply Annotation Crop script - version v5
+# v5 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per view
 # v4 - views are changed 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v3 - cancel check reads "Cancel Apply Annotation Crop?" (Yes, Cancel / No, Continue)
 # v1 - new: set the annotation crop of many views at once - one distance for every side, one per side, or copied
 #      from another view
-__title__ = "Apply\nAnnotation Crop v4"
+__title__ = "Apply\nAnnotation Crop v5"
 __doc__ = ("Turns on the annotation crop of many views at once and sets how far it sits outside the crop region, as "
            "a distance on the sheet:\n"
            "- The same distance on every side\n"
@@ -16,7 +18,7 @@ __doc__ = ("Turns on the annotation crop of many views at once and sets how far 
            "is 1/8\". Views with their crop region off are skipped.")
 
 from pyrevit import revit, forms, script
-from Autodesk.Revit.DB import Transaction, Viewport, ViewSheet
+from Autodesk.Revit.DB import Viewport, ViewSheet
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 
@@ -150,8 +152,8 @@ def main():
         if reason:
             failed.append("%s: %s" % (view.Name, reason))
 
-    # 10 views per transaction under a progress bar, one Undo; cancelling undoes it all
-    done = ec.change_in_batches(doc, views, one, TITLE, "setting annotation crop", size=10)
+    # one batch per view under a progress bar, one Undo; cancelling undoes it all
+    done = ec.change_in_groups(doc, [(v.Name, [v]) for v in views], one, TITLE, "setting annotation crop")
     if done.cancelled:
         return
     if not done.ok:

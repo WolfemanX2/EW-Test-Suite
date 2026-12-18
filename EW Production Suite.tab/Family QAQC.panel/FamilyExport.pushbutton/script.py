@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Family Export script - version v6
+# Family Export script - version v7
+# v7 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: types read one batch per family
 # v6 - with types: each type's values are read 10 at a time under a progress bar (Cancel asks Cancel Family Export?)
 # v4 - headers: Family Name, Has Types ("Yes (count)" when the family has more than one type, else "No") and
 #      Instances in Project (legend and non-legend instances combined); the types export adds Type and the
@@ -10,7 +12,7 @@
 #      included), how many of those are in legends, then the value of every type parameter
 # v1 - pick a category (like Family Placer / Family Audit) and save its loaded family names to a CSV file,
 #      one family name per row
-__title__ = "Family\nExport v6"
+__title__ = "Family\nExport v7"
 __doc__ = ("Saves the loaded families of a chosen category to a CSV file. Choose family names only (one row per "
            "family) or families and types (one row per type, with the value of every type parameter). Both "
            "list the family name, whether it has types (and how many) and its instances in the project, "
@@ -98,9 +100,10 @@ def main():
             rows.append([fam, has_types(fams[fam]), placed])
         types = sum(len(fams[fam]) for fam in names)
     else:
-        # each type's parameter values read 10 types at a time under a progress bar
+        # each type's parameter values read one batch per family under a progress bar
         jobs = [(fam, symbol) for fam in names for symbol in fams[fam]]
-        read = ec.run_in_batches(jobs, lambda job: type_values(job[1]), TITLE, "reading type", size=10)
+        read = ec.run_in_groups(ec.group_by(jobs, lambda job: job[0]), lambda job: type_values(job[1]), TITLE,
+                                "reading types")
         if read is None:
             return
         found, params = [], set()

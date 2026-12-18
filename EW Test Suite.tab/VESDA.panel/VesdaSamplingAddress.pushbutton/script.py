@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# VESDA Sampling Address script - version v27
+# VESDA Sampling Address script - version v28
+# v28 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: ADDRESS written and tags placed one batch per detector
 # v27 - detectors are read one at a time (was 5); ADDRESS is written 10 elements per transaction under a progress bar
 #      (one Undo), cancelling undoes it; tagging 10 per transaction
 # v26 - optimization check: addresses are worked out 5 detectors at a time under a progress bar (memory let go
@@ -39,7 +41,7 @@
 #      its own)
 # v1 - new: fills ADDRESS on a detector's sampling points as P#:S#:H# - pipe number, section, hole - in order of
 #      connection, only for families set to Sampling Point = Yes in VESDA Tools - Config
-__title__ = "VESDA\nSampling Address v27"
+__title__ = "VESDA\nSampling Address v28"
 __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detector's pipe runs as P#:S#:H#. Only "
            "families with a sampling Aspire Fitting Type in Tool Configs > VESDA Tools - Config are changed "
            "(Sampling Hole, Capillary, Barb, End Cap: P#:S#:H#; Test Point: P#:S#:TP).\n\n"
@@ -71,7 +73,6 @@ __doc__ = ("Fills the ADDRESS parameter of the sampling points on a VESDA detect
            "asked what it is; Remember Choice (ticked to start with) saves the answer on the type in VESDA Tools - Config.")
 
 from pyrevit import revit
-from Autodesk.Revit.DB import Transaction
 
 import ew_common as ec                  # shared helpers (lib/ew_common.py)
 import vesda_pipe_swap as vps           # Sampling Point families, ADDRESS (lib/vesda_pipe_swap.py)
@@ -110,10 +111,15 @@ def main():
                              TITLE, "reading detector", size=vpl.DETECTOR_BATCH, cache=ct.link_cache)
     if done is None:
         return
-    plan, pipes = [], []
-    for points, piped_here in done:
+    plan, pipes, groups, detector_of = [], [], [], {}
+    for device, (points, piped_here) in zip(with_pipe, done):
         plan += points
         pipes += piped_here
+        name = ec.named_value(device, "Panel #") or "element %d" % ec.eid_int(device.Id)
+        groups.append((name, [("point", el, address) for _run, el, address in points] +
+                       [("pipe", el, address) for el, address in piped_here]))
+        for _run, el, _address in points:
+            detector_of[ec.eid_int(el.Id)] = name
     if not plan:
         ec.alert("No sampling points (families with a sampling Aspire Fitting Type) were found on the chosen detector%s' runs "
                  "of the ticked pipe types." % ("" if len(with_pipe) == 1 else "s"), title=TITLE)
@@ -122,14 +128,14 @@ def main():
     result = {"changed": [], "same": [], "skipped": [], "no_port": []}
     piped = {"changed": [], "same": [], "skipped": [], "no_port": []}
 
-    # ADDRESS written 10 elements per transaction under a progress bar (one Undo); cancel undoes it all
-    jobs = [(result, el, address) for _run, el, address in plan] + [(piped, el, address) for el, address in pipes]
-
+    # ADDRESS written one batch per detector (its sampling points and pipes) under a progress bar - one Undo;
+    # a detector with over 300 is done in parts after a warning; cancel undoes it all
     def write(job):
-        into, el, address = job
+        what, el, address = job
+        into = result if what == "point" else piped
         return (into, el, "no_port" if address is None else vps.set_address(el, address))
 
-    done = ec.change_in_batches(doc, jobs, write, TITLE, "writing ADDRESS", size=10)
+    done = ec.change_in_groups(doc, groups, write, TITLE, "writing ADDRESS")
     if done.cancelled:
         return
     if not done.ok:
@@ -167,7 +173,8 @@ def main():
 
     addressed = [el for _, el, address in plan if address is not None and el not in result["skipped"]
                  and types.addressed(el) in vps.TAGGED]          # not Barbs
-    dt.offer(doc, uidoc, addressed, vps.sampling_tags(), TITLE, "VESDA Tools - Config", save_label=vps.save_tag)
+    dt.offer(doc, uidoc, addressed, vps.sampling_tags(), TITLE, "VESDA Tools - Config", save_label=vps.save_tag,
+             group_of=lambda el: detector_of.get(ec.eid_int(el.Id), "detector"))      # one batch per detector
 
 
 main()        # model reads are cached per batch of detectors (ec.run_in_batches), not for the whole run

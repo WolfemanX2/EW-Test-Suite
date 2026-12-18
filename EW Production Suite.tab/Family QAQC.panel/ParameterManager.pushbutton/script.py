@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-# Parameter Manager script - version v3
+# Parameter Manager script - version v4
+# v4 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: values in the project one batch per family
 # v3 - families are read and changed one at a time (was 5) under the progress bar; values in the project are set 10
 #      per transaction under a progress bar (one Undo)
 # v2 - cache: what was read from each family is kept (per project) and reused until the family changes;
 #      Shift+click reads every family again
-__title__ = "Parameter\nManager v3"
+__title__ = "Parameter\nManager v4"
 __doc__ = ("Changes parameters in many families at once. Pick the families by selecting instances in the model "
            "(Select Single Instance / Select Multiple Instances; a tag stands for the element it is hosted to) or "
            "from a table by category. Then line up changes: Add Parameter (from a shared parameter file, or a new "
@@ -562,7 +564,8 @@ def set_in_project(fams, changes, done_families):
     if not sets:
         return rows
 
-    # every type and instance to set, then set 10 per transaction under a progress bar (one Undo)
+    # every type and instance to set, then set one batch per family under a progress bar (one Undo; a family with
+    # over 300 in parts, after a warning)
     jobs, order = [], []
     for k, c in enumerate(sets):
         for name in done_families:
@@ -588,8 +591,8 @@ def set_in_project(fams, changes, done_families):
         if set_element_value(el, sets[k]["name"], sets[k]["value"]):
             counts.setdefault((k, name), [0, 0])[is_inst] += 1
 
-    done = ec.change_in_batches(doc, jobs, one, TITLE, "setting values in the project", size=10,
-                                name=TITLE + " - values")
+    done = ec.change_in_groups(doc, ec.group_by(jobs, lambda job: job[1]), one, TITLE,
+                               "setting values in the project", name=TITLE + " - values")
     if not done.ok:
         rows.append(["", "Values in the project", "Not set: %s" % ("cancelled" if done.cancelled else done.error)])
         return rows

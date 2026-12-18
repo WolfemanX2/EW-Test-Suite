@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# vesda_pipe_swap module - version v25
+# vesda_pipe_swap module - version v26
 # Change log (last change first):
+#   v26 - Batches by group - VESDA Pipe Swap v24: Plan works out which pipe run each element is on (_find_runs, not
+#         joined through the detector) and run_label names it, so each step is done one batch per run.
 #   v25 - Code audit (VESDA Pipe Swap v23): Plan.apply remembers pick_part's answer per fitting kind, size and
 #         current type - a run's Routing Preferences were read again for every fitting.
 #   v24 - Project rule (progress bar, max 10 at a time) - VESDA Pipe Swap v22: Plan.apply takes run(items, fn,
@@ -11,9 +13,6 @@
 #   v22 - VESDA Tools - Config v15 / code audit: Aspire Fitting Type "Branch / Tee" (Auto-Aspire picks per fitting
 #         from the model); unused AddressTypes.get / any and the IN_PIPE / TEST_PORT names removed; one family
 #         listing for loaded_families and shared_families (_fitting_families); config_rows matches types by key once.
-#   v21 - VESDA Tools - Config v14: Aspire Fitting Types Elbow (was Elbow 90 / 45; the angle comes from the
-#         Angle parameter) and N/A (left out of the export); blank = not set yet (the tools ask); a type's blank
-#         falls back to its family; AddressTypes.set / undefined, remember_type, shared_families.
 """Swaps the pipe type of a VESDA pipe run without Revit's Change Type rebuilding the run.
 
 Revit's own Change Type re-applies the new type's Routing Preferences to every fitting in the selection, which
@@ -732,6 +731,48 @@ class Plan(object):
                     out[ec.eid(n)] = n
         return out
 
+    def _find_runs(self, watch, links):
+        """Which pipe run each watched element is on (connected through pipes and fittings - not through the
+        detector, so each of its runs is its own): run_of {id: run number}, numbered in the order runs are met."""
+        parent = {}
+
+        def root(i):
+            while parent.setdefault(i, i) != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+        devices = set(i for i, e in watch.items() if ec.is_device(e))
+        for a, b in links:
+            if a in devices or b in devices or a not in watch or b not in watch:
+                continue
+            parent[root(a)] = root(b)
+        numbers = {}
+        self.run_of = {}
+        for e in self.pipes + self.fittings + self.sampling:
+            r = root(ec.eid(e))
+            numbers.setdefault(r, len(numbers) + 1)
+            self.run_of[ec.eid(e)] = numbers[r]
+        for i in watch:
+            r = root(i)
+            if r in numbers:
+                self.run_of.setdefault(i, numbers[r])
+
+    def run_label(self, item):
+        """'Run 2' for a step's item (an element, or a tuple holding one / an element id)."""
+        found = None
+        parts = item if isinstance(item, tuple) else (item,)
+        for x in parts:
+            if hasattr(x, "Id"):
+                found = ec.eid(x)
+                break
+        if found is None:
+            for x in parts:
+                if isinstance(x, int):
+                    found = x
+                    break
+        n = getattr(self, "run_of", {}).get(found)
+        return "Run %d" % n if n else "Run"
+
     def _all_links(self, watch):
         links = set()
         for el in watch.values():
@@ -741,8 +782,8 @@ class Plan(object):
 
     def apply(self, doc, target_type, run=None):
         """Swap the run to target_type. run(items, fn, label): how a step's elements are worked through - each call
-        a few elements at a time in its own transaction (VESDA Pipe Swap: ew_common.change_in_batches, 10 at a time
-        under a progress bar). Default: all at once, inside the caller's transaction."""
+        a batch at a time in its own transaction (VESDA Pipe Swap: one batch per pipe run - run_label - under a
+        progress bar). Default: all at once, inside the caller's transaction."""
         batched = run is not None       # each run() call commits (and so regenerates) on its own
         if run is None:
             def run(items, fn, label):
@@ -752,6 +793,7 @@ class Plan(object):
         watch = self._watch()
         self._watched = watch
         before = self._all_links(watch)
+        self._find_runs(watch, before)
         sampling_types = [(s, ec.eid(s), s.GetTypeId()) for s in self.sampling]
 
         # 1. Pipes: new type, same size. Every size is read before anything changes, the pipes take the new type,

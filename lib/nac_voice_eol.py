@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# nac_voice_eol module - version v2
+# nac_voice_eol module - version v3
 # Change log (last change first):
+#   v3 - Batches by group - Auto Circuit NAC v15 / Voice v15: EOL and circuit totals are set one batch per circuit
+#         (over 300 in parts, after a warning).
 #   v2 - Project rule (progress bar, max 10 at a time) - Auto Circuit NAC v14 / Voice v14: update() sets the EOL and
 #        circuit totals 10 values per transaction under a progress bar (ew_common.change_in_batches, one Undo);
 #        cancelling from the bar ends the tool (ec.ToolCancelled).
@@ -17,7 +19,7 @@ Every device on the circuit, by its device number (N1-2.3 is number 3):
                   Circuit Voltage = the voltage left at the device, point to point (see nac_voice_types).
 - Voice circuits: Circuit Wattage = the wattage (Wattage) of the devices numbered up to and including this one.
 Comments are left alone, apart from clearing an EOL estimate an older Address NAC wrote there."""
-from Autodesk.Revit.DB import Transaction, BuiltInParameter, BuiltInCategory
+from Autodesk.Revit.DB import BuiltInParameter, BuiltInCategory
 from Autodesk.Revit.DB.Electrical import Conduit
 
 import nac_voice_types as nv
@@ -35,21 +37,25 @@ def update(doc, touched, transaction_name, tool=None):
         return [], []
     circuits = circuits_of(doc, touched)
     changes, lines, problems = [], [], []
+    groups = []         # one batch per circuit
     for key in sorted(touched):
         members = circuits.get(key, [])
         if not members:
             continue
         kind, source, circuit = key
+        before = len(changes)
         mark_eol(kind, source, circuit, members, changes, lines, problems)
         if kind == "N":
             nac_totals(doc, source, circuit, members, changes, lines, problems)
         else:
             voice_totals(doc, source, circuit, members, changes, lines, problems)
+        if len(changes) > before:
+            groups.append(("%s%s-%s" % (kind, source, circuit), changes[before:]))
     if not changes:
         return lines, problems
 
-    done = ec.change_in_batches(doc, changes, lambda change: change[0].Set(change[1]), tool or transaction_name,
-                                "EOL and circuit totals", size=10, name=transaction_name)
+    done = ec.change_in_groups(doc, groups, lambda change: change[0].Set(change[1]), tool or transaction_name,
+                               "EOL and circuit totals", name=transaction_name)
     if done.cancelled:
         raise ec.ToolCancelled()
     if not done.ok:

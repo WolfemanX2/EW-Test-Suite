@@ -388,6 +388,49 @@ class CancelInsideLongWork(ChangeInBatches):
         ec.check_cancel(force=True)
 
 
+class Groups(ChangeInBatches):
+    """One batch per group; a group over 300 in parts of 300 after a 'may take longer' warning."""
+    def test_group_by_keeps_first_seen_order(self):
+        out = ec.group_by(["b1", "a1", "b2", "c1", "a2"], lambda t: t[0], label=lambda k: "Group " + k.upper())
+        self.assertEqual(out, [("Group B", ["b1", "b2"]), ("Group A", ["a1", "a2"]), ("Group C", ["c1"])])
+
+    def test_one_transaction_per_group(self):
+        res = ec.change_in_groups(None, [("Ceiling A", range(150)), ("Ceiling B", range(50))], lambda n: n,
+                                  "Tool", "moving")
+        self.assertTrue(res.ok)
+        self.assertEqual(len(res.results), 200)
+        self.assertEqual(revit_stand_ins.Scenario.names, ["Tool", "Tool - Ceiling A", "Tool - Ceiling B"])
+
+    def test_big_group_warns_and_splits(self):
+        asked = []
+        real = ec.alert
+        try:
+            ec.alert = lambda msg, **k: asked.append(msg) or ec.CONTINUE
+            res = ec.change_in_groups(None, [("Style X", range(700))], lambda n: n, "Tool", "moving")
+        finally:
+            ec.alert = real
+        self.assertTrue(res.ok)
+        self.assertEqual(len(asked), 1)
+        self.assertIn("may take longer than usual", asked[0])
+        self.assertEqual(revit_stand_ins.Scenario.names[1:], ["Tool - Style X (part 1 of 3)",
+                                                               "Tool - Style X (part 2 of 3)",
+                                                               "Tool - Style X (part 3 of 3)"])
+
+    def test_cancel_at_the_warning(self):
+        real_alert, real_confirm = ec.alert, ec.confirm_cancel
+        try:
+            ec.alert = lambda msg, **k: ec.CANCEL_TOOL
+            ec.confirm_cancel = lambda tool=None: True
+            res = ec.change_in_groups(None, [("X", range(301))], lambda n: n, "Tool", "x")
+            self.assertTrue(res.cancelled)
+            self.assertIsNone(ec.run_in_groups([("X", range(301))], lambda n: n, "Tool", "x"))
+        finally:
+            ec.alert, ec.confirm_cancel = real_alert, real_confirm
+
+    def test_read_groups(self):
+        self.assertEqual(ec.run_in_groups([("A", [1, 2]), ("B", [3])], lambda n: n * 10, "Tool", "x"), [10, 20, 30])
+
+
 class InOneChange(ChangeInBatches):
     """Several lists batched through run(), all in one group: done / cancelled / error, everything undone if not done."""
     def test_steps_run_several_lists(self):

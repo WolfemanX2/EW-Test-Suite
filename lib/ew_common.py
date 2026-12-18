@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v26
+# ew_common module - version v27
 # Change log (last change first):
+#   v27 - Batches by group (Auto Circuit, VESDA tools, Sheet Tools, QC Tools, Family QAQC, Template Cleanup):
+#         group_by, run_in_groups / change_in_groups (one batch per circuit / sheet / family ...; over GROUP_LIMIT
+#         300 in parts, after warn_large's "may take longer than usual"); in_one_change: one batch per run() call.
 #   v26 - Ceiling Grid Center v8 (project rule changed: batch sizes are chosen per tool): the 10-element cap on
 #         run_in_batches / change_in_batches / in_one_change is gone; MAX_BATCH (10) is only the default for changes.
 #   v25 - Fix (Ceiling Grid Center v6 and every tool with a progress bar): Cancel on a progress bar was only noticed
@@ -12,8 +15,6 @@
 #         tools: change_in_batches (a change made a batch at a time, each batch its own transaction inside one
 #         transaction group = one Undo, under a cancellable progress bar); MAX_BATCH = 10 caps every batch size;
 #         with_progress (one at a time, for jobs that may ask questions); ToolCancelled (cancel ends the tool).
-#   v22 - Family Placer v10 fix: Keyboard / ModifierKeys (shift_down) load WPF's PresentationCore themselves; the
-#         import failed ("cannot import name Keyboard") in tools that open no pyRevit window before importing.
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -47,7 +48,10 @@ with_progress        step(item) one at a time under a progress bar, for jobs tha
 ToolCancelled        raised when the user cancels the whole tool from a progress bar mid-job; the tool undoes its run
 check_cancel         call inside long work under those progress bars: a Cancel click is handled now, not only between
                      elements ("Cancel <tool>?" - Yes raises ToolCancelled)
-in_one_change        steps(run) in one transaction group: run(items, fn, label) batches each list (one Undo)
+in_one_change        steps(run) in one transaction group: each run(items, fn, label) list is one batch (one Undo)
+group_by             [(name, [items])] grouped by a key, in the order first seen
+run_in_groups / change_in_groups   one batch per group (a circuit, a sheet, a family ...); a group over GROUP_LIMIT
+                     (300) is done in parts of 300 after a "may take longer than usual" warning (warn_large)
 roll_back            roll back a transaction or group that is still open
 change_in_batches    the same for changing the model: each batch its own transaction, all in one transaction group
                      (one Undo); cancel or an error rolls the whole change back
@@ -815,28 +819,80 @@ def check_cancel(force=False):
         _ask_cancel(bar, _ACTIVE["tool"])
 
 
-def run_in_batches(items, work, tool, label, size=BATCH_SIZE, cache=None):
-    """[work(item) for each item], done size at a time under a pyRevit progress bar
-    ("<label> 3 of 12") so Revit keeps redrawing instead of going white. cache: a context manager factory (e.g.
-    conduit_trace.link_cache) opened for each batch, so what a batch remembers is let go before the next. Cancel on
-    the progress bar asks "Cancel <tool>?" - between elements, and inside long work that calls check_cancel; None
-    when the user cancels the tool, else the results in order."""
+GROUP_LIMIT = 300       # a group bigger than this is done in parts of this size (after a warning)
+CONTINUE = "Continue"
+
+
+def group_by(items, key, label=None):
+    """[(group label, [items])] - items grouped by key(item), groups in the order first seen. label(key) names a
+    group on the progress bar (default: the key as text)."""
+    groups, order = {}, []
+    for item in items:
+        k = key(item)
+        if k not in groups:
+            groups[k] = []
+            order.append(k)
+        groups[k].append(item)
+    return [((label(k) if label else u"%s" % k), groups[k]) for k in order]
+
+
+def _split(groups, limit):
+    """[(title, items)] batches: one per group; a group over limit in parts of limit ('<name> (part 2 of 3)')."""
+    out = []
+    for name, items in groups:
+        items = list(items)
+        if not items:
+            continue
+        if len(items) <= limit:
+            out.append((name, items))
+            continue
+        parts = (len(items) + limit - 1) // limit
+        for n in range(parts):
+            out.append((u"%s (part %d of %d)" % (name, n + 1, parts), items[n * limit:(n + 1) * limit]))
+    return out
+
+
+def warn_large(groups, tool, limit=GROUP_LIMIT):
+    """Groups bigger than limit: tell the user they're done in parts of limit and may take longer than usual.
+    True to go on; False when the user cancels the tool (Cancel asks "Cancel <tool>?" first)."""
+    big = [(name, len(items)) for name, items in groups if len(items) > limit]
+    if not big:
+        return True
+    lines = [u"%s: %d" % (name, n) for name, n in big[:10]]
+    if len(big) > 10:
+        lines.append(u"... and %d more" % (len(big) - 10))
+    while True:
+        answer = alert(u"%d group%s over %d elements - processing may take longer than usual." % (
+                           len(big), "" if len(big) == 1 else "s", limit),
+                       sub_msg=u"%s\n\nEach is done in parts of %d." % (u"\n".join(lines), limit),
+                       title=tool, options=[CONTINUE, CANCEL_TOOL])
+        if answer == CONTINUE:
+            return True
+        if confirm_cancel(tool):
+            return False
+
+
+def _bar_title(tool, label, batch, done, total):
+    return u"%s: %s - %s  (%d of %d)" % (tool, label, batch, done, total) if batch else \
+        u"%s: %s %d of %d" % (tool, label, done, total)
+
+
+def _read(batches, work, tool, label, cache):
+    """work(item) for each item of each batch, under one progress bar; None when the user cancels the tool."""
     from pyrevit import forms
     import System
-    items = list(items)
-    size = _batch_size(size)
-    total, results = len(items), []
+    total = sum(len(items) for _t, items in batches)
+    results = []
     try:
         with forms.ProgressBar(title="%s: %s" % (tool, label), cancellable=True) as bar:
             with _Active(bar, tool):
-                while len(results) < total:
-                    start = len(results)
+                for title, items in batches:
                     with (cache() if cache else _NoCache()):
-                        for k, item in enumerate(items[start:start + size]):
+                        for item in items:
                             check_cancel(force=True)
-                            bar.title = "%s: %s %d of %d" % (tool, label, start + k + 1, total)
+                            bar.title = _bar_title(tool, label, title, len(results) + 1, total)
                             results.append(work(item))
-                            bar.update_progress(start + k + 1, total)
+                            bar.update_progress(len(results), total)
                     try:
                         System.GC.Collect()         # let the batch's Revit objects go before the next
                     except Exception:
@@ -844,6 +900,27 @@ def run_in_batches(items, work, tool, label, size=BATCH_SIZE, cache=None):
     except ToolCancelled:
         return None
     return results
+
+
+def run_in_batches(items, work, tool, label, size=BATCH_SIZE, cache=None):
+    """[work(item) for each item], done size at a time under a pyRevit progress bar ("<label> 3 of 12") so Revit
+    keeps redrawing instead of going white. cache: a context manager factory (e.g. conduit_trace.link_cache) opened
+    for each batch, so what a batch remembers is let go before the next. Cancel on the progress bar asks "Cancel
+    <tool>?" - between elements, and inside long work that calls check_cancel; None when the user cancels the tool,
+    else the results in order."""
+    items = list(items)
+    size = _batch_size(size)
+    return _read([(None, items[i:i + size]) for i in range(0, len(items), size)], work, tool, label, cache)
+
+
+def run_in_groups(groups, work, tool, label, cache=None, limit=GROUP_LIMIT, warn=True):
+    """run_in_batches with one batch per group ([(name, [items])], e.g. from group_by): a family, a detector ...
+    A group over limit is done in parts of limit, after warning that it may take longer (warn). Results in order;
+    None when the user cancels the tool."""
+    groups = [(n, list(i)) for n, i in groups]
+    if warn and not warn_large(groups, tool, limit):
+        return None
+    return _read(_split(groups, limit), work, tool, label, cache)
 
 
 def with_progress(items, step, tool, label):
@@ -876,16 +953,21 @@ def roll_back(t):
         pass
 
 
-def in_one_change(doc, name, steps, tool, size=MAX_BATCH):
-    """steps(run) inside one transaction group named name (one Undo): run(items, fn, label) changes the items
-    size at a time under a progress bar and returns fn's results, so one change can work
-    through several lists. None when done; "cancelled" (the user cancelled from a bar) or the error text - either
-    way everything steps did is rolled back."""
+def in_one_change(doc, name, steps, tool, limit=GROUP_LIMIT):
+    """steps(run) inside one transaction group named name (one Undo): each run(items, fn, label) call is one batch
+    (one transaction - e.g. one style's lines), split into parts of limit when bigger (warned about once) - and
+    returns fn's results, so one change can work through several lists. None when done; "cancelled" (the user
+    cancelled from a bar) or the error text - either way everything steps did is rolled back."""
     from Autodesk.Revit.DB import TransactionGroup
     group = TransactionGroup(doc, name)
+    warned = [False]
 
     def run(items, fn, label):
-        done = change_in_batches(doc, items, fn, tool, label, size=size)
+        items = list(items)
+        done = change_in_groups(doc, [(label, items)], fn, tool, label, limit=limit,
+                                warn=not warned[0] and len(items) > limit)
+        if len(items) > limit:
+            warned[0] = True
         if done.cancelled:
             raise ToolCancelled()
         if not done.ok:
@@ -905,8 +987,8 @@ def in_one_change(doc, name, steps, tool, size=MAX_BATCH):
 
 
 class BatchResult(object):
-    """What change_in_batches returns: results (in item order) when done; cancelled when the user cancelled the
-    tool; error when a batch failed. Nothing was changed unless ok."""
+    """What change_in_batches / change_in_groups return: results (in item order) when done; cancelled when the user
+    cancelled the tool; error when a batch failed. Nothing was changed unless ok."""
     def __init__(self, results=None, cancelled=False, error=None):
         self.results, self.cancelled, self.error = results, cancelled, error
 
@@ -915,30 +997,25 @@ class BatchResult(object):
         return self.results is not None
 
 
-def change_in_batches(doc, items, work, tool, label, size=MAX_BATCH, quiet=None, name=None, cache=None):
-    """Change the model for each item, size at a time (default MAX_BATCH): work(item) runs inside a
-    transaction per batch, and every batch inside one transaction group, so the whole change is still one Undo
-    (named name, default the tool). A cancellable progress bar shows "<label> 11-20 of 45" and moves on every
-    element; Cancel (noticed between elements, and inside long work that calls check_cancel) asks "Cancel <tool>?"
-    and Yes rolls back everything done so far. An error in a batch also rolls everything back.
-    quiet: as for commit. cache: as for run_in_batches. Returns a BatchResult."""
+def _change(doc, batches, work, tool, label, quiet, name, cache):
+    """Each batch ([(title, items)]) in its own transaction, all in one transaction group (one Undo), under one
+    progress bar that moves per element. Cancel / an error roll everything back. A BatchResult."""
     from pyrevit import forms
     from Autodesk.Revit.DB import TransactionGroup
     import System
-    items = list(items)
-    size = _batch_size(size)
-    total, results = len(items), []
+    total = sum(len(items) for _t, items in batches)
+    results = []
     group = TransactionGroup(doc, name or tool)
     try:
         group.Start()
         with forms.ProgressBar(title="%s: %s" % (tool, label), cancellable=True) as bar:
             with _Active(bar, tool):
-                while len(results) < total:
+                for title, batch in batches:
                     check_cancel(force=True)
                     start = len(results)
-                    batch = items[start:start + size]
                     out = []
-                    bar.title = "%s: %s %d-%d of %d" % (tool, label, start + 1, start + len(batch), total)
+                    bar.title = _bar_title(tool, label, title, start + 1, total) if title else \
+                        "%s: %s %d-%d of %d" % (tool, label, start + 1, start + len(batch), total)
 
                     def do(batch=batch, out=out, start=start):
                         with (cache() if cache else _NoCache()):
@@ -947,8 +1024,9 @@ def change_in_batches(doc, items, work, tool, label, size=MAX_BATCH, quiet=None,
                                 bar.update_progress(start + len(out), total)
                                 check_cancel()
 
-                    error = commit(Transaction(doc, "%s %d-%d" % (name or tool, start + 1, start + len(batch))),
-                                   do, quiet)
+                    t_name = "%s - %s" % (name or tool, title) if title else \
+                        "%s %d-%d" % (name or tool, start + 1, start + len(batch))
+                    error = commit(Transaction(doc, t_name), do, quiet)
                     if error:
                         roll_back(group)
                         return BatchResult(error=error)
@@ -965,6 +1043,31 @@ def change_in_batches(doc, items, work, tool, label, size=MAX_BATCH, quiet=None,
     except Exception as ex:
         roll_back(group)
         return BatchResult(error=str(ex))
+
+
+def change_in_batches(doc, items, work, tool, label, size=MAX_BATCH, quiet=None, name=None, cache=None):
+    """Change the model for each item, size at a time (default MAX_BATCH): work(item) runs inside a transaction per
+    batch, and every batch inside one transaction group, so the whole change is still one Undo (named name, default
+    the tool). A cancellable progress bar shows "<label> 11-20 of 45" and moves on every element; Cancel (noticed
+    between elements, and inside long work that calls check_cancel) asks "Cancel <tool>?" and Yes rolls back
+    everything done so far. An error in a batch also rolls everything back.
+    quiet: as for commit. cache: as for run_in_batches. Returns a BatchResult."""
+    items = list(items)
+    size = _batch_size(size)
+    return _change(doc, [(None, items[i:i + size]) for i in range(0, len(items), size)], work, tool, label, quiet,
+                   name, cache)
+
+
+def change_in_groups(doc, groups, work, tool, label, quiet=None, name=None, cache=None, limit=GROUP_LIMIT,
+                     warn=True):
+    """change_in_batches with one batch (one transaction) per group - [(name, [items])], e.g. from group_by: a
+    circuit, a sheet, a family, a style. A group over limit (300) is done in parts of limit, after warning that
+    processing may take longer than usual (warn). Still one Undo; Cancel / an error roll it all back. A
+    BatchResult; results in item order."""
+    groups = [(n, list(i)) for n, i in groups]
+    if warn and not warn_large(groups, tool, limit):
+        return BatchResult(cancelled=True)
+    return _change(doc, _split(groups, limit), work, tool, label, quiet, name, cache)
 
 
 class _NoCache(object):

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# auto_circuit module - version v15
+# auto_circuit module - version v16
 # Change log (last change first):
+#   v16 - Batches by group - Auto Circuit SLC v16 / NAC v15 / Voice v15: tagging goes one batch per circuit / loop
+#         (circuit_of), the new conduit's Notification Circuit in one batch.
 #   v15 - Project rule (progress bar, max 10 at a time) - Auto Circuit SLC v15 / NAC v14 / Voice v14: SLC devices
 #         addressed after a route show a progress bar (still one per transaction); cancelling from any progress
 #         bar (routing, addressing, tagging) ends the tool and undoes the whole run (ec.ToolCancelled -> drop_run).
@@ -11,9 +13,6 @@
 #         pick_or_cancel / until_answered.
 #   v12 - Auto Circuit - SLC v12 / NAC v11 / Voice v11: Remember Choice on the questions about a type with no default (SLC
 #        kind / count, NAC / Voice device type, conduit type: choose_conduit_type) saves it on that type.
-#   v11 - Auto Circuit - SLC v11 / NAC v10 / Voice v10: after Readdress and Reroute and Readdress, asks whether to tag
-#         the devices addressed with the tag set in Auto Circuit Config's Device Tags (offer_tags, lib/device_tags);
-#         devices that already have that tag in the view are skipped.
 """Auto Circuit - SLC, Auto Circuit - NAC and Auto Circuit - Voice: one tool per kind of circuit, each running
 main(kind) with kind "SLC", "N" (NAC) or "V" (Voice). Shift+Click opens Auto Circuit Config.
 
@@ -358,9 +357,24 @@ def offer_tags(kind, cfg, session):
     label = (cfg.get("tags") or {}).get(kind)
     try:
         dt.offer(doc, revit.uidoc, elements, {dt.FIRE_ALARM: label}, TITLES[kind], CONFIG_NAME,
-                 save_label=lambda cat, picked: cc.save_tag(kind, picked))
+                 save_label=lambda cat, picked: cc.save_tag(kind, picked),
+                 group_of=lambda el: circuit_of(kind, el))      # one batch per circuit / loop
     except Exception as ex:
         ec.alert("Tagging stopped by an unexpected error: %s" % ex, title=TITLES[kind])
+
+
+ADDRESS_PARAMS = {"SLC": "SLC Address", "N": "NAC Address", "V": "Voice Address"}
+
+
+def circuit_of(kind, el):
+    """The circuit / loop a device's address puts it on, for batching: N1-2 (from N1-2.3), N1L2 (from N1L2M003)."""
+    text = (ec.named_value(el, ADDRESS_PARAMS[kind]) or "").strip()
+    if not text:
+        return "not addressed"
+    if kind == "SLC":
+        m = re.match(r"^(.*?L\d+)", text, re.IGNORECASE)
+        return m.group(1).upper() if m else text
+    return text.split(".")[0]
 
 
 def bind_session(kind, title):
@@ -889,8 +903,8 @@ def build_insert(doc, cfg, title, kind, insert, new, session, members):
             p = nva.nv.get_param(c, "Notification Circuit")
             if p is not None and not p.IsReadOnly:
                 p.Set(circuit_value)
-        done = ec.change_in_batches(doc, created, one, title, "conduit circuit", size=10,
-                                    name="%s: Notification Circuit on the new conduit" % title)
+        done = ec.change_in_groups(doc, [(circuit_value, created)], one, title, "conduit circuit",
+                                   name="%s: Notification Circuit on the new conduit" % title)
         if done.cancelled:
             raise ec.ToolCancelled()
         if done.ok:

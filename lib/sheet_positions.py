@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# sheet_positions module - version v6
+# sheet_positions module - version v7
 # Change log (last change first):
+#   v7 - Batches by group - Apply / Save / Sync Position, Reset View Title: sheet_of (the sheet a viewport is on), so
+#         the views are moved one batch per sheet.
 #   v6 - Save Position v3 / Apply Position v4 / Sync Positions v3: the Center / Bottom Center / corner anchors use the
 #        view's model crop region on the sheet (crop_on_sheet), not the viewport outline - the annotation crop and
 #        annotations past the crop no longer shift the view; the outline is used only when the crop region is off.
@@ -10,8 +12,6 @@
 #        a position can also hold the view title's spot on the sheet (title_point / title saved, moved by move_to).
 #   v3 - Grid Bubbles v4: model_to_sheet - where a model point lands on the sheet through a viewport (Model Origin now
 #        uses it), for fitting a view title to the grid ends.
-#   v2 - Apply Position v2 / Sheet Positions - Config v2: apply_edits (the table's renames, offsets and deletions,
-#        checked) and unassign.
 """Saved view positions on sheets, for the Sheet Tools panel (works in Revit 2022+).
 
 A saved position is a name, an anchor and a point on the sheet. The point is measured from the sheet's title block
@@ -418,6 +418,15 @@ def box_area(vp):
         return (b.MaximumPoint.X - b.MinimumPoint.X) * (b.MaximumPoint.Y - b.MinimumPoint.Y)
     except Exception:
         return 0.0
+
+
+def sheet_of(doc, vp):
+    """'Sheet A101 - First Floor Plan' - the sheet a viewport is on, to batch views by sheet."""
+    try:
+        sheet = doc.GetElement(vp.SheetId)
+        return "Sheet %s - %s" % (sheet.SheetNumber, sheet.Name)
+    except Exception:
+        return "Sheet"
 
 
 def label(doc, vp):

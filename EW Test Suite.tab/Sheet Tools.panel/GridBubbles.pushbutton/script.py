@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Grid Bubbles script - version v8
+# Grid Bubbles script - version v9
+# v9 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
+#      processing may take longer than usual: one batch per view
 # v8 - grids are adjusted 5 views per transaction and view titles fitted 10 per transaction, under progress bars (one
 #      Undo); cancelling undoes it all
 # v7 - cancel check reads "Cancel Grid Bubbles?" (Yes, Cancel / No, Continue)
@@ -12,7 +14,7 @@
 #      every grid seen in the view is done (v1 wrongly skipped grids near the crop edge); one click picks the view
 #      and moves straight on (no Finish)
 # v1 - new: grid bubbles on chosen sides of views placed on sheets, grid ends an optional sheet distance inside the crop
-__title__ = "Grid\nBubbles v8"
+__title__ = "Grid\nBubbles v9"
 __doc__ = ("Sets which sides of a view show grid and level bubbles, and where their ends go.\n\n"
            "Select one or more viewports on a sheet (or views / sheets in the Project Browser), or pick one when "
            "asked (one click; preselect to do several); with nothing selected in a plan, section or elevation, that "
@@ -29,7 +31,7 @@ __doc__ = ("Sets which sides of a view show grid and level bubbles, and where th
            "and / or the title a set distance on the sheet below the bottom of the view.")
 
 from pyrevit import revit, forms, script
-from Autodesk.Revit.DB import Transaction, TransactionGroup, Viewport, ViewSheet
+from Autodesk.Revit.DB import TransactionGroup, Viewport, ViewSheet
 from Autodesk.Revit.UI.Selection import ObjectType
 from Autodesk.Revit.Exceptions import OperationCanceledException
 
@@ -148,8 +150,8 @@ def main():
     group = TransactionGroup(doc, TITLE)
     group.Start()
     try:
-        # a few views per transaction (every grid and level in each) under a progress bar; cancel undoes it all
-        done = ec.change_in_batches(doc, views, one, TITLE, "adjusting grids", size=GRID_VIEW_BATCH)
+        # one batch per view (every grid and level in it) under a progress bar; cancel undoes it all
+        done = ec.change_in_groups(doc, [(job[1], [job]) for job in views], one, TITLE, "adjusting grids")
         if done.cancelled:
             group.RollBack()
             return
@@ -178,9 +180,6 @@ def main():
     finally:
         if group.HasStarted() and not group.HasEnded():
             group.Assimilate()
-
-
-GRID_VIEW_BATCH = 5    # views per transaction: each view adjusts every grid and level in it
 
 
 def fit_titles(views, reports):
@@ -219,8 +218,8 @@ def fit_titles(views, reports):
         out.append("%s: %s" % (name, "adjusted" if reason is None else "not adjusted - " + reason))
 
     # the grid changes are committed (and so regenerated) already: the viewport box and title follow the new ends
-    done = ec.change_in_batches(doc, placed, one, TITLE, "fitting view title", size=10,
-                                name="%s - view titles" % TITLE)
+    done = ec.change_in_groups(doc, [(job[1], [job]) for job in placed], one, TITLE, "fitting view titles",
+                               name="%s - view titles" % TITLE)       # one batch per view
     if done.cancelled:
         raise ec.ToolCancelled()
     if not done.ok:
