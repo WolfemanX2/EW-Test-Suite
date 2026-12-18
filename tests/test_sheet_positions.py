@@ -35,7 +35,17 @@ class BoxAnchors(unittest.TestCase):
 
     def test_reset_layout(self):
         # like a newly placed view: at the box's left edge, line as wide as the box, height kept
-        self.assertEqual(sp.reset_layout(1.0, 2.5, -0.04), (0.0, -0.04, 1.5))
+        # without the title's outline the height is kept
+        self.assertEqual(sp.reset_layout(1.0, 2.5, 3.0, -0.04), (0.0, -0.04, 1.5))
+
+    def test_reset_layout_moves_the_title_under_the_view(self):
+        # box bottom at y 3.0; the title's top is at 2.5 with offset -0.3: it moves up 0.5 so its top meets the box
+        ox, oy, length = sp.reset_layout(1.0, 2.5, 3.0, -0.3, label_top=2.5)
+        self.assertEqual((ox, length), (0.0, 1.5))
+        self.assertAlmostEqual(oy, 0.2)
+        # and with a gap it sits that much lower
+        _ox, oy, _l = sp.reset_layout(1.0, 2.5, 3.0, -0.3, label_top=2.5, gap=0.02)
+        self.assertAlmostEqual(oy, 0.18)
 
     def test_offset(self):
         self.assertEqual(sp.offset_to((1.0, 1.0), (1.5, 0.25)), (0.5, -0.75))

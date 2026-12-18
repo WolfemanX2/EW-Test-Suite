@@ -1,21 +1,22 @@
 # -*- coding: utf-8 -*-
-# Reset View Title script - version v3
+# Reset View Title script - version v4
+# v4 - the title also moves vertically: its top just under the bottom of the view's extents, as Revit places it;
+#      cancelling the pick or the Single / Multiple question asks "Cancel Reset View Title?"
 # v3 - batches by group instead of fixed counts; a group over 300 is done in parts of 300 after a warning that
 #      processing may take longer than usual: one batch per sheet
 # v2 - titles are reset 10 per transaction under a progress bar (one Undo); cancelling undoes it all
 # v1 - new: put view titles back as Revit does when a view is first placed - at the view's left edge, the title line
 #      as wide as the view on the sheet
-__title__ = "Reset\nView Title v3"
+__title__ = "Reset\nView Title v4"
 __doc__ = ("Puts view titles back the way Revit places them when a view is first dropped on a sheet: the title starts "
-           "at the left edge of the view and its line is stretched to the view's full width on the sheet. The "
-           "title's height below the view is kept.\n\n"
+           "at the left edge of the view, right under the bottom of the view's extents, and its line is stretched to "
+           "the view's full width on the sheet.\n\n"
            "Select viewports (or views / sheets in the Project Browser) first, or choose Select Single Instance / "
            "Select Multiple Instances and pick them on the sheet. Needs Revit 2022 or later.")
 
 from pyrevit import revit
 from Autodesk.Revit.DB import Viewport, ViewSheet
 from Autodesk.Revit.UI.Selection import ObjectType
-from Autodesk.Revit.Exceptions import OperationCanceledException
 
 import ew_common as ec              # shared helpers (lib/ew_common.py)
 import sheet_positions as sp        # viewports and titles (lib/sheet_positions.py)
@@ -33,19 +34,17 @@ def pick_viewports():
     if not isinstance(doc.ActiveView, ViewSheet):
         ec.alert("Open a sheet and pick viewports, or select views or sheets in the Project Browser.", title=TITLE)
         return []
-    several = ec.ask_single_or_multiple("View titles to reset:")
+    several = ec.ask_single_or_multiple("View titles to reset:", tool=TITLE)
     if several is None:
         return []
     only_viewports = ec.PickFilter(lambda e: isinstance(e, Viewport))
-    try:
-        if several:
-            refs = uidoc.Selection.PickObjects(ObjectType.Element, only_viewports,
-                                               "Pick the viewports whose titles to reset, then Finish")
-            return [doc.GetElement(r) for r in refs]
-        return [doc.GetElement(uidoc.Selection.PickObject(ObjectType.Element, only_viewports,
-                                                          "Pick the viewport whose title to reset"))]
-    except OperationCanceledException:
-        return []
+    if several:
+        refs = ec.pick_or_cancel(lambda: uidoc.Selection.PickObjects(
+            ObjectType.Element, only_viewports, "Pick the viewports whose titles to reset, then Finish"), TITLE)
+        return [doc.GetElement(r) for r in refs] if refs else []
+    ref = ec.pick_or_cancel(lambda: uidoc.Selection.PickObject(
+        ObjectType.Element, only_viewports, "Pick the viewport whose title to reset"), TITLE)
+    return [doc.GetElement(ref)] if ref else []
 
 
 def main():

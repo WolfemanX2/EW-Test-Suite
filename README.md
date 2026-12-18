@@ -172,7 +172,7 @@ Tools being replaced are kept in the **Obsolete** panel on the separate **EW Pro
 - The last sides, distances and title choices are remembered per user.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/ResetViewTitle.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/ResetViewTitle.pushbutton/icon.png" width="32" height="32" alt=""></picture> Reset View Title
-- Puts view titles back the way Revit places them when a view is first dropped on a sheet: the title starts at the view's left edge and its line runs the view's full width on the sheet; its height below the view is kept (Revit 2022+).
+- Puts view titles back the way Revit places them when a view is first dropped on a sheet: the title starts at the view's left edge with its top right under the bottom of the view's extents, and its line runs the view's full width on the sheet (Revit 2022+).
 - Select viewports (or views / sheets in the Project Browser) first, or choose Select Single Instance / Select Multiple Instances and pick them.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="EW%20Test%20Suite.tab/Sheet%20Tools.panel/ApplyAnnotationCrop.pushbutton/icon.dark.png"><img src="EW%20Test%20Suite.tab/Sheet%20Tools.panel/ApplyAnnotationCrop.pushbutton/icon.png" width="32" height="32" alt=""></picture> Apply Annotation Crop
@@ -395,11 +395,11 @@ share are in `lib/addressing_ui.py`.
 | Apply Position | v5 |
 | Sync Positions | v4 |
 | Sheet Positions - Config | v7 |
-| lib/sheet_positions.py | v6 |
+| lib/sheet_positions.py | v8 |
 | lib/sheet_positions_editor.py | v4 |
 | Grid Bubbles | v7 |
 | lib/grid_bubbles.py | v3 |
-| Reset View Title | v1 |
+| Reset View Title | v4 |
 | Apply Annotation Crop | v3 |
 | lib/annotation_crop.py | v1 |
 | lib/side_distances.py | v3 |

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# sheet_positions module - version v7
+# sheet_positions module - version v8
 # Change log (last change first):
+#   v8 - Reset View Title v4: reset_title also moves the title vertically - its top just under the bottom of the
+#        view's extents (the viewport box), measured with GetLabelOutline; reset_layout takes the title's top.
 #   v7 - Batches by group - Apply / Save / Sync Position, Reset View Title: sheet_of (the sheet a viewport is on), so
 #         the views are moved one batch per sheet.
 #   v6 - Save Position v3 / Apply Position v4 / Sync Positions v3: the Center / Bottom Center / corner anchors use the
@@ -10,8 +12,6 @@
 #        wide as the view on the sheet, as Revit does when a view is first placed.
 #   v4 - Save Position v2 / Apply Position v3 / Sync Positions v2 / Sheet Positions - Config v3: Bottom Center anchor;
 #        a position can also hold the view title's spot on the sheet (title_point / title saved, moved by move_to).
-#   v3 - Grid Bubbles v4: model_to_sheet - where a model point lands on the sheet through a viewport (Model Origin now
-#        uses it), for fitting a view title to the grid ends.
 """Saved view positions on sheets, for the Sheet Tools panel (works in Revit 2022+).
 
 A saved position is a name, an anchor and a point on the sheet. The point is measured from the sheet's title block
@@ -38,7 +38,8 @@ title_point          where a viewport's title sits on its sheet, measured from t
 crop_on_sheet        the view's model crop region on the sheet (min x, min y, max x, max y), or None
 anchor_point         the anchor of a viewport, in sheet coordinates measured from the sheet's reference point
 apply_edits          the Sheet Positions - Config table's changes applied to the data (renames, offsets, deletions)
-reset_title          the title at the view's left edge, its line as wide as the view (like a newly placed view)
+reset_title          the title at the view's left edge and just under it, its line as wide as the view (like a
+                     newly placed view)
 move_to              moves a viewport so its anchor sits on a saved position; None if it moved, else the reason
 viewports_from_selection   viewports from the selection: viewports, sheets (all their views) or views on sheets
 """
@@ -322,18 +323,29 @@ def title_offset(box_min, ref, title):
     return (title[0] + ref[0] - box_min[0], title[1] + ref[1] - box_min[1])
 
 
-def reset_layout(box_min_x, box_max_x, offset_y):
+TITLE_GAP = 0.0         # sheet feet between the bottom of the view's extents and the top of a reset title
+
+
+def reset_layout(box_min_x, box_max_x, box_min_y, offset_y, label_top=None, gap=TITLE_GAP):
     """(LabelOffset x, LabelOffset y, line length) of a newly placed view's title: at the left edge of the viewport
-    box, its line as wide as the box; the height is kept."""
+    box, its line as wide as the box, and its top gap below the bottom of the box. label_top: the title's current
+    top on the sheet (from GetLabelOutline); without it the height is kept."""
+    if label_top is not None:
+        offset_y += (box_min_y - gap) - label_top
     return 0.0, offset_y, max(box_max_x - box_min_x, 0.0)
 
 
 def reset_title(vp):
     """Puts vp's title back as Revit does for a newly placed view (inside a transaction): at the left edge of the
-    viewport box, its line as wide as the view on the sheet, its height kept. None if done, else the reason."""
+    viewport box with its top just under the box, its line as wide as the view on the sheet. None if done, else
+    the reason."""
     try:
         box, off = vp.GetBoxOutline(), vp.LabelOffset
-        ox, oy, length = reset_layout(box.MinimumPoint.X, box.MaximumPoint.X, off.Y)
+        try:
+            label_top = vp.GetLabelOutline().MaximumPoint.Y      # Revit 2022+
+        except Exception:
+            label_top = None
+        ox, oy, length = reset_layout(box.MinimumPoint.X, box.MaximumPoint.X, box.MinimumPoint.Y, off.Y, label_top)
         vp.LabelOffset = XYZ(ox, oy, off.Z)
         vp.LabelLineLength = length
     except Exception as ex:
