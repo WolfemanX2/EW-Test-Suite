@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# conduit_trace module - version v16
+# conduit_trace module - version v17
 # Change log (last change first):
+#   v17 - Fix (Cancel on progress bars - Auto Circuit, VESDA tools, risers): connected_elements calls
+#         ec.check_cancel, so a Cancel click is handled during a long trace, not only after it.
 #   v16 - Optimization check (Auto-Aspire v28 / VESDA Sampling Address v26 / VESDA Pipe Swap v21): the 1/2" check
 #         only looks at pipe-type elements (pipes, flex, fittings, accessories, devices, equipment, generic
 #         models) instead of everything in the box; piping_connectors remembered inside a link_cache.
@@ -12,9 +14,6 @@
 #   v13 - VESDA Pipe Swap v17 / VESDA Sampling Address v19 / Auto-Aspire v17: with the piping domain, a shared
 #         family nested in another family is never part of a run - an element joined to it (or found by the 1"
 #         check) counts as joined to the family it's nested in, and a family's own nested parts are left out.
-#   v12 - Code audit (VESDA Sampling Address v12 / Auto-Aspire v12): link_cache() - inside it
-#         connected_elements answers a repeat question from memory (the 1" check searches the model, and the
-#         VESDA traces ask about the same elements many times); only for read-only traces.
 """Follows conduit from one device to the devices downstream of it, in order of connection.
 
 The one copy of the conduit tracing: used by Address NAC / Voice, Address SLC (through slc_addressing),
@@ -289,6 +288,7 @@ def connected_elements(el, domain=CONDUIT, gap=None):
     key = (own, str(domain), gap)
     if _links is not None and key in _links:
         return [list(g) for g in _links[key]]
+    ec.check_cancel()       # every trace passes here: a Cancel click on the tool's progress bar is handled mid-trace
     groups, origins, parts = [], [], []
     ports = piping_connectors(el) if domain == PIPING else [(el, c) for c in conduit_connectors(el, domain)]
     for part, c in ports:

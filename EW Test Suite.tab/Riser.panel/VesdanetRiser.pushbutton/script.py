@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-# VESDANET Riser script - version v12
+# VESDANET Riser script - version v13
+# v13 - fix: Cancel on the progress bar is handled while a long circuit is being drawn (it waited until the circuit
+#      was finished)
 # v12 - code audit: stacking power supplies reads each device type's name once instead of once per device in the
 #      model; unused setting removed
 # v11 - each circuit's one-line is drawn in its own transaction under a progress bar (still one Undo); cancelling
 #      from the bar undoes the riser
-__title__ = "VESDANET\nRiser v12"
+__title__ = "VESDANET\nRiser v13"
 __doc__ = ("Devices created in an earlier phase than the view's (from a drafting view - Update - the Current phase set in Riser - Config, or you are asked, with a switch to keep your choice as that default) - you are asked whether to draw everything shown for them halftone (symbols, keynotes, callouts and leaders, address text, Panel # text, stacked symbols).\n\n"
            "Works like SLC Riser, with its own name, symbol table and drawing settings (VESDANET Riser tab of Riser - Config) and VESDANET RISER / VESDANET RETURN in place of SLC RISER / SLC RETURN - but no SLC address is read. Each type in the VESDANET Riser table has a Role (Set Role For Selected... / double-click the Role cell): Detector (no role counts as a Detector) or Power Supply. The detectors on the conduit are drawn on the line purely in order of connection (a split taken shortest branch first); every circuit is VN1 (loop 1, grouped <PANEL #> - Loop VN1). A power supply under or next to a drawn detector in the model (within 3' in plan, level with it or up to 10' below; no conduit needed) is stacked on it, its symbol's bottom edge on the detector symbol's top edge: from the line up, detector symbol, power supply symbol, detector Panel #, power supply Panel #. Where the rest of this text speaks of SLC addresses and loops, read it this way.\n\n"
            "Draws a one-line VESDANET riser diagram in a new drafting view named "

@@ -344,6 +344,50 @@ class ChangeInBatches(RunInBatches):
         self.assertIn("boom", res.error)
 
 
+class CancelInsideLongWork(ChangeInBatches):
+    """A Cancel click during one long element is handled by check_cancel inside it, not only after it."""
+    def _long_work(self, clicked_at):
+        seen = []
+
+        def work(n):
+            for step in range(100):                 # a long element: check_cancel inside its loop
+                if n == clicked_at and step == 50:
+                    self.bars[-1].cancelled = True  # the user clicks Cancel halfway through this element
+                ec.check_cancel(force=True)
+                seen.append((n, step))
+            return n
+        return work, seen
+
+    def test_yes_stops_inside_the_element(self):
+        real = ec.confirm_cancel
+        try:
+            ec.confirm_cancel = lambda tool=None: True
+            work, seen = self._long_work(2)
+            self.assertIsNone(ec.run_in_batches(range(5), work, "Tool", "reading"))
+            self.assertEqual(seen[-1], (2, 49))     # stopped at the click, not at the end of element 2
+            work, seen = self._long_work(1)
+            res = ec.change_in_batches(None, range(5), work, "Tool", "moving")
+            self.assertTrue(res.cancelled)
+            self.assertEqual(seen[-1], (1, 49))
+            work, seen = self._long_work(0)
+            self.assertEqual(ec.with_progress(range(3), work, "Tool", "x"), "cancelled")
+        finally:
+            ec.confirm_cancel = real
+
+    def test_no_continue_carries_on(self):
+        real = ec.confirm_cancel
+        try:
+            ec.confirm_cancel = lambda tool=None: False
+            work, seen = self._long_work(1)
+            self.assertEqual(ec.run_in_batches(range(3), work, "Tool", "reading"), [0, 1, 2])
+            self.assertEqual(len(seen), 300)
+        finally:
+            ec.confirm_cancel = real
+
+    def test_no_bar_open_is_a_no_op(self):
+        ec.check_cancel(force=True)
+
+
 class InOneChange(ChangeInBatches):
     """Several lists batched through run(), all in one group: done / cancelled / error, everything undone if not done."""
     def test_steps_run_several_lists(self):

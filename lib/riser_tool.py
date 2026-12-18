@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# riser_tool module - version v47
+# riser_tool module - version v48
 # Change log (last change first):
+#   v48 - Fix (SLC Riser v70 / NAC Riser v40 / VESDANET Riser v13): draw calls ec.check_cancel per symbol, so Cancel
+#         on the progress bar is handled while a long circuit is drawn, not only after it.
 #   v47 - Code audit (SLC Riser v69 / NAC Riser v39 / VESDANET Riser v12): nearby_devices reads each device type's
 #         'Family : Type' once (it read it for every Fire Alarm Device in the model) and skips drawn devices first.
 #   v46 - Project rule (progress bar, max 10 at a time) - SLC Riser v69 / NAC Riser v39 / VESDANET Riser v11: each
@@ -10,8 +12,6 @@
 #   v44 - SLC / NAC / VESDANET Riser: cancel check: closing or Esc on a popup that ends the tool asks 'Cancel <tool>?'
 #         (Cancel the Tool / Go Back) first, via ew_common's choose / select_from_list / ask_string / pick_or_cancel /
 #         until_answered (the layout review window too).
-#   v43 - SLC Riser v66 / NAC Riser v36 / VESDANET Riser v8: from a drafting view the current phase is Riser - Config's
-#         (current_phase) or asked - with a switch to keep it as the default (reference_phase, save_current_phase).
 """The one-line riser engine: pick the head end and the first device, trace the conduit, check the device count,
 choose the view, place the head end detail (NEX2-DETAIL-RISER), draw each circuit's one-line, group it and lock it
 to the head end's numbered reference line.
@@ -2268,6 +2268,7 @@ def draw(view, plan, node_symbol, type_id, line_h, above_type_id=None, created=N
         return None
 
     for x, y, n in plan["symbols"]:
+        ec.check_cancel()       # a long circuit: a Cancel click on the progress bar is handled mid-circuit
         try:
             inst = doc.Create.NewFamilyInstance(XYZ(x, y, 0), node_symbol[n], view)
             made_ids(made, inst)
@@ -3800,7 +3801,8 @@ def _riser_draw(r):
 
         jobs = list(enumerate(zip(r.rows, r.origins, r.lock_refs), start=1))
         if ec.with_progress(jobs, draw_one, TITLE, "drawing circuit") == "cancelled":
-            tg.RollBack()
+            ec.roll_back(open_t.get("t"))   # cancelled mid-circuit: that circuit's transaction first
+            ec.roll_back(tg)
             r.undo_view()
             return None             # cancelled by the user (Update Panel then undoes the whole panel)
         tg.Assimilate()

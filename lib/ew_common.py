@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v24
+# ew_common module - version v25
 # Change log (last change first):
+#   v25 - Fix (Ceiling Grid Center v6 and every tool with a progress bar): Cancel on a progress bar was only noticed
+#         between elements - a long element held the click. check_cancel (called inside long work) pumps the bar
+#         and asks "Cancel <tool>?"; change_in_batches moves the bar per element; commit rolls back on ToolCancelled.
 #   v24 - Code audit (Line Audit v16 / Text Style Audit v3 / VESDA Pipe Swap v23): in_one_change (steps that batch
 #         several lists through change_in_batches, all one Undo) and roll_back - each tool had its own copy.
 #   v23 - Project rule (progress bar, no more than 10 elements at a time) - Ceiling Grid Center v4 and the other
@@ -11,8 +14,6 @@
 #         import failed ("cannot import name Keyboard") in tools that open no pyRevit window before importing.
 #   v21 - Align Annotations v1: rect_of_points / rect_in_view / annotation_rects - an annotation's extents in the
 #         view's own 2D coordinates, leaders left out (moved here from lib/duplicate_tags.py, now shared).
-#   v20 - Auto-Aspire v27: run_in_batches - work through many items a few at a time (5) under a cancellable pyRevit
-#         progress bar, with a fresh cache per batch and memory let go between batches (Revit stays responsive).
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -44,6 +45,8 @@ run_in_batches       work through many items a few at a time (5, never more than
                      progress bar - for reading / checking elements
 with_progress        step(item) one at a time under a progress bar, for jobs that save per element and may ask questions
 ToolCancelled        raised when the user cancels the whole tool from a progress bar mid-job; the tool undoes its run
+check_cancel         call inside long work under those progress bars: a Cancel click is handled now, not only between
+                     elements ("Cancel <tool>?" - Yes raises ToolCancelled)
 in_one_change        steps(run) in one transaction group: run(items, fn, label) batches each list (one Undo)
 roll_back            roll back a transaction or group that is still open
 change_in_batches    the same for changing the model: each batch its own transaction, all in one transaction group
@@ -454,6 +457,14 @@ def commit(t, work, quiet=None):
         except Exception:
             pass
         return str(ex)
+    except BaseException:
+        # ToolCancelled (the user cancelled from a progress bar mid-change): never leave the transaction open
+        try:
+            if t.GetStatus() == TransactionStatus.Started:
+                t.RollBack()
+        except Exception:
+            pass
+        raise
     finally:
         if answerer is not None:
             try:
@@ -742,42 +753,97 @@ def _batch_size(size):
     return max(1, min(int(size or BATCH_SIZE), MAX_BATCH))
 
 
+class ToolCancelled(BaseException):
+    """Raised when the user cancels the whole tool from a progress bar (and confirmed "Cancel <tool>?") in the middle
+    of a long job: the tool's top level catches it and undoes the run. A BaseException so the tools' own
+    'except Exception' clauses don't swallow it."""
+
+
+# The progress bar open now (run_in_batches / with_progress / change_in_batches), for check_cancel.
+_ACTIVE = {"bar": None, "tool": None, "last": 0.0}
+PUMP_SECONDS = 0.25     # how often check_cancel lets the bar handle a click (cheap; a click waits at most this long)
+
+
+class _Active(object):
+    """with _Active(bar, tool): check_cancel answers for this bar (the one opened before it comes back after)."""
+    def __init__(self, bar, tool):
+        self.bar, self.tool = bar, tool
+
+    def __enter__(self):
+        self.outer = (_ACTIVE["bar"], _ACTIVE["tool"])
+        _ACTIVE["bar"], _ACTIVE["tool"] = self.bar, self.tool
+        return self
+
+    def __exit__(self, *args):
+        _ACTIVE["bar"], _ACTIVE["tool"] = self.outer
+        return False
+
+
+def _pump(bar):
+    """Let the progress bar's window handle what is waiting (a click on Cancel): pyRevit's bar only does that when
+    it is updated, so a long element otherwise holds the click until it finishes."""
+    try:
+        bar.update_progress(getattr(bar, "new_value", 0), getattr(bar, "max_value", 1) or 1)
+    except Exception:
+        pass
+
+
+def _ask_cancel(bar, tool):
+    """Cancel was clicked: "Cancel <tool>?" - raises ToolCancelled on Yes; No, Continue clears the click."""
+    if confirm_cancel(tool):
+        raise ToolCancelled()
+    try:
+        bar.cancelled = False
+        bar.cancel_b.Content = "Cancel"
+    except Exception:
+        pass
+
+
+def check_cancel(force=False):
+    """Call from inside long work under one of these progress bars (a heavy element, a long loop): a click on Cancel
+    is handled now - not only between elements - and asks "Cancel <tool>?": Yes raises ToolCancelled, No, Continue
+    carries on. Does nothing (cheaply) when no bar is open; the bar is pumped at most every PUMP_SECONDS."""
+    bar = _ACTIVE["bar"]
+    if bar is None:
+        return
+    import time
+    now = time.time()
+    if force or now - _ACTIVE["last"] >= PUMP_SECONDS:
+        _ACTIVE["last"] = now
+        _pump(bar)
+    if getattr(bar, "cancelled", False):
+        _ask_cancel(bar, _ACTIVE["tool"])
+
+
 def run_in_batches(items, work, tool, label, size=BATCH_SIZE, cache=None):
     """[work(item) for each item], done size at a time (never more than MAX_BATCH) under a pyRevit progress bar
     ("<label> 3 of 12") so Revit keeps redrawing instead of going white. cache: a context manager factory (e.g.
     conduit_trace.link_cache) opened for each batch, so what a batch remembers is let go before the next. Cancel on
-    the progress bar asks "Cancel <tool>?"; None when the user cancels the tool, else the results in order."""
+    the progress bar asks "Cancel <tool>?" - between elements, and inside long work that calls check_cancel; None
+    when the user cancels the tool, else the results in order."""
     from pyrevit import forms
     import System
     items = list(items)
     size = _batch_size(size)
     total, results = len(items), []
-    while len(results) < total:
-        cancelled = False
+    try:
         with forms.ProgressBar(title="%s: %s" % (tool, label), cancellable=True) as bar:
-            while len(results) < total and not cancelled:
-                start = len(results)
-                with (cache() if cache else _NoCache()):
-                    for k, item in enumerate(items[start:start + size]):
-                        if bar.cancelled:
-                            cancelled = True
-                            break
-                        bar.title = "%s: %s %d of %d" % (tool, label, start + k + 1, total)
-                        results.append(work(item))
-                        bar.update_progress(start + k + 1, total)
-                try:
-                    System.GC.Collect()         # let the batch's Revit objects go before the next
-                except Exception:
-                    pass
-        if cancelled and confirm_cancel(tool):
-            return None
+            with _Active(bar, tool):
+                while len(results) < total:
+                    start = len(results)
+                    with (cache() if cache else _NoCache()):
+                        for k, item in enumerate(items[start:start + size]):
+                            check_cancel(force=True)
+                            bar.title = "%s: %s %d of %d" % (tool, label, start + k + 1, total)
+                            results.append(work(item))
+                            bar.update_progress(start + k + 1, total)
+                    try:
+                        System.GC.Collect()         # let the batch's Revit objects go before the next
+                    except Exception:
+                        pass
+    except ToolCancelled:
+        return None
     return results
-
-
-class ToolCancelled(BaseException):
-    """Raised when the user cancels the whole tool from a progress bar (and confirmed "Cancel <tool>?") in the middle
-    of a long job: the tool's top level catches it and undoes the run. A BaseException so the tools' own
-    'except Exception' clauses don't swallow it."""
 
 
 def with_progress(items, step, tool, label):
@@ -786,21 +852,18 @@ def with_progress(items, step, tool, label):
     Returns "done", "stopped" (step returned False) or "cancelled" (the user cancelled the tool from the bar)."""
     from pyrevit import forms
     items = list(items)
-    total, k = len(items), 0
-    while k < total:
-        cancelled = False
+    total = len(items)
+    try:
         with forms.ProgressBar(title="%s: %s" % (tool, label), cancellable=True) as bar:
-            while k < total:
-                if bar.cancelled:
-                    cancelled = True
-                    break
-                bar.title = "%s: %s %d of %d" % (tool, label, k + 1, total)
-                if step(items[k]) is False:
-                    return "stopped"
-                k += 1
-                bar.update_progress(k, total)
-        if cancelled and confirm_cancel(tool):
-            return "cancelled"
+            with _Active(bar, tool):
+                for k, item in enumerate(items):
+                    check_cancel(force=True)
+                    bar.title = "%s: %s %d of %d" % (tool, label, k + 1, total)
+                    if step(item) is False:
+                        return "stopped"
+                    bar.update_progress(k + 1, total)
+    except ToolCancelled:
+        return "cancelled"
     return "done"
 
 
@@ -855,8 +918,9 @@ class BatchResult(object):
 def change_in_batches(doc, items, work, tool, label, size=MAX_BATCH, quiet=None, name=None, cache=None):
     """Change the model for each item, size at a time (never more than MAX_BATCH): work(item) runs inside a
     transaction per batch, and every batch inside one transaction group, so the whole change is still one Undo
-    (named name, default the tool). A cancellable progress bar shows "<label> 11-20 of 45"; Cancel asks "Cancel
-    <tool>?" and Yes rolls back everything done so far. An error in a batch also rolls everything back.
+    (named name, default the tool). A cancellable progress bar shows "<label> 11-20 of 45" and moves on every
+    element; Cancel (noticed between elements, and inside long work that calls check_cancel) asks "Cancel <tool>?"
+    and Yes rolls back everything done so far. An error in a batch also rolls everything back.
     quiet: as for commit. cache: as for run_in_batches. Returns a BatchResult."""
     from pyrevit import forms
     from Autodesk.Revit.DB import TransactionGroup
@@ -865,47 +929,41 @@ def change_in_batches(doc, items, work, tool, label, size=MAX_BATCH, quiet=None,
     size = _batch_size(size)
     total, results = len(items), []
     group = TransactionGroup(doc, name or tool)
-
-    def undo_all():
-        roll_back(group)
-
     try:
         group.Start()
-        while len(results) < total:
-            cancelled = False
-            with forms.ProgressBar(title="%s: %s" % (tool, label), cancellable=True) as bar:
-                while len(results) < total and not cancelled:
-                    if bar.cancelled:
-                        cancelled = True
-                        break
+        with forms.ProgressBar(title="%s: %s" % (tool, label), cancellable=True) as bar:
+            with _Active(bar, tool):
+                while len(results) < total:
+                    check_cancel(force=True)
                     start = len(results)
                     batch = items[start:start + size]
                     out = []
                     bar.title = "%s: %s %d-%d of %d" % (tool, label, start + 1, start + len(batch), total)
 
-                    def do(batch=batch, out=out):
+                    def do(batch=batch, out=out, start=start):
                         with (cache() if cache else _NoCache()):
                             for item in batch:
                                 out.append(work(item))
+                                bar.update_progress(start + len(out), total)
+                                check_cancel()
 
                     error = commit(Transaction(doc, "%s %d-%d" % (name or tool, start + 1, start + len(batch))),
                                    do, quiet)
                     if error:
-                        undo_all()
+                        roll_back(group)
                         return BatchResult(error=error)
                     results.extend(out)
-                    bar.update_progress(len(results), total)
                     try:
                         System.GC.Collect()
                     except Exception:
                         pass
-            if cancelled and confirm_cancel(tool):
-                undo_all()
-                return BatchResult(cancelled=True)
         group.Assimilate()
         return BatchResult(results=results)
+    except ToolCancelled:
+        roll_back(group)
+        return BatchResult(cancelled=True)
     except Exception as ex:
-        undo_all()
+        roll_back(group)
         return BatchResult(error=str(ex))
 
 
