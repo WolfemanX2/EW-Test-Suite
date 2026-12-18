@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-# Ceiling Grid Center script - version v6
+# Ceiling Grid Center script - version v7
+# v7 - a view with no work plane gets its associated level as the work plane before tile corners are picked (it
+#      stopped with 'no work plane set in view'); with families of more than one family selected, a list of the
+#      family names asks which to adjust; annotation objects (generic annotations, detail items, anything
+#      view-specific) are left out
 # v6 - Find Grid Automatically is back to v2's method: each ceiling's grid lines are measured once, near its first
 #      family, and matched to its pattern (the per-family measuring was too heavy); ceilings are measured 5 at a
 #      time; Cancel on the progress bar is handled while a ceiling is being measured
@@ -15,7 +19,7 @@
 #      ceiling whose pattern can't be used says why in the summary
 # v1 - new: moves selected families to the center of the linked ceiling tile they sit in; the grid is read from the
 #      linked ceiling's pattern and hatch lines, or from two tile corners the user picks; review list before moving
-__title__ = "Ceiling Grid\nCenter v6"
+__title__ = "Ceiling Grid\nCenter v7"
 __doc__ = ("Moves selected families to the center of the ceiling tile they sit in, on a ceiling grid from a linked "
            "model.\n\n"
            "Select the families first, or choose Select Single Instance / Select Multiple Instances (an element or "
@@ -31,7 +35,7 @@ __doc__ = ("Moves selected families to the center of the ceiling tile they sit i
 
 from pyrevit import revit, script
 from Autodesk.Revit.DB import (Transaction, ElementId, ElementTransformUtils, XYZ, FamilyInstance, LocationPoint,
-                               ViewPlan)
+                               ViewPlan, SketchPlane, CategoryType)
 from Autodesk.Revit.UI.Selection import ObjectType, ObjectSnapTypes
 from pyrevit import forms
 from System.Collections.Generic import List
@@ -55,8 +59,63 @@ def fmt(feet):
 
 
 def movable(el):
-    """A family instance placed at a point (what this tool can move)."""
-    return isinstance(el, FamilyInstance) and isinstance(el.Location, LocationPoint)
+    """A model family instance placed at a point (what this tool can move). Annotation objects - generic
+    annotations, detail items, anything view-specific or in an annotation category - are left out."""
+    try:
+        if not isinstance(el, FamilyInstance) or not isinstance(el.Location, LocationPoint) or el.ViewSpecific:
+            return False
+        return el.Category is not None and el.Category.CategoryType == CategoryType.Model
+    except Exception:
+        return False
+
+
+def family_name(el):
+    try:
+        return el.Symbol.Family.Name
+    except Exception:
+        return ec.family_key(doc, el).split(" : ")[0]
+
+
+class FamilyChoice(object):
+    def __init__(self, name, elements):
+        self.family, self.elements = name, elements
+        self.name = "%s  (%d selected)" % (name, len(elements))
+
+
+def choose_families(elements):
+    """Selected families of more than one family: the user ticks which families to adjust (all ticked to start).
+    The elements of the ticked families; None when the tool is cancelled."""
+    by_name = {}
+    for el in elements:
+        by_name.setdefault(family_name(el), []).append(el)
+    if len(by_name) < 2:
+        return elements
+    choices = [FamilyChoice(n, by_name[n]) for n in sorted(by_name, key=lambda n: n.lower())]
+    items = [forms.TemplateListItem(c, checked=True, name_attr="name") for c in choices]
+    picked = ec.select_from_list(items, title="%s: families to adjust (%d families in the selection)"
+                                 % (TITLE, len(choices)), multiselect=True, button_name="Adjust", tool=TITLE)
+    if not picked:
+        return None
+    keep = set(c.family for c in picked)
+    return [el for el in elements if family_name(el) in keep]
+
+
+def ensure_work_plane(view):
+    """Picking a point needs a work plane: a view without one gets its level's plane (the view's associated level),
+    in its own small transaction. None when it has one (or now does), else the reason."""
+    try:
+        if view.SketchPlane is not None:
+            return None
+    except Exception:
+        pass
+    level = view.GenLevel
+    if level is None:
+        return "the view has no associated level to set as its work plane"
+
+    def work():
+        view.SketchPlane = SketchPlane.Create(doc, level.Id)
+    error = ec.commit(Transaction(doc, "%s - work plane" % TITLE), work)
+    return ("its work plane couldn't be set to %s: %s" % (level.Name, error)) if error else None
 
 
 def select(ids):
@@ -67,8 +126,9 @@ def select(ids):
 def get_elements():
     """The families to center (top-level instances, once each); None when the tool is cancelled."""
     pre = [doc.GetElement(i) for i in uidoc.Selection.GetElementIds()]
-    pre = [ec.resolve_pick(e, movable) for e in pre if e is not None]
-    picked = [p for p in pre if p is not None]
+    pre = [ec.resolve_pick(e, movable) for e in pre if e is not None]      # a tag stands for its family
+    picked = [p for p in pre if p is not None]                              # annotation objects are left out
+    preselected = bool(picked)
     if not picked:
         multiple = ec.ask_single_or_multiple("%s: which families to center on the ceiling grid?" % TITLE, TITLE)
         if multiple is None:
@@ -94,6 +154,10 @@ def get_elements():
         if ec.eid_int(root.Id) not in seen:
             seen.add(ec.eid_int(root.Id))
             out.append(root)
+    if preselected:
+        out = choose_families(out)          # more than one family selected: which ones to adjust
+        if out is None:
+            return None
     if out:
         select(ec.with_tags(doc, out, doc.ActiveView))       # highlight the pick with its tags
     return out
@@ -159,6 +223,10 @@ def pick_corners(lc, elements, reason):
         if not answer:
             return False
         if answer == SKIP_CEILING:
+            return True
+        why = ensure_work_plane(doc.ActiveView)
+        if why:
+            ec.alert("A point can't be picked in this view: %s." % why, title=TITLE)
             return True
         word = "tile group" if grouped else "tile"
         p1 = ec.pick_or_cancel(lambda: uidoc.Selection.PickPoint(
