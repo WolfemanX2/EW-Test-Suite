@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# Ceiling Grid Center script - version v8
+# Ceiling Grid Center script - version v9
+# v9 - batches follow the ceilings: each ceiling is measured, and its families moved, as one batch (e.g. 150 families
+#      on one ceiling, then 50 on the next) instead of a fixed 50
 # v8 - batches of 50: ceilings are measured and families moved 50 at a time (was 5)
 # v7 - a view with no work plane gets its associated level as the work plane before tile corners are picked (it
 #      stopped with 'no work plane set in view'); with families of more than one family selected, a list of the
@@ -20,7 +22,7 @@
 #      ceiling whose pattern can't be used says why in the summary
 # v1 - new: moves selected families to the center of the linked ceiling tile they sit in; the grid is read from the
 #      linked ceiling's pattern and hatch lines, or from two tile corners the user picks; review list before moving
-__title__ = "Ceiling Grid\nCenter v8"
+__title__ = "Ceiling Grid\nCenter v9"
 __doc__ = ("Moves selected families to the center of the ceiling tile they sit in, on a ceiling grid from a linked "
            "model.\n\n"
            "Select the families first, or choose Select Single Instance / Select Multiple Instances (an element or "
@@ -192,7 +194,7 @@ class _Scratch(object):
 
 def read_auto(view, groups):
     """Measure each ceiling's grid lines once, near its first family (dimensions made and thrown away again), and
-    match them to its pattern - BATCH_SIZE ceilings at a time under a progress bar. Sets lc.grid. False when the
+    match them to its pattern - one ceiling per batch under a progress bar. Sets lc.grid. False when the
     tool is cancelled."""
     def measure(job):
         lc, elements = job
@@ -203,7 +205,7 @@ def read_auto(view, groups):
             lc.grid = None
         return True
 
-    return ec.run_in_batches(groups, measure, TITLE, "measuring ceiling grid", size=BATCH_SIZE,
+    return ec.run_in_batches(groups, measure, TITLE, "measuring ceiling grid", size=1,
                              cache=_Scratch) is not None
 
 
@@ -248,9 +250,6 @@ def pick_corners(lc, elements, reason):
                 continue
         lc.grid = grid
         return True
-
-
-BATCH_SIZE = 50        # ceilings measured / families moved per batch
 
 
 class Move(object):
@@ -336,10 +335,22 @@ def main():
     pinned = [m for m in picked if m.el.Pinned]
     todo = [m for m in picked if not m.el.Pinned]
 
-    # BATCH_SIZE families per transaction under a progress bar, one Undo; cancelling undoes it all
-    done = ec.change_in_batches(doc, todo, lambda m: ElementTransformUtils.MoveElement(doc, m.el.Id,
-                                                                                    XYZ(m.dx, m.dy, 0)),
-                                TITLE, "moving family", size=BATCH_SIZE)
+    # Batches follow the ceilings: each ceiling's families are moved in one transaction (e.g. 150 on one ceiling,
+    # then 50 on the next), under a progress bar; still one Undo, and cancelling undoes it all.
+    by_ceiling, order = {}, []
+    for m in todo:
+        if m.lc.key not in by_ceiling:
+            by_ceiling[m.lc.key] = []
+            order.append(m.lc.key)
+        by_ceiling[m.lc.key].append(m)
+
+    def move_ceiling(moves):
+        for m in moves:
+            ec.check_cancel()           # a big ceiling: a Cancel click is handled while it is moved
+            ElementTransformUtils.MoveElement(doc, m.el.Id, XYZ(m.dx, m.dy, 0))
+
+    done = ec.change_in_batches(doc, [by_ceiling[k] for k in order], move_ceiling, TITLE,
+                                "moving families, ceiling", size=1)
     if done.cancelled:
         return
     if not done.ok:
