@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# Ceiling Grid Center script - version v7
+# Ceiling Grid Center script - version v8
+# v8 - batches of 50: ceilings are measured and families moved 50 at a time (was 5)
 # v7 - a view with no work plane gets its associated level as the work plane before tile corners are picked (it
 #      stopped with 'no work plane set in view'); with families of more than one family selected, a list of the
 #      family names asks which to adjust; annotation objects (generic annotations, detail items, anything
@@ -19,7 +20,7 @@
 #      ceiling whose pattern can't be used says why in the summary
 # v1 - new: moves selected families to the center of the linked ceiling tile they sit in; the grid is read from the
 #      linked ceiling's pattern and hatch lines, or from two tile corners the user picks; review list before moving
-__title__ = "Ceiling Grid\nCenter v7"
+__title__ = "Ceiling Grid\nCenter v8"
 __doc__ = ("Moves selected families to the center of the ceiling tile they sit in, on a ceiling grid from a linked "
            "model.\n\n"
            "Select the families first, or choose Select Single Instance / Select Multiple Instances (an element or "
@@ -249,7 +250,7 @@ def pick_corners(lc, elements, reason):
         return True
 
 
-BATCH_SIZE = 5         # medium load: ceilings measured / families moved per batch
+BATCH_SIZE = 50        # ceilings measured / families moved per batch
 
 
 class Move(object):

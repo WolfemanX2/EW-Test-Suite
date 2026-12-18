@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# ew_common module - version v25
+# ew_common module - version v26
 # Change log (last change first):
+#   v26 - Ceiling Grid Center v8 (project rule changed: batch sizes are chosen per tool): the 10-element cap on
+#         run_in_batches / change_in_batches / in_one_change is gone; MAX_BATCH (10) is only the default for changes.
 #   v25 - Fix (Ceiling Grid Center v6 and every tool with a progress bar): Cancel on a progress bar was only noticed
 #         between elements - a long element held the click. check_cancel (called inside long work) pumps the bar
 #         and asks "Cancel <tool>?"; change_in_batches moves the bar per element; commit rolls back on ToolCancelled.
@@ -12,8 +14,6 @@
 #         with_progress (one at a time, for jobs that may ask questions); ToolCancelled (cancel ends the tool).
 #   v22 - Family Placer v10 fix: Keyboard / ModifierKeys (shift_down) load WPF's PresentationCore themselves; the
 #         import failed ("cannot import name Keyboard") in tools that open no pyRevit window before importing.
-#   v21 - Align Annotations v1: rect_of_points / rect_in_view / annotation_rects - an annotation's extents in the
-#         view's own 2D coordinates, leaders left out (moved here from lib/duplicate_tags.py, now shared).
 """Small helpers shared by the EW Test Suite tools. Check here before writing a new one.
 
 eid_int / eid        the number of an ElementId in any Revit version (.Value on 2024+, .IntegerValue before)
@@ -41,7 +41,7 @@ make_highlight / highlight                           colour picked elements in t
 pick_color           Revit's color picker (Windows' on older versions): the (r, g, b) chosen, or None
 
 Changing the model:
-run_in_batches       work through many items a few at a time (5, never more than MAX_BATCH = 10) under a cancellable
+run_in_batches       work through many items a few at a time (5 unless the tool says; no cap) under a cancellable
                      progress bar - for reading / checking elements
 with_progress        step(item) one at a time under a progress bar, for jobs that save per element and may ask questions
 ToolCancelled        raised when the user cancels the whole tool from a progress bar mid-job; the tool undoes its run
@@ -746,11 +746,11 @@ def ask_single_or_multiple(message, tool=None):
 
 # ---------- Long jobs ----------
 BATCH_SIZE = 5
-MAX_BATCH = 10          # project rule: never process more than 10 elements at a time
+MAX_BATCH = 10          # the default batch for changes; each tool picks its own size by its load (no cap)
 
 
 def _batch_size(size):
-    return max(1, min(int(size or BATCH_SIZE), MAX_BATCH))
+    return max(1, int(size or BATCH_SIZE))
 
 
 class ToolCancelled(BaseException):
@@ -816,7 +816,7 @@ def check_cancel(force=False):
 
 
 def run_in_batches(items, work, tool, label, size=BATCH_SIZE, cache=None):
-    """[work(item) for each item], done size at a time (never more than MAX_BATCH) under a pyRevit progress bar
+    """[work(item) for each item], done size at a time under a pyRevit progress bar
     ("<label> 3 of 12") so Revit keeps redrawing instead of going white. cache: a context manager factory (e.g.
     conduit_trace.link_cache) opened for each batch, so what a batch remembers is let go before the next. Cancel on
     the progress bar asks "Cancel <tool>?" - between elements, and inside long work that calls check_cancel; None
@@ -878,7 +878,7 @@ def roll_back(t):
 
 def in_one_change(doc, name, steps, tool, size=MAX_BATCH):
     """steps(run) inside one transaction group named name (one Undo): run(items, fn, label) changes the items
-    size at a time (never more than MAX_BATCH) under a progress bar and returns fn's results, so one change can work
+    size at a time under a progress bar and returns fn's results, so one change can work
     through several lists. None when done; "cancelled" (the user cancelled from a bar) or the error text - either
     way everything steps did is rolled back."""
     from Autodesk.Revit.DB import TransactionGroup
@@ -916,7 +916,7 @@ class BatchResult(object):
 
 
 def change_in_batches(doc, items, work, tool, label, size=MAX_BATCH, quiet=None, name=None, cache=None):
-    """Change the model for each item, size at a time (never more than MAX_BATCH): work(item) runs inside a
+    """Change the model for each item, size at a time (default MAX_BATCH): work(item) runs inside a
     transaction per batch, and every batch inside one transaction group, so the whole change is still one Undo
     (named name, default the tool). A cancellable progress bar shows "<label> 11-20 of 45" and moves on every
     element; Cancel (noticed between elements, and inside long work that calls check_cancel) asks "Cancel <tool>?"

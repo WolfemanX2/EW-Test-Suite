@@ -284,7 +284,7 @@ class RunInBatches(unittest.TestCase):
             self.Bar.cancel_at = None
 
 
-    def test_never_more_than_ten(self):
+    def test_size_as_given(self):
         seen = []
 
         class Cache(object):
@@ -294,8 +294,8 @@ class RunInBatches(unittest.TestCase):
 
             def __exit__(self, *args):
                 return False
-        ec.run_in_batches(range(25), lambda n: n, "Tool", "reading", size=50, cache=Cache)
-        self.assertEqual(len(seen), 3)                         # 10 + 10 + 5
+        ec.run_in_batches(range(120), lambda n: n, "Tool", "reading", size=50, cache=Cache)
+        self.assertEqual(len(seen), 3)                         # 50 + 50 + 20 (no cap)
 
 
 class ChangeInBatches(RunInBatches):
@@ -318,7 +318,7 @@ class ChangeInBatches(RunInBatches):
         self.assertEqual(names, ["Tool", "Tool 1-10", "Tool 11-20", "Tool 21-23"])   # group, then 3 batches
         self.assertEqual(self.bars[-1].title, "Tool: moving 21-23 of 23")
 
-    def test_size_is_capped_and_can_be_smaller(self):
+    def test_size_can_be_smaller(self):
         ec.change_in_batches(None, range(5), lambda n: n, "Tool", "x", size=2)
         self.assertEqual(revit_stand_ins.Scenario.names[1:], ["Tool 1-2", "Tool 3-4", "Tool 5-5"])
 
